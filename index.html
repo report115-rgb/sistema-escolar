@@ -1524,11 +1524,23 @@ atualizarSituacaoDiplomaEJA();
                     </div>
                     <div id="admin-calendar-view" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
                     <div id="manage-cal-export" class="mt-4 flex flex-wrap items-center gap-3" hidden>
-                        <button type="button" onclick="baixarCalendarioSemestralPdf(this)" data-busy-managed="true" class="se7-primary-button">
-                            <i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Gerar PDF
+                        <button type="button" onclick="visualizarCalendarioSemestralPdf(this)" data-busy-managed="true" class="se7-primary-button">
+                            <i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Visualizar PDF
                         </button>
                         <p id="manage-cal-export-status" class="text-xs" role="status"></p>
                     </div></div>
+                    <dialog id="manage-cal-pdf-dialog" class="se7-polo-dialog se7-admin-report se7-admin-pdf" aria-labelledby="manage-cal-pdf-title">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <h2 id="manage-cal-pdf-title" class="font-bold">Calendário Acadêmico Semestral</h2>
+                            <div class="flex flex-wrap gap-2">
+                                <button id="manage-cal-pdf-print" type="button" class="se7-polo-button" disabled>Imprimir</button>
+                                <a id="manage-cal-pdf-download" class="se7-polo-button">Baixar PDF</a>
+                                <form method="dialog"><button type="submit" class="se7-polo-button">Fechar</button></form>
+                            </div>
+                        </div>
+                        <p id="manage-cal-pdf-status" class="text-xs" role="status"></p>
+                        <iframe id="manage-cal-pdf-frame" title="Prévia do Calendário Acadêmico Semestral"></iframe>
+                    </dialog>
                 </div>
 
                 <div id="subtab-docentes" class="subtab-content space-y-4 bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700" style="display:none"><h3 class="font-bold text-sm text-blue-600">Cadastro docente</h3><button type="button" onclick="SE7Workforce.newTeacher()" class="se7-primary-button"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Cadastrar novo docente</button><div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead><tr><th class="p-2.5">Nome / Identificação</th><th class="p-2.5">Cargo / Função</th><th class="p-2.5">Formação / Registro</th><th class="p-2.5 text-right">Ações</th></tr></thead><tbody id="docentes-list"></tbody></table></div></div>
@@ -3888,7 +3900,39 @@ async function addSubjectToCourse() {
                 (!event.poloId||event.poloId===poloId)&&(event.semestre||'2026/2')===semestre));
         }
 
-        async function baixarCalendarioSemestralPdf(button){
+        function abrirPreviaCalendarioSemestralPdf(blob,name,opener){
+            const dialog=document.getElementById('manage-cal-pdf-dialog');
+            const frame=document.getElementById('manage-cal-pdf-frame');
+            const download=document.getElementById('manage-cal-pdf-download');
+            const print=document.getElementById('manage-cal-pdf-print');
+            const status=document.getElementById('manage-cal-pdf-status');
+            const url=URL.createObjectURL(blob);
+            status.textContent='';
+            print.disabled=true;
+            frame.onload=()=>{print.disabled=false;};
+            download.href=url;
+            download.download=name;
+            print.onclick=()=>{
+                try{
+                    frame.contentWindow.focus();
+                    frame.contentWindow.print();
+                }catch(error){
+                    console.warn('Falha na impressão do calendário.',error);
+                    status.textContent='O navegador não abriu a impressão. Use Baixar PDF para salvar o calendário.';
+                }
+            };
+            dialog.onclose=()=>{
+                frame.onload=null;
+                frame.removeAttribute('src');
+                download.removeAttribute('href');
+                URL.revokeObjectURL(url);
+                opener.focus();
+            };
+            dialog.showModal();
+            frame.src=url;
+        }
+
+        async function visualizarCalendarioSemestralPdf(button){
             if(button.disabled)return;
             const events=eventosCalendarioGerenciado();
             if(!events.length)return;
@@ -3905,10 +3949,7 @@ async function addSubjectToCourse() {
             button.disabled=true;
             status.textContent='Gerando PDF…';
             try{
-                const [{createWriter},{download}]=await Promise.all([
-                    import('/assets/se7-document-design.js'),
-                    import('/assets/se7-admin-report.js')
-                ]);
+                const {createWriter}=await import('/assets/se7-document-design.js');
                 const writer=await createWriter(institution,{label:'SECRETARIA ACADÊMICA',completeInstitutionHeader:true});
                 writer.pdf.setTitle(title+' — '+turma+' — '+semestre);
                 writer.pdf.setAuthor(institution.name||'SE7');
@@ -3939,8 +3980,8 @@ async function addSubjectToCourse() {
                 }
                 const blob=await writer.finish('Calendário semestral '+semestre+' · Emitido em '+dateLabel(SE7CalendarState.today()));
                 const name=String(turma||'turma').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'').slice(0,75)||'turma';
-                download(blob,'Calendario-SE7-'+name+'-'+semestre.replace('/','-')+'.pdf');
-                status.textContent='PDF gerado.';
+                abrirPreviaCalendarioSemestralPdf(blob,'Calendario-SE7-'+name+'-'+semestre.replace('/','-')+'.pdf',button);
+                status.textContent='';
             }catch(error){
                 status.textContent='Não foi possível gerar o PDF. Tente novamente.';
                 console.warn('Falha ao exportar calendário semestral.',error);
