@@ -3976,7 +3976,7 @@ async function addSubjectToCourse() {
             buttons.forEach(item=>{item.disabled=true;});
             status.textContent='Gerando PDF…';
             try{
-                const {createWriter}=await import('/assets/se7-document-design.js');
+                const {createWriter}=await import('/assets/se7-document-design.js?v=ementas-2');
                 const writer=await createWriter(institution,{label:'SECRETARIA ACADÊMICA',completeInstitutionHeader:true});
                 writer.pdf.setTitle(title+' — '+turma+' — '+semestre);
                 writer.pdf.setAuthor(institution.name||'SE7');
@@ -3988,9 +3988,11 @@ async function addSubjectToCourse() {
                 if(ementas){
                     for(const discipline of disciplines){
                         writer.heading(discipline.name);
-                        const paragraphs=String(discipline.ementa||'').trim().split(/\r?\n/).filter(line=>line.trim());
-                        for(const paragraph of paragraphs.length?paragraphs:['Ementa ainda não cadastrada para esta disciplina.']){
-                            writer.line(paragraph);
+                        const paragraphs=String(discipline.ementa||'').trim().split(/\r\n?|\n/);
+                        for(const paragraph of paragraphs){
+                            if(paragraph.trim())writer.paragraph(paragraph);
+                            else if(paragraphs.length>1)writer.y-=5;
+                            else writer.line('Ementa ainda não cadastrada para esta disciplina.');
                         }
                     }
                 }else{
