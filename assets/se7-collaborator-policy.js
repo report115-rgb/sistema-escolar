@@ -6,3 +6,5 @@ export function networkRole(role){return ['Coordenação','Financeiro','Direçã
 export function singlePoloRole(role){return ['Secretaria','Limpeza','Apoio administrativo'].includes(canonicalRole(role));}
 export function employeeRoles(t){return [...new Set((Array.isArray(t?.roles)&&t.roles.length?t.roles:[t?.cargo||'Professor']).map(canonicalRole))];}
 export function accessRoles(t){const roles=employeeRoles(t),out=[];if(roles.includes('Professor'))out.push('professor');if(roles.some(r=>['Secretaria','Secretaria escolar','Coordenação','Coordenação técnica','Direção'].includes(r)))out.push('secretaria');if(roles.includes('Financeiro')||roles.includes('Coordenação'))out.push('financeiro');return out;}
+
+export function canLinkTeachingProfile(record){return !record?.deletedAt&&!record?.mergedInto&&employeeRoles(record).some(role=>role==='Coordenação'||role==='Coordenação técnica');}
