@@ -402,7 +402,7 @@
             <h3 class="text-lg font-bold text-gray-900 dark:text-white"><i class="fa-solid fa-calendar-pen text-blue-600 mr-2"></i> Editar Calendário Acadêmico</h3>
             <label>Tipo de evento<select id="edit-cal-type" onchange="atualizarTipoEdicaoCalendario()" class="w-full px-3 py-2 dark:bg-slate-800"><option value="lesson">Aula</option><option value="inaugural">Aula inaugural</option><option value="holiday">Feriado / Sem aula</option><option value="exam">Prova única</option><option value="simulation">Simulado</option><option value="tcc">TCC</option></select></label><input type="hidden" id="edit-cal-id" value="">
             <div>
-                <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase mb-1">Disciplina</label>
+                <label id="edit-cal-subject-label" for="edit-cal-subject" class="block text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase mb-1">Disciplina</label>
                 <input type="text" id="edit-cal-subject" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900 dark:text-white">
             </div>
             <div>
@@ -1445,11 +1445,11 @@ atualizarSituacaoDiplomaEJA();
                             <label class="block text-xs font-semibold">Polo / Cidade<select id="cal-polo-select" disabled onchange="atualizarDisciplinasETurmasCalendario('polo')" class="block w-full mt-1 px-3 py-2 rounded-lg border dark:bg-slate-800"><option value="">Selecione o polo/cidade...</option></select></label>
                             <div>
                                 <label class="block text-xs font-semibold mb-1">Turma Vinculada</label>
-                                <select id="cal-class-select" onchange="atualizarDisciplinasPorTurmaCalendario()" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-800"></select>
+                                <select id="cal-class-select" onchange="atualizarDisciplinasPorTurmaCalendario();preencherDataReferenciaCalendario()" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-800"></select>
                             </div>
                             <div>
                                 <label class="block text-xs font-semibold mb-1">Semestre / Período</label>
-                                <select id="cal-semester-select" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-800">
+                                <select id="cal-semester-select" onchange="preencherDataReferenciaCalendario()" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-800">
                                     <option value="2025/1">2025/1 (Jan-Jun)</option><option value="2025/2">2025/2 (Jul-Dez)</option>
                                     <option value="2026/1">2026/1 (Jan-Jun)</option><option value="2026/2" selected>2026/2 (2º Semestre: Jul-Dez)</option>
                                     <option value="2027/1">2027/1 (Jan-Jun)</option><option value="2027/2">2027/2 (Jul-Dez)</option>
@@ -1479,6 +1479,11 @@ atualizarSituacaoDiplomaEJA();
                         <div>
                             <label class="block text-xs font-semibold mb-1">Módulo</label>
                             <select id="cal-event-desc" class="w-full px-3 py-2 rounded-lg border dark:bg-slate-800"><option value="">Selecione o módulo...</option><option value="1">Módulo 1</option><option value="2">Módulo 2</option><option value="3">Módulo 3</option><option value="4">Módulo 4</option></select>
+                        </div>
+
+                        <div id="cal-holiday-field" hidden>
+                            <label for="cal-holiday-name" class="block text-xs font-semibold mb-1">Nome do feriado ou motivo da suspensão</label>
+                            <input id="cal-holiday-name" type="text" maxlength="120" class="w-full px-3 py-2 rounded-lg border dark:bg-slate-800">
                         </div>
 
                         <div>
@@ -1990,11 +1995,54 @@ atualizarSituacaoDiplomaEJA();
  const root=document.getElementById('se7-master-alerts'),button=document.getElementById('se7-master-alert-trigger'),panel=document.getElementById('se7-master-alert-panel'),list=document.getElementById('se7-master-alert-list'),count=document.getElementById('se7-master-alert-count'),clear=document.getElementById('se7-master-alert-clear');
  if(!root||!button||!panel||!list||!count||!clear)return;
  const accessible=()=>typeof usuarioMasterAtivo==='function'&&usuarioMasterAtivo();
- const seenKey='se7-master-pagamentos-vistos',initialKey='se7-master-pagamentos-inicializados-20261022',dismissKey='se7-master-pendencias-dispensadas';
+ const legacyPayments='se7-master-pagamentos-vistos',legacyEja='se7-master-eja-dispensados';
  const readSet=key=>{try{return new Set(JSON.parse(localStorage.getItem(key)||'[]'));}catch{return new Set();}};
  const storeSet=(key,set)=>{try{localStorage.setItem(key,JSON.stringify([...set]));}catch(e){console.warn('Não foi possível memorizar notificações.',e);}};
- let pagamentos=[],pagamentoUnsub=null,initialized=!!localStorage.getItem(initialKey);
- let ejaNotifications=[];const ejaDismissKey='se7-master-eja-dispensados';
+ let ejaNotifications=[],payments=[],cleared={},stateRef,stateUnsubscribe,paymentsUnsubscribe,uid='',loaded=false,saving=false,paymentsDay='';
+ const paymentDay=value=>{
+  const raw=String(value||''),br=raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  return br?br[3]+'-'+br[2]+'-'+br[1]:(/^\d{4}-\d{2}-\d{2}/.test(raw)?raw.slice(0,10):'');
+ };
+ const paymentKey=(payment,day)=>JSON.stringify([payment.id,day]);
+ const ejaKey=n=>JSON.stringify([n.id||n.type+':'+n.studentId,n.at]);
+ const alertKey=(item,element)=>JSON.stringify([item.id,element.getAttribute('aria-label')||element.textContent.trim()]);
+ const localKey=()=> 'se7-master-alerts-seen:'+uid;
+ function watchClearState(){
+  const current=accessible()?firebase.auth().currentUser?.uid||'':'';
+  if(current===uid){
+   if(uid)watchPayments();
+   return;
+  }
+  stateUnsubscribe?.();stateUnsubscribe=null;
+  paymentsUnsubscribe?.();paymentsUnsubscribe=null;paymentsDay='';payments=[];
+  uid=current;cleared={};loaded=false;stateRef=null;
+  if(!uid)return;
+  watchPayments();
+  stateRef=db.collection('config').doc('masterAlertState_'+uid);
+  stateUnsubscribe=stateRef.onSnapshot(snapshot=>{
+   if(uid!==current)return;
+   cleared=snapshot.data()||{};loaded=true;update();
+  },error=>{
+   if(uid!==current)return;
+   console.warn('Não foi possível consultar o estado das notificações.',error);
+   loaded=true;update();
+  });
+ }
+ function watchPayments(){
+  const today=SE7CalendarState.today();
+  if(paymentsDay===today)return;
+  paymentsUnsubscribe?.();
+  paymentsDay=today;
+  const midnight=Date.parse(today+'T00:00:00Z'),days=[];
+  for(let offset=0;offset<15;offset++){
+   const day=new Date(midnight-offset*86400000).toISOString().slice(0,10);
+   days.push(day,day.split('-').reverse().join('/'));
+  }
+  paymentsUnsubscribe=firebase.firestore().collection('financeLogs').where('dataPagamento','in',days).onSnapshot(snapshot=>{
+   payments=snapshot.docs.map(doc=>({...doc.data(),id:doc.id}));
+   update();
+  },error=>console.warn('Não foi possível consultar notificações financeiras.',error));
+ }
  const entries=[
  {id:'badge-documentos-pendentes',title:'Gestão de Alunos · Validar documentação',tab:'tab-gestion-students',sub:'subtab-validar-docs'},
  {id:'se7-review-justifications',title:'Notas e Frequências · Analisar justificativas',tab:'tab-attendance',action:'justification'}
@@ -2002,29 +2050,79 @@ atualizarSituacaoDiplomaEJA();
  function isAlert(el){if(!el||el.hidden||el.style.display==='none')return false;if(el.id==='se7-review-justifications')return el.dataset.se7ReviewAlert==='pending';const v=getComputedStyle(el);return v.display!=='none'&&v.visibility!=='hidden'&&v.opacity!=='0';}
  function navigate(item){if(!accessible())return;const tabButton=document.querySelector('#main-tabs-nav button[onclick*="'+item.tab+'"]');if(tabButton&&typeof openTab==='function')openTab({currentTarget:tabButton},item.tab);if(item.sub&&typeof openSubTab==='function'){const subButton=document.querySelector('button[onclick*="'+item.sub+'"]');if(subButton)openSubTab({currentTarget:subButton},item.sub);}if(item.action==='justification')document.getElementById(item.id)?.click();panel.hidden=true;button.setAttribute('aria-expanded','false');}
  function update(){
-  const allowed=accessible();root.hidden=!allowed;if(!allowed){panel.hidden=true;button.setAttribute('aria-expanded','false');list.replaceChildren();count.hidden=true;return;}
-  const seen=readSet(seenKey),dismissed=readSet(dismissKey),pending=entries.filter(item=>isAlert(document.getElementById(item.id))&&!dismissed.has(item.id)),newPayments=pagamentos.filter(p=>!seen.has(p.id)),ejaSeen=readSet(ejaDismissKey),ejaPending=ejaNotifications.filter(n=>!ejaSeen.has(String(n.id||n.type+':'+n.studentId+':'+n.at)));
+  watchClearState();
+  const allowed=accessible();root.hidden=!allowed;
+  if(!allowed){panel.hidden=true;button.setAttribute('aria-expanded','false');list.replaceChildren();count.hidden=true;return;}
+  const localSeen=readSet(localKey()),oldPayments=readSet(legacyPayments),oldEja=readSet(legacyEja);
+  const clearDay=cleared.day||'',today=SE7CalendarState.today();
+  const pendingKeys=new Set(cleared.pending||[]),paidKeys=new Set(cleared.payments||[]);
+  const pending=[],currentPending=[];
+  for(const item of entries){
+   const element=document.getElementById(item.id);
+   if(!isAlert(element))continue;
+   const key=alertKey(item,element);
+   currentPending.push(key);
+   if(!pendingKeys.has(key))pending.push(item);
+  }
+
+  const currentPayments=payments.filter(payment=>/^PAGO(?:$|\s*\()/i.test(String(payment.status||'')))
+   .map(payment=>{
+    const day=paymentDay(payment.dataPagamento);
+    return {payment,day,key:paymentKey(payment,day)};
+   }).filter(event=>!clearDay||event.day>=clearDay);
+  const newPayments=currentPayments.filter(({payment,day,key})=>!paidKeys.has(key)&&!localSeen.has(key)&&
+   !(!cleared.before&&day<today&&oldPayments.has(payment.id))).sort((a,b)=>b.day.localeCompare(a.day)).slice(0,30);
+  const ejaPending=ejaNotifications.filter(n=>typeof n.at==='string'&&n.at>(cleared.before||'')&&
+   !localSeen.has(ejaKey(n))&&!(!cleared.before&&n.at.slice(0,10)<today&&oldEja.has(String(n.id||n.type+':'+n.studentId+':'+n.at))));
+  clear.disabled=!loaded||!stateRef||saving;
   list.replaceChildren();
-  if(!pending.length&&!newPayments.length&&!ejaPending.length){const empty=document.createElement('p');empty.textContent='Nenhuma nova notificação.';list.append(empty);}
-  for(const item of pending){const link=document.createElement('button');link.type='button';link.className='se7-master-alert-item';link.textContent=item.title;link.addEventListener('click',()=>navigate(item));list.append(link);}
-  for(const p of newPayments){const btn=document.createElement('button');btn.type='button';btn.className='se7-master-alert-item';btn.textContent='Pagamento confirmado · '+p.aluno+' · R$ '+p.valor;btn.onclick=()=>{const v=readSet(seenKey);v.add(p.id);storeSet(seenKey,v);update();};list.append(btn);}
-  for(const n of ejaPending){const btn=document.createElement('button');btn.type='button';btn.className='se7-master-alert-item';btn.textContent='EJA · '+(n.studentName||'Aluno')+' · '+(n.message||'Novo aviso');btn.onclick=()=>{const seen=readSet(ejaDismissKey);seen.add(String(n.id||n.type+':'+n.studentId+':'+n.at));storeSet(ejaDismissKey,seen);update();};list.append(btn);}
-  const qty=pending.length+newPayments.length+ejaPending.length;count.hidden=!qty;count.textContent=String(qty);button.classList.toggle('se7-has-master-alerts',qty>0);button.setAttribute('aria-label','Central de notificações Master'+(qty?' · '+qty+' nova(s) notificação(ões)':''));
- }
- clear.addEventListener('click',e=>{e.stopPropagation();const seen=readSet(seenKey),dismissed=readSet(dismissKey);for(const p of pagamentos)seen.add(p.id);for(const entry of entries)dismissed.add(entry.id);storeSet(seenKey,seen);storeSet(dismissKey,dismissed);const ejaSeen=readSet(ejaDismissKey);for(const n of ejaNotifications)ejaSeen.add(String(n.id||n.type+':'+n.studentId+':'+n.at));storeSet(ejaDismissKey,ejaSeen);update();});
- function startPayments(){if(!accessible()||pagamentoUnsub||typeof db==='undefined')return;
-  pagamentoUnsub=db.collection('financeLogs').where('status','==','PAGO').limit(30).onSnapshot(snapshot=>{
-   pagamentos=snapshot.docs.map(doc=>{const data=doc.data();return {id:doc.id,aluno:data.studentName||data.alunoNome||data.nomeAluno||'Aluno',valor:Number(data.amount||data.valor||0).toFixed(2).replace('.',',')};});
-   if(!initialized){const seen=readSet(seenKey);for(const item of pagamentos)seen.add(item.id);storeSet(seenKey,seen);initialized=true;localStorage.setItem(initialKey,String(Date.now()));}
-   update();
-  },e=>console.warn('Não foi possível consultar notificações financeiras:',e));
+  if(!loaded){
+   count.hidden=true;
+   const loading=document.createElement('p');loading.textContent='Carregando notificações…';list.append(loading);return;
+  }
+  function dismiss(key){const seen=readSet(localKey());seen.add(key);storeSet(localKey(),seen);update();}
+  function itemButton(title,action){
+   const item=document.createElement('button');
+   item.type='button';item.className='se7-master-alert-item';item.textContent=title;
+   item.addEventListener('click',action);list.append(item);
+  }
+  for(const item of pending)itemButton(item.title,()=>navigate(item));
+  for(const {payment,key} of newPayments){
+   const studentName=payment.studentName||payment.alunoNome||payment.nomeAluno||students.find(student=>student.id===(payment.studentId||payment.alunoId))?.fullname||'Aluno';
+   const amount=Number(payment.amount||payment.valor||0).toFixed(2).replace('.',',');
+   itemButton('Pagamento confirmado · '+studentName+' · R$ '+amount,()=>dismiss(key));
+  }
+  for(const n of ejaPending)itemButton('EJA · '+(n.studentName||'Aluno')+' · '+(n.message||'Novo aviso'),()=>dismiss(ejaKey(n)));
+  const qty=pending.length+newPayments.length+ejaPending.length;
+  if(!qty){const empty=document.createElement('p');empty.textContent='Nenhuma nova notificação.';list.append(empty);}
+  count.hidden=!qty;count.textContent=String(qty);button.classList.toggle('se7-has-master-alerts',qty>0);
+  button.setAttribute('aria-label','Central de notificações Master'+(qty?' · '+qty+' nova(s) notificação(ões)':''));
+  clear.onclick=async event=>{
+   event.stopPropagation();
+   if(!stateRef||clear.disabled)return;
+   const ref=stateRef;
+   const before=new Date().toISOString();
+   const payments=currentPayments.filter(({day})=>day>=today).map(({key})=>key);
+   saving=true;clear.disabled=true;
+   try{
+    await db.runTransaction(async transaction=>{
+     const previous=(await transaction.get(ref)).data()||{};
+     if(previous.before&&previous.before>before)return;
+     const priorPayments=previous.day===today?(previous.payments||[]):[];
+     transaction.set(ref,{before,day:today,payments:[...new Set([...priorPayments,...payments])],pending:currentPending});
+    });
+   }catch(error){
+    console.warn('Não foi possível limpar as notificações.',error);
+    alert('Não foi possível limpar as notificações. Tente novamente.');
+   }finally{saving=false;update();}
+  };
  }
  window.addEventListener('se7:eja-notifications',e=>{ejaNotifications=Array.isArray(e.detail?.notifications)?e.detail.notifications:[];update();});
- setInterval(startPayments,10000);startPayments();
+ window.addEventListener('storage',event=>{if(event.key===localKey())update();});
  button.addEventListener('click',()=>{if(!accessible())return;update();panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden));});
  document.addEventListener('click',e=>{if(!root.contains(e.target)){panel.hidden=true;button.setAttribute('aria-expanded','false');}});
- window.addEventListener('se7:account-updated',()=>{startPayments();update();});
- const watcher=new MutationObserver(()=>{if(!root.hidden)update();});for(const item of entries){const el=document.getElementById(item.id);if(el)watcher.observe(el,{attributes:true,attributeFilter:['hidden','style','class','data-se7-review-alert']});}
+ window.addEventListener('se7:account-updated',update);
+ const watcher=new MutationObserver(()=>{if(!root.hidden)update();});for(const item of entries){const el=document.getElementById(item.id);if(el)watcher.observe(el,{childList:true,attributes:true,attributeFilter:['hidden','style','class','aria-label','data-se7-review-alert']});}
  update();setInterval(update,15000);
 }
 function iniciarRelogioAoVivo() {
@@ -3002,6 +3100,7 @@ document.getElementById('input-inst-inep').value = data.inep || '';
             db.collection("academicCalendars").onSnapshot((snapshot) => {
                 academicCalendars = [];
                 snapshot.forEach(doc => academicCalendars.push({ id: doc.id, ...doc.data() }));
+                preencherDataReferenciaCalendario(true);
                 atualizarDisciplinasPorTurmaCalendario();
                 renderizarCalendarioSemestralAdmin();
                 atualizarFiltrosGerenciarCalendarios();
@@ -3504,6 +3603,7 @@ async function addSubjectToCourse() {
             const groups=classes.filter(c=>course.value&&polo.value&&c.courseId===course.value&&c.poloId===polo.value).map(c=>({id:c.id,name:c.name+' — '+(window.SE7Polos?.name(c.poloId)||c.poloName||'')})).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
             opcoesCalendario(turma,groups,'Selecione a turma...',oldClass);turma.disabled=!course.value||!polo.value;
             atualizarDisciplinasPorTurmaCalendario();
+            if(changed)preencherDataReferenciaCalendario();
         }
 
         function disciplinaJaProgramadaNoCalendario(courseId,classId,subject){
@@ -3517,23 +3617,62 @@ async function addSubjectToCourse() {
             if([...subjectSelect.options].some(o=>o.value===old&&!o.disabled))subjectSelect.value=old;
         }
 
-        function atualizarTipoEventoCalendario(){const t=document.getElementById('cal-event-type').value;document.getElementById('cal-subject-select').disabled=['holiday','simulation','inaugural'].includes(t);document.getElementById('cal-qtd-datas').disabled=t==='inaugural';if(t!=='lesson'){document.getElementById('cal-qtd-datas').value='1';renderizarCamposDatasCalendario();}document.getElementById('cal-event-desc').closest('div').style.display=t==='lesson'?'':'none';atualizarDisciplinasPorTurmaCalendario();}
-        function renderizarCamposDatasCalendario() {
-            const qtd = document.getElementById('cal-event-type').value==='inaugural'?1:(parseInt(document.getElementById('cal-qtd-datas').value) || 2);
-            const container = document.getElementById('container-datas-dinamicas');
-            if (!container) return;
-            container.innerHTML = '';
-            for (let i = 1; i <= qtd; i++) {
-                container.innerHTML += `
-                    <div>
-                        <label class="block text-[10px] font-semibold text-gray-500 mb-0.5">Data ${i}</label>
-                        <input type="date" id="cal-date-${i}" class="w-full px-2 py-1.5 rounded border border-gray-300 dark:border-slate-600 text-xs dark:bg-slate-800" required>
-                    </div>
-                `;
+        function atualizarTipoEventoCalendario(){
+            const type=document.getElementById('cal-event-type').value;
+            const quantity=document.getElementById('cal-qtd-datas');
+            document.getElementById('cal-subject-select').disabled=['holiday','simulation','inaugural'].includes(type);
+            document.getElementById('cal-holiday-field').hidden=type!=='holiday';
+            quantity.disabled=['holiday','inaugural'].includes(type);
+            if(type!=='lesson'){
+                quantity.value='1';
+                renderizarCamposDatasCalendario();
             }
-            const hoje = new Date().toISOString().slice(0, 10);
-            const primeiroInput = document.getElementById('cal-date-1');
-            if (primeiroInput) primeiroInput.value = hoje;
+            document.getElementById('cal-event-desc').closest('div').style.display=type==='lesson'?'':'none';
+            atualizarDisciplinasPorTurmaCalendario();
+        }
+
+        function dataReferenciaCalendario(){
+            const value=id=>document.getElementById('cal-'+id+'-select').value;
+            const courseId=value('course'),poloId=value('polo'),classId=value('class'),semestre=value('semester');
+            const records=academicCalendars.filter(record=>record.courseId===courseId&&record.classId===classId&&
+                (!record.poloId||record.poloId===poloId)&&(record.semestre||'2026/2')===semestre);
+            const byLastEdit=records.map(record=>({
+                date:(record.dates||[]).filter(date=>/^\d{4}-\d{2}-\d{2}$/.test(date)).sort().at(-1),
+                changed:record.updatedAt||record.createdAt||''
+            })).filter(record=>record.date).sort((a,b)=>b.changed.localeCompare(a.changed)||b.date.localeCompare(a.date));
+            return byLastEdit[0]?.date||SE7CalendarState.today();
+        }
+
+        function preencherDataReferenciaCalendario(onlyUntouched=false){
+            const inputs=document.querySelectorAll('#container-datas-dinamicas input');
+            if(onlyUntouched&&[...inputs].some(input=>input.dataset.edited))return;
+            inputs.forEach((input,index)=>{
+                input.value=index===0?dataReferenciaCalendario():'';
+                delete input.dataset.edited;
+            });
+        }
+
+        function renderizarCamposDatasCalendario(reference=''){
+            const qtd=Number(document.getElementById('cal-qtd-datas').value)||2;
+            const container=document.getElementById('container-datas-dinamicas');
+            if(!container)return;
+            const previous=[...container.querySelectorAll('input')];
+            container.replaceChildren();
+            for(let i=1;i<=qtd;i++){
+                const label=document.createElement('label');
+                label.className='block text-[10px] font-semibold text-gray-500';
+                label.textContent='Data '+i;
+                const input=document.createElement('input');
+                input.type='date';
+                input.id='cal-date-'+i;
+                input.className='block w-full px-2 py-1.5 rounded border border-gray-300 dark:border-slate-600 text-xs dark:bg-slate-800';
+                input.required=true;
+                input.value=reference?(i===1?reference:''):(previous[i-1]?.value??(i===1?dataReferenciaCalendario():''));
+                if(!reference&&previous[i-1]?.dataset.edited)input.dataset.edited='true';
+                input.addEventListener('input',()=>{input.dataset.edited='true';});
+                label.append(input);
+                container.append(label);
+            }
         }
 
         async function adicionarEventoCalendario() {
@@ -3543,6 +3682,8 @@ async function addSubjectToCourse() {
             const eventType=document.getElementById('cal-event-type').value;
             const subject=eventType==='inaugural'?'Aula inaugural':eventType==='holiday'?'Feriado / Sem aula':eventType==='simulation'?'Simulado Avaliativo Final de Semestre':document.getElementById('cal-subject-select').value;
             const qtd = document.getElementById('cal-event-type').value==='inaugural'?1:(parseInt(document.getElementById('cal-qtd-datas').value) || 2);
+            const holidayName=eventType==='holiday'?document.getElementById('cal-holiday-name').value.trim():'';
+            if(eventType==='holiday'&&!holidayName)return alert('Informe o nome do feriado ou o motivo da suspensão.');
             const module=eventType==='lesson'?document.getElementById('cal-event-desc').value:'';
             if(eventType==='lesson'&&!module)return alert('Selecione o módulo.');
             const description=eventType==='lesson'?SE7SubjectKind.description({subject,module},courses.find(c=>c.id===courseId)):eventType==='tcc'?'TCC - Trabalho de Conclusão de Curso':subject;
@@ -3573,15 +3714,16 @@ async function addSubjectToCourse() {
                 subject,
                 dates: datasSelecionadas,
                 eventType,countsForAttendance:eventType==='lesson',
-                description,module,
+                description,module,holidayName,
                 createdAt: new Date().toISOString()
             };
 
             await db.collection("academicCalendars").add(eventoData);
-            registrarLogAuditoria(`Cadastrou ${datasSelecionadas.length} dias de aula no calendário para a turma ${turmaObj ? turmaObj.name : ''} - Disciplina: ${subject}`, "Calendário Acadêmico");
-            alert("Aulas cadastradas com sucesso no calendário acadêmico!");
+            registrarLogAuditoria(`Cadastrou ${holidayName||subject} no calendário da turma ${turmaObj.name}`, "Calendário Acadêmico");
+            alert('Evento cadastrado com sucesso no calendário acadêmico!');
             document.getElementById('cal-event-desc').value = '';
-            renderizarCamposDatasCalendario();
+            document.getElementById('cal-holiday-name').value='';
+            renderizarCamposDatasCalendario(datasSelecionadas.slice().sort().at(-1));
         }
 
         function atualizarFiltrosGerenciarCalendarios(changed) {
@@ -3592,6 +3734,12 @@ async function addSubjectToCourse() {
             opcoesCalendario(turma,classes.filter(c=>course.value&&polo.value&&c.courseId===course.value&&c.poloId===polo.value).map(c=>({id:c.id,name:c.name+' — '+(window.SE7Polos?.name(c.poloId)||c.poloName||'')})).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')),'Selecione a turma...',oldClass);turma.disabled=!course.value||!polo.value;
             const semesters=[...new Set(academicCalendars.filter(cal=>cal.courseId===course.value&&cal.classId===turma.value).map(cal=>cal.semestre||'2026/2'))].sort();
             opcoesCalendario(semester,semesters.map(id=>({id,name:id})),'Selecione o semestre...',oldSemester);semester.disabled=!turma.value;renderizarTabelaGerenciarCalendarios();
+        }
+
+        function rotuloEventoCalendario(event){
+            const subject=String(event.subject||'');
+            const name=event.eventType==='holiday'&&event.holidayName;
+            return (name?subject+' · '+name:subject).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
         }
 
         function renderizarTabelaGerenciarCalendarios() {
@@ -3609,7 +3757,7 @@ async function addSubjectToCourse() {
                 tbody.innerHTML += `
                     <tr class="border-b border-gray-100 dark:border-slate-700">
                         <td class="p-2.5 font-semibold">${cal.className || '---'} <br><span class="text-[10px] text-gray-400">${cal.courseName || ''}</span></td>
-                        <td class="p-2.5 font-bold text-blue-600 dark:text-blue-400">${cal.subject}</td>
+                        <td class="p-2.5 font-bold text-blue-600 dark:text-blue-400">${rotuloEventoCalendario(cal)}</td>
                         <td class="p-2.5"><span class="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300 rounded text-[10px] font-bold">${cal.semestre || '2026/2'}</span></td>
                         <td class="p-2.5">${datasFormatadas}</td>
                         <td class="p-2.5 text-right space-x-1">
@@ -3625,13 +3773,14 @@ async function addSubjectToCourse() {
             const cal = academicCalendars.find(c => c.id === id);
             if (!cal) return;
             document.getElementById('edit-cal-id').value = cal.id;
-            document.getElementById('edit-cal-subject').value = cal.subject || '';
+            document.getElementById('edit-cal-subject').value = cal.eventType==='holiday'?(cal.holidayName||''):(cal.subject||'');
             document.getElementById('edit-cal-desc').value=SE7SubjectKind.moduleOf(cal);
             
             const qtd = cal.eventType==='inaugural'?1:(cal.dates?.length || 1);document.getElementById('edit-cal-qtd').disabled=cal.eventType==='inaugural';document.getElementById('edit-cal-subject').readOnly=cal.eventType==='inaugural';
             document.getElementById('edit-cal-type').value=cal.eventType||'lesson';document.getElementById('edit-cal-desc').closest('div').style.display=(!cal.eventType||cal.eventType==='lesson')?'':'none';
             document.getElementById('edit-cal-qtd').value = qtd;
             renderizarCamposEdicaoCalendario();
+            atualizarTipoEdicaoCalendario();
 
             if (cal.dates) {
                 cal.dates.forEach((d, idx) => {
@@ -3647,7 +3796,23 @@ async function addSubjectToCourse() {
             document.getElementById('modal-editar-calendario').style.display = 'none';
         }
 
-        function atualizarTipoEdicaoCalendario(){document.getElementById('edit-cal-desc').closest('div').style.display=document.getElementById('edit-cal-type').value==='lesson'?'':'none';const inaugural=document.getElementById('edit-cal-type').value==='inaugural';const qtd=document.getElementById('edit-cal-qtd');qtd.disabled=inaugural;const subject=document.getElementById('edit-cal-subject');subject.readOnly=inaugural;if(inaugural){subject.value='Aula inaugural';const date=document.getElementById('edit-cal-date-1')?.value||'';qtd.value='1';renderizarCamposEdicaoCalendario();document.getElementById('edit-cal-date-1').value=date;}}
+        function atualizarTipoEdicaoCalendario(){
+            const type=document.getElementById('edit-cal-type').value;
+            const subject=document.getElementById('edit-cal-subject');
+            const label=document.getElementById('edit-cal-subject-label');
+            const qtd=document.getElementById('edit-cal-qtd');
+            document.getElementById('edit-cal-desc').closest('div').style.display=type==='lesson'?'':'none';
+            label.textContent=type==='holiday'?'Nome do feriado ou motivo da suspensão':'Disciplina';
+            subject.readOnly=type==='inaugural';
+            if(type==='inaugural')subject.value='Aula inaugural';
+            qtd.disabled=type==='inaugural';
+            if(type==='inaugural'&&qtd.value!=='1'){
+                const date=document.getElementById('edit-cal-date-1')?.value||'';
+                qtd.value='1';
+                renderizarCamposEdicaoCalendario();
+                document.getElementById('edit-cal-date-1').value=date;
+            }
+        }
         function renderizarCamposEdicaoCalendario() {
             const qtd = document.getElementById('edit-cal-type').value==='inaugural'?1:(parseInt(document.getElementById('edit-cal-qtd').value) || 2);
             const container = document.getElementById('container-edit-datas-dinamicas');
@@ -3665,8 +3830,11 @@ async function addSubjectToCourse() {
 
         async function salvarEdicaoCalendario() {
             const id = document.getElementById('edit-cal-id').value;
-            const subject = document.getElementById('edit-cal-type').value==='inaugural'?'Aula inaugural':document.getElementById('edit-cal-subject').value.trim();
             const previous=academicCalendars.find(c=>c.id===id),eventType=document.getElementById('edit-cal-type').value,module=eventType==='lesson'?document.getElementById('edit-cal-desc').value:'';
+            const name=document.getElementById('edit-cal-subject').value.trim();
+            const subject=eventType==='inaugural'?'Aula inaugural':eventType==='holiday'?'Feriado / Sem aula':name;
+            const holidayName=eventType==='holiday'?name:'';
+            if(eventType==='holiday'&&(!holidayName||holidayName.length>120))return alert('Informe o nome do feriado ou motivo da suspensão em até 120 caracteres.');
             if(eventType==='lesson'&&!module)return alert('Selecione o módulo.');
             const description=eventType==='lesson'?SE7SubjectKind.description({subject,module},courses.find(c=>c.id===previous?.courseId)):subject;
             const qtd = document.getElementById('edit-cal-type').value==='inaugural'?1:(parseInt(document.getElementById('edit-cal-qtd').value) || 2);
@@ -3683,7 +3851,8 @@ async function addSubjectToCourse() {
             const calendar=academicCalendars.find(c=>c.id===id),group=classes.find(c=>c.id===calendar?.classId);if(!group?.poloId)return alert("Vincule a turma a um polo antes de editar o calendário.");
             await db.collection("academicCalendars").doc(id).update({poloId:group.poloId,poloName:group.poloName||"",
                 subject,
-                description,module,
+                description,module,holidayName,
+                updatedAt:new Date().toISOString(),
                 dates: novasDatas,
                 eventType:document.getElementById('edit-cal-type').value,
                 countsForAttendance:document.getElementById('edit-cal-type').value==='lesson'
@@ -3749,7 +3918,7 @@ async function addSubjectToCourse() {
                                             <span>${diaD}/${mesD}/${anoD}</span>
                                             <span class="text-[10px] bg-blue-600 text-white px-1.5 py-0.2 rounded">${ev.className || ''}</span>
                                         </div>
-                                        <div class="font-semibold text-gray-900 dark:text-white">${ev.subject}</div>
+                                        <div class="font-semibold text-gray-900 dark:text-white">${rotuloEventoCalendario(ev)}</div>
                                         <div class="text-[11px] text-gray-500 dark:text-gray-400">${SE7SubjectKind.description(ev,courses.find(c=>c.id===ev.courseId))}</div>${SE7LessonChange.badge(ev,d)}
                                     </div>
                                 `;
@@ -3818,7 +3987,7 @@ async function addSubjectToCourse() {
                                             <span>${diaD}/${mesD}/${anoD}</span>
                                             <span class="text-[10px] bg-emerald-600 text-white px-1.5 py-0.2 rounded">${ev.eventType==='inaugural'?'Aula inaugural':ev.eventType==='holiday'?'Feriado':ev.eventType==='simulation'?'Simulado':ev.eventType==='exam'?'Prova':'Aula'}</span>
                                         </div>
-                                        <div class="font-semibold text-gray-900 dark:text-white">${ev.subject}</div>
+                                        <div class="font-semibold text-gray-900 dark:text-white">${rotuloEventoCalendario(ev)}</div>
                                         <div class="text-[11px] text-gray-500 dark:text-gray-400">${SE7SubjectKind.description(ev,courses.find(c=>c.id===ev.courseId))}</div>${SE7LessonChange.badge(ev,d)}
                                     </div>
                                 `;
