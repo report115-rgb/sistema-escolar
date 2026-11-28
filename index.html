@@ -1522,7 +1522,13 @@ atualizarSituacaoDiplomaEJA();
                     <div id="manage-cal-graphic" style="display:none"><div class="flex justify-between items-center mt-6 mb-2">
                         <h4 class="font-bold text-sm text-gray-700 dark:text-gray-300">Visualização Gráfica do Calendário Semestral</h4>
                     </div>
-                    <div id="admin-calendar-view" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div></div>
+                    <div id="admin-calendar-view" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+                    <div id="manage-cal-export" class="mt-4 flex flex-wrap items-center gap-3" hidden>
+                        <button type="button" onclick="baixarCalendarioSemestralPdf(this)" data-busy-managed="true" class="se7-primary-button">
+                            <i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Gerar PDF
+                        </button>
+                        <p id="manage-cal-export-status" class="text-xs" role="status"></p>
+                    </div></div>
                 </div>
 
                 <div id="subtab-docentes" class="subtab-content space-y-4 bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700" style="display:none"><h3 class="font-bold text-sm text-blue-600">Cadastro docente</h3><button type="button" onclick="SE7Workforce.newTeacher()" class="se7-primary-button"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Cadastrar novo docente</button><div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead><tr><th class="p-2.5">Nome / Identificação</th><th class="p-2.5">Cargo / Função</th><th class="p-2.5">Formação / Registro</th><th class="p-2.5 text-right">Ações</th></tr></thead><tbody id="docentes-list"></tbody></table></div></div>
@@ -3872,11 +3878,79 @@ async function addSubjectToCourse() {
 
         function ordenarDatasCalendario(events){return events.flatMap(ev=>(Array.isArray(ev.dates)?ev.dates:[]).map(dt=>({...ev,dates:[dt]}))).sort((a,b)=>String(a.dates[0]).localeCompare(String(b.dates[0]))||String(a.subject||'').localeCompare(String(b.subject||''),'pt-BR'));}
 
+        function eventosCalendarioGerenciado(){
+            const courseId=document.getElementById('manage-cal-course').value;
+            const poloId=document.getElementById('manage-cal-polo').value;
+            const classId=document.getElementById('manage-cal-class').value;
+            const semestre=document.getElementById('manage-cal-semester').value;
+            if(!courseId||!poloId||!classId||!semestre)return [];
+            return ordenarDatasCalendario(academicCalendars.filter(event=>event.courseId===courseId&&event.classId===classId&&
+                (!event.poloId||event.poloId===poloId)&&(event.semestre||'2026/2')===semestre));
+        }
+
+        async function baixarCalendarioSemestralPdf(button){
+            if(button.disabled)return;
+            const events=eventosCalendarioGerenciado();
+            if(!events.length)return;
+            const group=classes.find(item=>item.id===events[0].classId);
+            const course=courses.find(item=>item.id===events[0].courseId);
+            const poloId=document.getElementById('manage-cal-polo').value;
+            const semestre=document.getElementById('manage-cal-semester').value;
+            const status=document.getElementById('manage-cal-export-status');
+            const turma=group?.name||events[0].className;
+            const polo=window.SE7Polos?.name(poloId)||group?.poloName||events[0].poloName;
+            const title='Calendário Acadêmico Semestral';
+            const institution=globalInstitutionData||{};
+            const dateLabel=date=>String(date||'').split('-').reverse().join('/');
+            button.disabled=true;
+            status.textContent='Gerando PDF…';
+            try{
+                const [{createWriter},{download}]=await Promise.all([
+                    import('/assets/se7-document-design.js'),
+                    import('/assets/se7-admin-report.js')
+                ]);
+                const writer=await createWriter(institution,{label:'SECRETARIA ACADÊMICA'});
+                writer.pdf.setTitle(title+' — '+turma+' — '+semestre);
+                writer.pdf.setAuthor(institution.name||'SE7');
+                writer.line(title,{size:16,strong:true,color:writer.blue});
+                const registrations=[institution.stateRegistration&&'IE '+institution.stateRegistration,
+                    institution.municipalRegistration&&'IM '+institution.municipalRegistration].filter(Boolean).join(' · ');
+                for(const detail of [institution.razao!==institution.name&&institution.razao,registrations,institution.end]){
+                    if(detail)writer.line(detail,{size:8,color:writer.gray});
+                }
+                writer.fields([
+                    ['Curso',course?.name||events[0].courseName],['Polo',polo],['Turma',turma],
+                    ['Semestre de referência',semestre],['Emitido em',dateLabel(SE7CalendarState.today())]
+                ]);
+                writer.heading('PROGRAMAÇÃO');
+                const rows=events.map(event=>{
+                    const date=event.dates[0];
+                    const subject=event.subject||'Evento';
+                    const detail=event.eventType==='holiday'?event.holidayName:SE7SubjectKind.description(event,course);
+                    const actual=event.realizations?.[date]?.actualDate;
+                    return [dateLabel(date),subject,[detail!==subject&&detail,actual&&'Realização: '+dateLabel(actual)].filter(Boolean).join(' · ')||'—'];
+                });
+                writer.table(['Data prevista','Disciplina ou evento','Informações'],rows,[86,208,229]);
+                const blob=await writer.finish('Calendário semestral '+semestre);
+                const name=String(turma||'turma').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'').slice(0,75)||'turma';
+                download(blob,'Calendario-SE7-'+name+'-'+semestre.replace('/','-')+'.pdf');
+                status.textContent='PDF gerado.';
+            }catch(error){
+                status.textContent='Não foi possível gerar o PDF. Tente novamente.';
+                console.warn('Falha ao exportar calendário semestral.',error);
+            }finally{
+                button.disabled=false;
+            }
+        }
+
         function renderizarCalendarioSemestralAdmin() {
             const container = document.getElementById('admin-calendar-view');
             if (!container) return;
             const courseId=document.getElementById('manage-cal-course').value, classId=document.getElementById('manage-cal-class').value, semestreSelecionado=document.getElementById('manage-cal-semester').value;
             document.getElementById('manage-cal-graphic').style.display=courseId&&classId&&semestreSelecionado?'block':'none';
+            const events=eventosCalendarioGerenciado();
+            document.getElementById('manage-cal-export').hidden=!events.length;
+            document.getElementById('manage-cal-export-status').textContent='';
             if(!courseId||!classId||!semestreSelecionado){container.innerHTML='';return;}
             let mesesDoSemestre = [];
 
@@ -3901,7 +3975,7 @@ async function addSubjectToCourse() {
             }
 
             const anoStr = semestreSelecionado.split('/')[0];
-            const eventosFiltrados = ordenarDatasCalendario(academicCalendars.filter(ev => ev.courseId===courseId&&ev.classId===classId&&(ev.semestre||'2026/2')===semestreSelecionado));
+            const eventosFiltrados = events;
 
             container.innerHTML = '';
             mesesDoSemestre.forEach(m => {
