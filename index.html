@@ -1527,6 +1527,9 @@ atualizarSituacaoDiplomaEJA();
                         <button type="button" onclick="visualizarCalendarioSemestralPdf(this)" data-busy-managed="true" class="se7-primary-button">
                             <i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Visualizar PDF
                         </button>
+                        <button type="button" onclick="visualizarCalendarioSemestralPdf(this,true)" data-busy-managed="true" class="se7-primary-button">
+                            <i class="fa-solid fa-file-lines" aria-hidden="true"></i> Visualizar Ementa
+                        </button>
                         <p id="manage-cal-export-status" class="text-xs" role="status"></p>
                     </div></div>
                     <dialog id="manage-cal-pdf-dialog" class="se7-polo-dialog se7-admin-report se7-admin-pdf" aria-labelledby="manage-cal-pdf-title">
@@ -3900,13 +3903,15 @@ async function addSubjectToCourse() {
                 (!event.poloId||event.poloId===poloId)&&(event.semestre||'2026/2')===semestre));
         }
 
-        function abrirPreviaCalendarioSemestralPdf(blob,name,opener){
+        function abrirPreviaCalendarioSemestralPdf(blob,name,opener,title){
             const dialog=document.getElementById('manage-cal-pdf-dialog');
             const frame=document.getElementById('manage-cal-pdf-frame');
             const download=document.getElementById('manage-cal-pdf-download');
             const print=document.getElementById('manage-cal-pdf-print');
             const status=document.getElementById('manage-cal-pdf-status');
             const url=URL.createObjectURL(blob);
+            document.getElementById('manage-cal-pdf-title').textContent=title;
+            frame.title='Prévia do PDF — '+title;
             status.textContent='';
             print.disabled=true;
             frame.onload=()=>{print.disabled=false;};
@@ -3917,8 +3922,8 @@ async function addSubjectToCourse() {
                     frame.contentWindow.focus();
                     frame.contentWindow.print();
                 }catch(error){
-                    console.warn('Falha na impressão do calendário.',error);
-                    status.textContent='O navegador não abriu a impressão. Use Baixar PDF para salvar o calendário.';
+                    console.warn('Falha na impressão do PDF.',error);
+                    status.textContent='O navegador não abriu a impressão. Use Baixar PDF para salvar o documento.';
                 }
             };
             dialog.onclose=()=>{
@@ -3932,7 +3937,23 @@ async function addSubjectToCourse() {
             frame.src=url;
         }
 
-        async function visualizarCalendarioSemestralPdf(button){
+        function ementasCalendarioSemestral(events,course){
+            const key=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLowerCase();
+            const catalog=new Map((course?.subjects||[]).map(subject=>[key(subject.name),subject]));
+            const included=new Map();
+            for(const event of events){
+                const kind=event.eventType||'lesson';
+                if(!['lesson','exam','tcc'].includes(kind))continue;
+                const name=String(event.subject||'').trim();
+                const normalized=key(name);
+                const discipline=catalog.get(normalized);
+                if(!normalized||included.has(normalized)||(kind==='exam'&&!discipline))continue;
+                included.set(normalized,discipline||{name});
+            }
+            return [...included.values()];
+        }
+
+        async function visualizarCalendarioSemestralPdf(button,ementas=false){
             if(button.disabled)return;
             const events=eventosCalendarioGerenciado();
             if(!events.length)return;
@@ -3943,10 +3964,16 @@ async function addSubjectToCourse() {
             const status=document.getElementById('manage-cal-export-status');
             const turma=group?.name||events[0].className;
             const polo=window.SE7Polos?.name(poloId)||group?.poloName||events[0].poloName;
-            const title='Calendário Acadêmico Semestral';
+            const disciplines=ementas?ementasCalendarioSemestral(events,course):[];
+            if(ementas&&!disciplines.length){
+                status.textContent='Nenhuma disciplina cadastrada para este semestre.';
+                return;
+            }
+            const title=ementas?'Ementas do Semestre':'Calendário Acadêmico Semestral';
             const institution=globalInstitutionData||{};
             const dateLabel=date=>String(date||'').split('-').reverse().join('/');
-            button.disabled=true;
+            const buttons=[...document.querySelectorAll('#manage-cal-export button')];
+            buttons.forEach(item=>{item.disabled=true;});
             status.textContent='Gerando PDF…';
             try{
                 const {createWriter}=await import('/assets/se7-document-design.js');
@@ -3958,35 +3985,45 @@ async function addSubjectToCourse() {
                     ['Curso',course?.name||events[0].courseName],['Polo',polo],['Turma',turma],
                     ['Semestre de referência',semestre]
                 ]);
-                writer.line('Programação',{size:11,strong:true,color:writer.blue});
-                const months=new Map();
-                for(const event of events){
-                    const date=event.dates[0],month=date.slice(0,7);
-                    if(!months.has(month))months.set(month,[]);
-                    months.get(month).push(event);
+                if(ementas){
+                    for(const discipline of disciplines){
+                        writer.heading(discipline.name);
+                        const paragraphs=String(discipline.ementa||'').trim().split(/\r?\n/).filter(line=>line.trim());
+                        for(const paragraph of paragraphs.length?paragraphs:['Ementa ainda não cadastrada para esta disciplina.']){
+                            writer.line(paragraph);
+                        }
+                    }
+                }else{
+                    writer.line('Programação',{size:11,strong:true,color:writer.blue});
+                    const months=new Map();
+                    for(const event of events){
+                        const date=event.dates[0],month=date.slice(0,7);
+                        if(!months.has(month))months.set(month,[]);
+                        months.get(month).push(event);
+                    }
+                    const monthLabel=new Intl.DateTimeFormat('pt-BR',{month:'long',timeZone:'UTC'});
+                    for(const [month,schedule] of months){
+                        writer.need(110);
+                        writer.heading(monthLabel.format(new Date(month+'-01T12:00:00Z')).toUpperCase());
+                        const rows=schedule.map(event=>{
+                            const date=event.dates[0];
+                            const subject=event.subject||'Evento';
+                            const detail=event.eventType==='holiday'?event.holidayName:SE7SubjectKind.description(event,course);
+                            const actual=event.realizations?.[date]?.actualDate;
+                            return [dateLabel(date),subject,[detail!==subject&&detail,actual&&'Realização: '+dateLabel(actual)].filter(Boolean).join(' · ')||'—'];
+                        });
+                        writer.table(['Data','Disciplina ou evento','Informações'],rows,[86,208,229]);
+                    }
                 }
-                const monthLabel=new Intl.DateTimeFormat('pt-BR',{month:'long',timeZone:'UTC'});
-                for(const [month,schedule] of months){
-                    writer.need(110);
-                    writer.heading(monthLabel.format(new Date(month+'-01T12:00:00Z')).toUpperCase());
-                    const rows=schedule.map(event=>{
-                        const date=event.dates[0];
-                        const subject=event.subject||'Evento';
-                        const detail=event.eventType==='holiday'?event.holidayName:SE7SubjectKind.description(event,course);
-                        const actual=event.realizations?.[date]?.actualDate;
-                        return [dateLabel(date),subject,[detail!==subject&&detail,actual&&'Realização: '+dateLabel(actual)].filter(Boolean).join(' · ')||'—'];
-                    });
-                    writer.table(['Data','Disciplina ou evento','Informações'],rows,[86,208,229]);
-                }
-                const blob=await writer.finish('Calendário semestral '+semestre+' · Emitido em '+dateLabel(SE7CalendarState.today()));
+                const blob=await writer.finish((ementas?'Ementas do semestre ':'Calendário semestral ')+semestre+' · Emitido em '+dateLabel(SE7CalendarState.today()));
                 const name=String(turma||'turma').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'').slice(0,75)||'turma';
-                abrirPreviaCalendarioSemestralPdf(blob,'Calendario-SE7-'+name+'-'+semestre.replace('/','-')+'.pdf',button);
+                abrirPreviaCalendarioSemestralPdf(blob,(ementas?'Ementas':'Calendario')+'-SE7-'+name+'-'+semestre.replace('/','-')+'.pdf',button,title);
                 status.textContent='';
             }catch(error){
                 status.textContent='Não foi possível gerar o PDF. Tente novamente.';
-                console.warn('Falha ao exportar calendário semestral.',error);
+                console.warn('Falha ao exportar PDF do semestre.',error);
             }finally{
-                button.disabled=false;
+                buttons.forEach(item=>{item.disabled=false;});
             }
         }
 
