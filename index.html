@@ -3909,29 +3909,35 @@ async function addSubjectToCourse() {
                     import('/assets/se7-document-design.js'),
                     import('/assets/se7-admin-report.js')
                 ]);
-                const writer=await createWriter(institution,{label:'SECRETARIA ACADÊMICA'});
+                const writer=await createWriter(institution,{label:'SECRETARIA ACADÊMICA',completeInstitutionHeader:true});
                 writer.pdf.setTitle(title+' — '+turma+' — '+semestre);
                 writer.pdf.setAuthor(institution.name||'SE7');
                 writer.line(title,{size:16,strong:true,color:writer.blue});
-                const registrations=[institution.stateRegistration&&'IE '+institution.stateRegistration,
-                    institution.municipalRegistration&&'IM '+institution.municipalRegistration].filter(Boolean).join(' · ');
-                for(const detail of [institution.razao!==institution.name&&institution.razao,registrations,institution.end]){
-                    if(detail)writer.line(detail,{size:8,color:writer.gray});
-                }
                 writer.fields([
                     ['Curso',course?.name||events[0].courseName],['Polo',polo],['Turma',turma],
-                    ['Semestre de referência',semestre],['Emitido em',dateLabel(SE7CalendarState.today())]
+                    ['Semestre de referência',semestre]
                 ]);
-                writer.heading('PROGRAMAÇÃO');
-                const rows=events.map(event=>{
-                    const date=event.dates[0];
-                    const subject=event.subject||'Evento';
-                    const detail=event.eventType==='holiday'?event.holidayName:SE7SubjectKind.description(event,course);
-                    const actual=event.realizations?.[date]?.actualDate;
-                    return [dateLabel(date),subject,[detail!==subject&&detail,actual&&'Realização: '+dateLabel(actual)].filter(Boolean).join(' · ')||'—'];
-                });
-                writer.table(['Data prevista','Disciplina ou evento','Informações'],rows,[86,208,229]);
-                const blob=await writer.finish('Calendário semestral '+semestre);
+                writer.line('Programação',{size:11,strong:true,color:writer.blue});
+                const months=new Map();
+                for(const event of events){
+                    const date=event.dates[0],month=date.slice(0,7);
+                    if(!months.has(month))months.set(month,[]);
+                    months.get(month).push(event);
+                }
+                const monthLabel=new Intl.DateTimeFormat('pt-BR',{month:'long',timeZone:'UTC'});
+                for(const [month,schedule] of months){
+                    writer.need(110);
+                    writer.heading(monthLabel.format(new Date(month+'-01T12:00:00Z')).toUpperCase());
+                    const rows=schedule.map(event=>{
+                        const date=event.dates[0];
+                        const subject=event.subject||'Evento';
+                        const detail=event.eventType==='holiday'?event.holidayName:SE7SubjectKind.description(event,course);
+                        const actual=event.realizations?.[date]?.actualDate;
+                        return [dateLabel(date),subject,[detail!==subject&&detail,actual&&'Realização: '+dateLabel(actual)].filter(Boolean).join(' · ')||'—'];
+                    });
+                    writer.table(['Data','Disciplina ou evento','Informações'],rows,[86,208,229]);
+                }
+                const blob=await writer.finish('Calendário semestral '+semestre+' · Emitido em '+dateLabel(SE7CalendarState.today()));
                 const name=String(turma||'turma').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'').slice(0,75)||'turma';
                 download(blob,'Calendario-SE7-'+name+'-'+semestre.replace('/','-')+'.pdf');
                 status.textContent='PDF gerado.';
