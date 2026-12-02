@@ -27,9 +27,15 @@ export async function consultantArtworkAction(db,b,u){
   if(typeof image!=='string'||image.length>artworkBase64Limit||!/^[A-Za-z0-9+/]+={0,2}$/.test(image)||image.length%4!==0)fail(400,'Imagem JPEG inválida ou muito grande.');
   const bytes=Buffer.from(image,'base64');
   if(bytes[0]!==255||bytes[1]!==216||bytes[2]!==255||bytes.at(-2)!==255||bytes.at(-1)!==217)fail(400,'Imagem JPEG inválida.');
+  let carousel;
+  if(b.carousel!==undefined){
+   const id=validId(b.carousel?.id),position=b.carousel?.position;
+   if(!Number.isInteger(position)||position<1||position>10)fail(400,'Posição do carrossel inválida.');
+   carousel={id,position};
+  }
   const ref=catalog.doc();
   await db.runTransaction(async tx=>{
-   tx.create(ref,{title,published:true,createdAt:new Date().toISOString(),createdBy:u.uid});
+   tx.create(ref,{title,published:true,createdAt:new Date().toISOString(),createdBy:u.uid,...(carousel?{carousel}:{})});
    tx.create(images.doc(ref.id),{image});
   });
   return {id:ref.id};

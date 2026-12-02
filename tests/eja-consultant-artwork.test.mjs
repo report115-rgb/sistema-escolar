@@ -24,3 +24,24 @@ test('Master publica; consultor só consulta peças publicadas; demais perfis fi
  await run(db,masterUser,'state',{id,published:true});
  assert.deepEqual(await run(db,consultant,'get',{id}),{image:jpeg});
 });
+
+test('imagens avulsas e cards explícitos continuam disponíveis em nova consulta',async()=>{
+ const db=financeFixture();
+ const add=(title,carousel)=>run(db,masterUser,'save',{title,image:jpeg,...(carousel?{carousel}:{})});
+ const first=await add('Matrícula');
+ const second=await add('Prova Única');
+ const carouselId='campanha-1';
+ await assert.rejects(add('Campanha',{id:carouselId,position:11}),{status:400});
+ const card1=await add('Campanha',{id:carouselId,position:1});
+ const card2=await add('Campanha',{id:carouselId,position:2});
+ for(const user of [masterUser,consultant]){
+  const {rows}=await run(db,user,'list');
+  const byId=new Map(rows.map(row=>[row.id,row]));
+  assert.equal(rows.length,4);
+  assert.equal(byId.get(first.id).carousel,undefined);
+  assert.equal(byId.get(second.id).carousel,undefined);
+  assert.deepEqual(byId.get(card1.id).carousel,{id:carouselId,position:1});
+  assert.deepEqual(byId.get(card2.id).carousel,{id:carouselId,position:2});
+  assert.deepEqual(await run(db,user,'get',{id:card2.id}),{image:jpeg});
+ }
+});

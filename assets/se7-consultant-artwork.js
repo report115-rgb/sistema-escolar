@@ -35,16 +35,20 @@
    throw Error('A imagem é muito detalhada. Reduza a resolução e tente novamente.');
   }finally{URL.revokeObjectURL(url);}
  }
+ const artworkRefresh=new WeakMap();
  async function manage(root){
   if(!root)return;
+  if(artworkRefresh.has(root))return artworkRefresh.get(root)();
   const form=root.querySelector('form'),list=root.querySelector('[data-artwork-list]');
   const status=root.querySelector('[role=status]'),order=root.querySelector('[data-upload-order]');
-  let files=[],publishedCards=0;
+  const {images,title:inputTitle,carousel}=form.elements;
+  let files=[],publishedCards=0,groupId;
   function drawOrder(){
    order.replaceChildren();
    for(const [index,file] of files.entries()){
     const line=node('span',(publishedCards+index+1)+'. '+file.name+' ');
-    if(index)line.append(button('Subir',()=>{
+    if(index&&carousel.checked)line.append(button('Subir',()=>{
+     if(images.disabled)return;
      [files[index-1],files[index]]=[files[index],files[index-1]];
      drawOrder();
     }));
@@ -52,16 +56,17 @@
    }
   }
   form.elements.images.onchange=()=>{
-   files=[...form.elements.images.files];publishedCards=0;
+   files=[...images.files];publishedCards=0;groupId=undefined;carousel.disabled=false;
    drawOrder();
   };
+  carousel.onchange=drawOrder;
   async function refresh(){
    const {rows}=await SE7.api('eja-consultant-artwork-list');
    list.replaceChildren();
-   if(!rows.length){list.textContent='Nenhuma peça publicada.';return;}
+   if(!rows.length)list.textContent='Nenhuma peça cadastrada.';
    for(const row of rows){
     const entry=node('div');
-    entry.append(node('strong',row.title+' · '+(row.published?'Publicado':'Retirado')));
+    entry.append(node('strong',row.title+(row.carousel?' · Carrossel, card '+row.carousel.position:'')+' · '+(row.published?'Publicado':'Retirado')));
     entry.append(button(row.published?'Retirar':'Republicar',async control=>{
      control.disabled=true;
      try{
@@ -71,16 +76,19 @@
     }));
     list.append(entry);
    }
+   return rows;
   }
   form.onsubmit=async event=>{
    event.preventDefault();
-   const submit=form.querySelector('button');
+   const submit=form.querySelector('[type=submit]');
    if(submit.disabled)return;
-   const title=form.elements.title.value.trim();
+   const title=inputTitle.value.trim(),isCarousel=carousel.checked;
+   if(isCarousel&&files.length+publishedCards<2){status.textContent='Selecione pelo menos 2 imagens para o carrossel.';return;}
    if(!title||!files.length){status.textContent='Informe o título e selecione as imagens.';return;}
-   if(files.length>10){status.textContent='Selecione até 10 imagens por carrossel.';return;}
-   submit.disabled=true;form.elements.images.disabled=true;form.elements.title.disabled=true;
-   const batch=[...files];
+   if(files.length>10){status.textContent='Selecione até 10 imagens por envio.';return;}
+   submit.disabled=images.disabled=inputTitle.disabled=carousel.disabled=true;
+   if(isCarousel&&!groupId)groupId=crypto.randomUUID();
+   const batch=[...files],savedIds=[];
    let saved=0;
    try{
     status.textContent='Preparando imagens…';
@@ -88,19 +96,37 @@
     for(const file of batch)encoded.push(await prepareImage(file));
     for(const [index,image] of encoded.entries()){
      status.textContent='Publicando '+(index+1)+' de '+encoded.length+'…';
-     await SE7.api('eja-consultant-artwork-save',{title:encoded.length+publishedCards>1?title+' · Card '+(publishedCards+index+1):title,image});
+     const position=publishedCards+index+1;
+     const individualTitle=files.length+publishedCards>1&&!isCarousel
+      ? (title+' · '+batch[index].name.replace(/\.[^.]+$/,'')).slice(0,120)
+      : title;
+     const result=await SE7.api('eja-consultant-artwork-save',{
+      title:individualTitle,image,...(isCarousel?{carousel:{id:groupId,position}}:{})
+     });
+     if(!result.id)throw Error('O servidor não confirmou a gravação da peça.');
+     savedIds.push(result.id);
      saved++;
     }
-    form.reset();files=[];publishedCards=0;drawOrder();status.textContent='Publicação concluída.';
+    form.reset();files=[];publishedCards=0;groupId=undefined;drawOrder();status.textContent=saved+' imagem(ns) publicada(s).';
    }catch(error){
     if(saved){files=batch.slice(saved);publishedCards+=saved;drawOrder();}
     status.textContent=(saved?saved+' peça(s) publicada(s) antes da interrupção. ':'')+error.message;
    }finally{
-    submit.disabled=false;form.elements.images.disabled=false;form.elements.title.disabled=false;
+    submit.disabled=images.disabled=inputTitle.disabled=false;
+    carousel.disabled=publishedCards>0;
    }
+    try{
+    const rows=await refresh();
+    if(savedIds.some(id=>!rows.some(row=>row.id===id&&row.published))){
+     status.textContent='O servidor recebeu o envio, mas algumas peças ainda não aparecem na lista.';
+    }
+   }catch(error){status.textContent+=(status.textContent?' ':'')+'Não foi possível verificar a lista: '+error.message;}
+  };
+  const loadList=async()=>{
    try{await refresh();}catch(error){status.textContent=error.message;}
   };
-  try{await refresh();}catch(error){status.textContent=error.message;}
+  artworkRefresh.set(root,loadList);
+  await loadList();
  }
  function brazilianWhatsApp(value){
   let digits=value.replace(/\D/g,'');
@@ -146,10 +172,17 @@
   try{
    const {rows}=await SE7.api('eja-consultant-artwork-list');
    if(!rows.length){list.textContent='Nenhuma peça disponível no momento.';return;}
+   const groups=new Map();
    for(const piece of rows){
-    const entry=node('article');
-    entry.append(node('h3',piece.title));
-    entry.append(button('Personalizar e baixar',async control=>{
+    const key=piece.carousel?.id;
+    let entry=key?groups.get(key):undefined;
+    if(!entry){
+     entry=node('article');
+     entry.append(node('h3',piece.title+(key?' · Carrossel':'')));
+     if(key)groups.set(key,entry);
+     list.append(entry);
+    }
+    entry.append(button(key?'Personalizar e baixar card '+piece.carousel.position:'Personalizar e baixar',async control=>{
      control.disabled=true;status.textContent='';
      try{
       const number=brazilianWhatsApp(phone.value);
@@ -164,7 +197,7 @@
         if(!blob){previewStatus.textContent='Não foi possível baixar a imagem.';return;}
         const url=URL.createObjectURL(blob),link=node('a');
         link.href=url;
-        link.download=(piece.title.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'')||'peca-SE7')+'.png';
+        link.download=(piece.title.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'')||'peca-SE7')+(key?'-card-'+piece.carousel.position:'')+'.png';
         link.click();
         setTimeout(()=>URL.revokeObjectURL(url),60000);
        },'image/png');
@@ -172,7 +205,6 @@
       if(!dialog.open)dialog.showModal();
      }catch(error){status.textContent=error.message;}finally{control.disabled=false;}
     }));
-    list.append(entry);
    }
   }catch(error){status.textContent=error.message;}
  }
