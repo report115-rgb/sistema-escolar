@@ -99,14 +99,18 @@ test('primeiro acesso só expõe o consultor depois da aprovação do Master',as
  const db=financeFixture();
  let uid;
  const auth={async createUser(account){uid=account.uid;assert.equal(account.email,'consultor@example.test');}};
- const input={role:'consultor',name:'Consultor Exemplo',email:'Consultor@example.test',password:'senha-teste',cpf:'529.982.247-25',address:'Rua Exemplo, 15 — Vigia/PA'};
+ const input={role:'consultor',name:'Consultor Exemplo',email:'Consultor@example.test',password:'senha-teste',cpf:'529.982.247-25',birthDate:'1990-06-15',address:{cep:'68780-000',street:'Rua Exemplo',number:'15',city:'Vigia',state:'PA'}};
  await assert.rejects(requestConsultantAccess(db,auth,{...input,role:'master'}),{status:400});
+ await assert.rejects(requestConsultantAccess(db,auth,{...input,birthDate:'1990-02-30'}),{status:400});
+ await assert.rejects(requestConsultantAccess(db,auth,{...input,address:{...input.address,number:''}}),{status:400});
  await requestConsultantAccess(db,auth,input);
  const account=db.data.get('se7EjaConsultants/'+uid);
  assert.equal(account.accessState,'pending');
  assert.equal(account.active,false);
  assert.equal(account.cpf,'52998224725');
- assert.equal(account.address,input.address);
+ assert.equal(account.address,'Rua Exemplo, 15 · Vigia/PA · CEP 68780-000');
+ assert.equal(account.birthDate,input.birthDate);
+ assert.deepEqual(account.addressDetails,{...input.address,cep:'68780000',district:''});
  assert.equal(Object.hasOwn(account,'password'),false);
  assert.deepEqual(await consultantCatalog(db),[]);
  assert.deepEqual((await call(db,masterUser,'list')).rows,[]);
@@ -114,7 +118,8 @@ test('primeiro acesso só expõe o consultor depois da aprovação do Master',as
  const pending=(await call(db,masterUser,'access-pending')).rows[0];
  assert.equal(pending.id,uid);
  assert.equal(pending.cpf,'52998224725');
- assert.equal(pending.address,input.address);
+ assert.equal(pending.address,account.address);
+ assert.equal(pending.birthDate,input.birthDate);
  await assert.rejects(call(db,masterUser,'state',{id:uid,active:true}),{status:409});
  await call(db,masterUser,'access-approve',{id:uid});
  assert.deepEqual(await consultantCatalog(db),[{id:uid,name:'Consultor Exemplo'}]);
@@ -132,11 +137,11 @@ test('lista do Master inclui dados dos consultores ativos e inativos',async()=>{
  let uid;
  const auth={async createUser(account){uid=account.uid;}};
  const form={role:'consultor',name:'Consultor Exemplo',email:'consultor@example.test',
-  password:'senha-inicial',cpf:'529.982.247-25',address:'Rua Exemplo, 15 — Centro, Vigia/PA'};
+  password:'senha-inicial',cpf:'529.982.247-25',birthDate:'1990-06-15',address:{cep:'68780-000',street:'Rua Exemplo',number:'15',district:'Centro',city:'Vigia',state:'PA'}};
  await requestConsultantAccess(db,auth,form);
  await call(db,masterUser,'access-approve',{id:uid});
  await assert.rejects(call(db,financeUser,'list'),{status:403});
- const row={id:uid,name:form.name,email:form.email,cpf:'52998224725',address:form.address,active:true};
+ const row={id:uid,name:form.name,email:form.email,cpf:'52998224725',address:'Rua Exemplo, 15 · Centro · Vigia/PA · CEP 68780-000',birthDate:form.birthDate,active:true};
  assert.deepEqual((await call(db,masterUser,'list')).rows,[row]);
  assert.deepEqual(await consultantCatalog(db),[{id:uid,name:form.name}]);
  await call(db,masterUser,'state',{id:uid,active:false});

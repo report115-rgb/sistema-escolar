@@ -190,7 +190,7 @@
 <style>.se7-status-unico::before,.se7-status-unico::after{content:none!important;display:none!important}.se7-status-unico>span[aria-hidden="true"]{flex-shrink:0}</style>
 <link rel="stylesheet" href="/assets/se7-consultants.css?v=envio-2">
 <script src="/assets/se7-consultant-artwork.js?v=envio-2" defer></script>
-<script src="/assets/se7-consultants.js?v=divulgacao-modal-1" defer></script>
+<script src="/assets/se7-consultants.js?v=cep-nascimento-1" defer></script>
     <link rel="stylesheet" href="/assets/se7-matriz-mobile.css?v=paineis-2">
     <script src="/assets/se7-matriz-mobile.js?v=matriz-se7-1" defer></script>
 </head>
@@ -370,7 +370,14 @@
             <fieldset id="pa-consultant-fields" hidden class="space-y-3">
                 <label class="block text-xs font-semibold">Nome completo<input id="pa-nome" autocomplete="name" maxlength="120" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
                 <label class="block text-xs font-semibold">CPF<input id="pa-cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
-                <label class="block text-xs font-semibold">Endereço completo<input id="pa-address" autocomplete="street-address" maxlength="300" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
+                <label class="block min-w-0 text-xs font-semibold">Data de nascimento<input id="pa-birth-date" type="date" autocomplete="bday" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
+                <label class="block min-w-0 text-xs font-semibold">CEP<input id="pa-cep" inputmode="numeric" autocomplete="postal-code" maxlength="9" placeholder="00000-000" onblur="buscarCepConsultor(this.value)" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
+                <p id="pa-cep-status" role="status" class="text-xs"></p>
+                <label class="block min-w-0 text-xs font-semibold">Rua<input id="pa-street" autocomplete="address-line1" maxlength="120" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
+                <label class="block min-w-0 text-xs font-semibold">Número<input id="pa-number" maxlength="20" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
+                <label class="block min-w-0 text-xs font-semibold">Bairro<input id="pa-district" maxlength="80" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
+                <label class="block min-w-0 text-xs font-semibold">Cidade<input id="pa-city" autocomplete="address-level2" maxlength="80" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
+                <label class="block min-w-0 text-xs font-semibold">Estado (UF)<input id="pa-state" autocomplete="address-level1" maxlength="2" placeholder="PA" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
                 <label class="block text-xs font-semibold">E-mail de acesso<input id="pa-email" type="email" autocomplete="email" maxlength="200" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
                 <label class="block text-xs font-semibold">Defina sua senha<input id="pa-pass" type="password" autocomplete="new-password" minlength="8" maxlength="128" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
             </fieldset>
@@ -2606,14 +2613,20 @@ async function alternarBloqueioPortal(id){if(!usuarioMasterAtivo())return;const 
             if(role!=='consultor'){status.textContent='Para este perfil, solicite a criação da conta ao Master.';return;}
             if(button.disabled)return;
             const name=document.getElementById('pa-nome').value.trim(),email=document.getElementById('pa-email'),password=document.getElementById('pa-pass');
-            const cpf=document.getElementById('pa-cpf').value,address=document.getElementById('pa-address').value.trim();
-            if(!validarCPF(cpf)||!address){status.textContent='Informe um CPF válido e o endereço completo.';return;}
+            const field=id=>document.getElementById('pa-'+id).value.trim();
+            const cpf=field('cpf'),birthDate=field('birth-date');
+            const address=Object.fromEntries(['cep','street','number','district','city','state'].map(key=>[key,field(key)]));
+            if(!validarCPF(cpf)||!birthDate){status.textContent='Informe um CPF válido e a data de nascimento.';return;}
+            if(address.cep.replace(/\D/g,'').length!==8||!address.street||!address.number||!address.city||!address.state){
+                status.textContent='Informe CEP, rua, número, cidade e estado.';return;
+            }
             if(!name||!email.value.trim()||!email.checkValidity()||password.value.length<8){status.textContent='Informe nome, e-mail válido e senha com pelo menos 8 caracteres.';return;}
             button.disabled=true;status.textContent='Enviando solicitação…';
             try{
-                await SE7.api('eja-consultant-access-request',{role,name,cpf,address,email:email.value,password:password.value},false);
+                await SE7.api('eja-consultant-access-request',{role,name,cpf,birthDate,address,email:email.value,password:password.value},false);
                 status.textContent='Solicitação enviada. Aguarde a aprovação do Master para entrar como consultor.';
-                for(const id of ['pa-pass','pa-email','pa-nome','pa-cpf','pa-address'])document.getElementById(id).value='';
+                for(const id of ['pa-pass','pa-email','pa-nome','pa-cpf','pa-birth-date','pa-cep','pa-street','pa-number','pa-district','pa-city','pa-state'])document.getElementById(id).value='';
+                document.getElementById('pa-cep-status').textContent='';
             }catch(error){status.textContent=error.message;}finally{button.disabled=false;}
         }
 
@@ -2633,7 +2646,7 @@ async function alternarBloqueioPortal(id){if(!usuarioMasterAtivo())return;const 
                     info.textContent=row.name+' · '+row.email+' · '+submitted;
                     const details=document.createElement('details'),heading=document.createElement('summary'),data=document.createElement('p');
                     heading.textContent='Conferir dados cadastrais';
-                    data.textContent='CPF: '+(row.cpf||'Não informado')+' · Endereço: '+(row.address||'Não informado');
+                    data.textContent='CPF: '+(row.cpf||'Não informado')+' · Nascimento: '+(row.birthDate?row.birthDate.split('-').reverse().join('/'):'Não informado')+' · Endereço: '+(row.address||'Não informado');
                     details.append(heading,data);
                     card.append(info,details);
                     for(const [decision,label] of [['approve','Aprovar'],['reject','Rejeitar']]){
@@ -2951,12 +2964,45 @@ async function rejeitarSolicitacaoFirebase(id) {
             return resto === parseInt(cpf.substring(10, 11));
         }
 
+        async function consultarCep(cep) {
+            const response = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
+            if (!response.ok) throw new Error('Não foi possível consultar o CEP.');
+            return response.json();
+        }
+
+        let consultaCepConsultor = 0;
+        async function buscarCepConsultor(value) {
+            const cep = value.replace(/\D/g, '');
+            const status = document.getElementById('pa-cep-status');
+            const request = ++consultaCepConsultor;
+            status.textContent = '';
+            if (cep.length !== 8) return;
+            const fields = {street:'logradouro', district:'bairro', city:'localidade', state:'uf'};
+            const before = Object.fromEntries(Object.keys(fields).map(key=>[key,document.getElementById('pa-'+key).value]));
+            const current = ()=>request===consultaCepConsultor&&document.getElementById('pa-cep').value.replace(/\D/g,'')===cep;
+            status.textContent = 'Consultando CEP…';
+            try {
+                const data = await consultarCep(cep);
+                if (!current()) return;
+                if (data.erro) {
+                    status.textContent = 'CEP não encontrado. Confira o número ou preencha o endereço manualmente.';
+                    return;
+                }
+                for (const [key, property] of Object.entries(fields)) {
+                    const field = document.getElementById('pa-'+key);
+                    if (field.value===before[key]&&data[property]) field.value=data[property];
+                }
+                status.textContent = data.logradouro?'':'Complete o nome da rua e o número.';
+            } catch {
+                if (current()) status.textContent = 'Consulta indisponível. Preencha o endereço manualmente.';
+            }
+        }
+
         async function buscarCepAluno(cep) {
             const cepLimpo = cep.replace(/\D/g, '');
             if (cepLimpo.length !== 8) return;
             try {
-                const response = await fetch(`https://viacep.com.br/ws/${cepLimpo}/json/`);
-                const data = await response.json();
+                const data = await consultarCep(cepLimpo);
                 if (!data.erro) {
                     document.getElementById('enderecoAluno').value = data.logradouro || '';
                     document.getElementById('bairroAluno').value = data.bairro || '';

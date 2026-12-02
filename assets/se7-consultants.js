@@ -63,9 +63,9 @@
   }
   async function refreshRoster(){
    const {rows}=await SE7.api('eja-consultant-list');
-   const {table:node,body}=table(['Nome','E-mail','CPF','Endereço','Situação','Ação']);
+   const {table:node,body}=table(['Nome','E-mail','CPF','Nascimento','Endereço','Situação','Ação']);
    for(const row of rows){
-    const tr=body.insertRow();for(const value of [row.name,row.email,row.cpf||'—',row.address||'—',row.active?'Ativo':'Inativo'])tr.insertCell().textContent=value;
+    const tr=body.insertRow();for(const value of [row.name,row.email,row.cpf||'—',row.birthDate?row.birthDate.split('-').reverse().join('/'):'—',row.address||'—',row.active?'Ativo':'Inativo'])tr.insertCell().textContent=value;
     tr.insertCell().append(action(row.active?'Desativar':'Ativar',button=>busy(button,status,async()=>{
      await SE7.api('eja-consultant-state',{id:row.id,active:!row.active});await refreshRoster();
     })));

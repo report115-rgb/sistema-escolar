@@ -8,10 +8,24 @@ const clean=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
 
 function consultantPersonalData(b){
   const cpf=typeof b.cpf==='string'?b.cpf.replace(/\D/g,''):'';
-  const address=typeof b.address==='string'?b.address.trim():'';
   if(!validCPF(cpf))fail(400,'Informe um CPF válido.');
-  if(!address||address.length>300||/[\x00-\x1f]/.test(address))fail(400,'Informe o endereço completo (até 300 caracteres).');
- return {cpf,address};
+  const birthDate=typeof b.birthDate==='string'?b.birthDate:'';
+  const parsed=new Date(birthDate+'T00:00:00Z');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)||!Number.isFinite(+parsed)||
+     parsed.toISOString().slice(0,10)!==birthDate||birthDate<'1900-01-01'||birthDate>new Date().toISOString().slice(0,10)){
+   fail(400,'Informe uma data de nascimento válida.');
+  }
+  const details=b.address;
+  const cep=typeof details?.cep==='string'?details.cep.replace(/\D/g,''):'';
+  const street=clean(details?.street,120),number=clean(details?.number,20),district=clean(details?.district,80);
+  const city=clean(details?.city,80),state=clean(details?.state,2).toUpperCase();
+  if(!/^\d{8}$/.test(cep)||!street||!number||!city||
+     !/^(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)$/.test(state)||
+     [street,number,district,city].some(value=>/[\x00-\x1f]/.test(value))){
+   fail(400,'Informe CEP, rua, número, cidade e UF válidos.');
+  }
+  const address=[street+', '+number,district,city+'/'+state,'CEP '+cep.slice(0,5)+'-'+cep.slice(5)].filter(Boolean).join(' · ');
+  return {cpf,birthDate,address,addressDetails:{cep,street,number,district,city,state}};
 }
 
 export async function requestConsultantAccess(db,auth,b){
@@ -162,8 +176,8 @@ export async function consultantAction(db,b,u){
  if(action==='eja-consultant-access-pending'){
   const rows=await db.collection(profiles).where('accessState','==','pending').get();
   return {rows:rows.docs.map(doc=>{
-   const {name,email,cpf,address,createdAt}=doc.data();
-   return {id:doc.id,name,email,cpf:cpf||'',address:address||'',createdAt};
+   const {name,email,cpf,address,birthDate,createdAt}=doc.data();
+   return {id:doc.id,name,email,cpf:cpf||'',address:address||'',birthDate:birthDate||'',createdAt};
   }).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))};
  }
  if(action==='eja-consultant-access-approve'||action==='eja-consultant-access-reject'){
@@ -180,9 +194,9 @@ export async function consultantAction(db,b,u){
  if(action==='eja-consultant-list'){
   const rows=await db.collection(profiles).get();
   return {rows:rows.docs.flatMap(doc=>{
-   const {name,email,cpf,address,active,accessState}=doc.data();
+   const {name,email,cpf,address,birthDate,active,accessState}=doc.data();
    if(['pending','rejected'].includes(accessState))return [];
-   return [{id:doc.id,name,email,cpf:cpf||'',address:address||'',active}];
+   return [{id:doc.id,name,email,cpf:cpf||'',address:address||'',birthDate:birthDate||'',active}];
   }).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))};
  }
  if(action==='eja-consultant-state'){
