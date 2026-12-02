@@ -3,16 +3,22 @@
 .se7-matriz #se7-mobile-install { display: none; }
 
 @media screen and (max-width: 950px) and (pointer: coarse) {
+ html:has(body.se7-matriz #login-modal:not([style*="display: none"])),
+ body.se7-matriz:has(#login-modal:not([style*="display: none"])) {
+  overflow-y: hidden;
+ }
  body.se7-matriz #login-modal.se7-login {
   display: grid;
   grid-template-columns: minmax(0, 340px);
-  align-content: safe center;
+  grid-template-rows: minmax(min-content, 1fr) auto;
   justify-content: center;
   align-items: start;
+  overscroll-behavior-y: none;
   gap: 14px;
   padding: 20px 18px max(20px, env(safe-area-inset-bottom));
  }
  body.se7-matriz #login-modal .login-shell {
+  align-self: center;
   width: 100%;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
@@ -24,10 +30,19 @@
  body.se7-matriz #login-modal .login-logo-slot,
  body.se7-matriz #login-modal .login-brand-subtitle { display: none; }
  body.se7-matriz #login-modal .login-system-tag { margin: 0; padding: 5px 13px; font-size: 10px; letter-spacing: 2.5px; }
- body.se7-matriz #login-modal .login-brand-heading { margin: 7px 0 0; font-size: 20px; line-height: 1.2; letter-spacing: -.35px; }
+ body.se7-matriz #login-modal .login-brand-heading { margin: 7px 0 0; font-size: 20px; line-height: 1.2; letter-spacing: normal; }
  body.se7-matriz #login-modal .login-brand-heading > span:first-child { display: inline; margin: 0; }
- body.se7-matriz #login-modal .login-connected { font-size: inherit; }
- body.se7-matriz #login-modal .login-loading-dots { display: none; }
+ body.se7-matriz #login-modal .login-connected { font-size: inherit; letter-spacing: inherit; }
+ body.se7-matriz #login-modal .login-loading-dots {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 6px;
+  transform: translateY(-1px);
+ }
+ body.se7-matriz #login-modal .login-loading-dots span {
+  width: 5px;
+  height: 5px;
+ }
  body.se7-matriz #login-modal .login-card {
   min-width: 0;
   min-height: 0;
