@@ -51,7 +51,12 @@
     const moved=row.actualDate!==row.originalDate;
     const actual=moved?date(row.actualDate)+(row.reason?' · '+row.reason:''):'Sem alteração';
     const cells=kind==='attendance'?[date(row.originalDate),row.subject,row.teacher||'—',actual,at]:[row.subject,row.teacher||'—',at,row.source];
-    for(const value of cells){const td=tr.insertCell();td.textContent=value;td.className='p-2';}
+    for(const [index,value] of cells.entries()){
+     const td=tr.insertCell();td.className='p-2';
+     const label=el('span',headers[index]);label.className='academic-register-mobile-label';
+     label.setAttribute('aria-hidden','true');
+     td.append(label,el('span',value));
+    }
    }
    section.append(heading,table);blocks.push(section);
   }
