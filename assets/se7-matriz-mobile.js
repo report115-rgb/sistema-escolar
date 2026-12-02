@@ -42,8 +42,19 @@
   install.hidden = true;
   await prompt.prompt();
  });
+ async function registerMatrizWorker() {
+  const workers = navigator.serviceWorker;
+  await workers.register('/matriz-sw.js', {scope: '/index.html'});
+  const previous = await workers.getRegistration('/');
+  if (previous?.scope === new URL('/', location.origin).href &&
+      [previous.active, previous.waiting, previous.installing].some(worker =>
+       worker?.scriptURL === new URL('/matriz-sw.js', location.origin).href)) {
+   await previous.unregister();
+  }
+ }
+
  if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/matriz-sw.js').catch(error => {
+  registerMatrizWorker().catch(error => {
    console.warn('Registro do aplicativo Matriz SE7:', error);
   });
  }

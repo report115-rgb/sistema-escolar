@@ -18,4 +18,15 @@ async function startCamera(){stopCamera();retry.hidden=true;status.textContent='
 await startCamera();}
 
 const login=document.getElementById('login'),home=document.getElementById('home'),msg=document.getElementById('message');async function session(){const d=await SE7.api('session');if(!['secretaria','master','professor'].includes(d.role))throw Error('Acesso permitido a Master, Secretaria e professores.');login.hidden=true;home.hidden=false;document.getElementById('logout').hidden=false;document.getElementById('operator').textContent=d.profile?.nome||d.profile?.fullname||firebase.auth().currentUser?.email||'Colaborador';await scan();}
-document.getElementById('login-form').onsubmit=async ev=>{ev.preventDefault();msg.textContent='Autenticando…';try{await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL);await firebase.auth().signInWithEmailAndPassword(document.getElementById('email').value,document.getElementById('password').value);await session();msg.textContent='';}catch(e){await firebase.auth().signOut();msg.textContent=e.message;}};document.getElementById('logout').onclick=async()=>{stopCamera();await firebase.auth().signOut();home.hidden=true;login.hidden=false;document.getElementById('logout').hidden=true;};firebase.auth().onAuthStateChanged(async user=>{if(!user){stopCamera();document.getElementById('logout').hidden=true;return;}try{await session();}catch(e){await firebase.auth().signOut();msg.textContent=e.message;}});if('serviceWorker'in navigator)navigator.serviceWorker.register('/corretor-provas-sw.js',{scope:'/'}).catch(()=>{});})();
+document.getElementById('login-form').onsubmit=async ev=>{ev.preventDefault();msg.textContent='Autenticando…';try{await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL);await firebase.auth().signInWithEmailAndPassword(document.getElementById('email').value,document.getElementById('password').value);await session();msg.textContent='';}catch(e){await firebase.auth().signOut();msg.textContent=e.message;}};document.getElementById('logout').onclick=async()=>{stopCamera();await firebase.auth().signOut();home.hidden=true;login.hidden=false;document.getElementById('logout').hidden=true;};firebase.auth().onAuthStateChanged(async user=>{if(!user){stopCamera();document.getElementById('logout').hidden=true;return;}try{await session();}catch(e){await firebase.auth().signOut();msg.textContent=e.message;}});if('serviceWorker' in navigator){
+ const workers=navigator.serviceWorker;
+ workers.register('/corretor-provas-sw.js',{scope:'/corretor-provas.html'}).then(async()=>{
+  const previous=await workers.getRegistration('/');
+  if(previous?.scope===new URL('/',location.origin).href &&
+     [previous.active,previous.waiting,previous.installing].some(worker=>
+      worker?.scriptURL===new URL('/corretor-provas-sw.js',location.origin).href)){
+   await previous.unregister();
+  }
+ }).catch(()=>{});
+}
+})();
