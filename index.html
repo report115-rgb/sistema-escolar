@@ -69,6 +69,34 @@
                 display: none !important;
             }
         }
+#modal-primeiro-acesso > .se7-modal-panel {
+    max-width: 580px;
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+}
+#pa-consultant-fields:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+    min-width: 0;
+}
+#pa-consultant-fields input { min-width: 0; }
+#pa-consultant-fields .pa-full-width { grid-column: 1 / -1; }
+#pa-cep-status:empty { display: none; }
+@media (max-width: 500px) {
+    #modal-primeiro-acesso { padding: 10px; }
+    #modal-primeiro-acesso > .se7-modal-panel {
+        max-height: calc(100vh - 20px);
+        max-height: calc(100dvh - 20px);
+        padding: 16px;
+    }
+}
+@media (max-width: 340px) {
+    #pa-consultant-fields:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+}
 #login-modal .matriz-login-footer {position:fixed;bottom:0;left:0;right:0;margin:0;padding:5px 24px 3px;text-align:center;font-size:11px;line-height:1.65;color:#9fb5d4;background:linear-gradient(transparent,#020d20 45%);}
 #login-modal .matriz-login-footer strong{font-weight:600;color:#c6d6eb;}
 #login-modal.se7-login{padding-bottom:80px;}
@@ -367,19 +395,19 @@
                     <option value="financeiro">Financeiro</option>
                 </select>
             </label>
-            <fieldset id="pa-consultant-fields" hidden class="space-y-3">
-                <label class="block text-xs font-semibold">Nome completo<input id="pa-nome" autocomplete="name" maxlength="120" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
-                <label class="block text-xs font-semibold">CPF<input id="pa-cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
+            <fieldset id="pa-consultant-fields" hidden>
+                <label class="pa-full-width block min-w-0 text-xs font-semibold">Nome completo<input id="pa-nome" autocomplete="name" maxlength="120" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
+                <label class="block min-w-0 text-xs font-semibold">CPF<input id="pa-cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
                 <label class="block min-w-0 text-xs font-semibold">Data de nascimento<input id="pa-birth-date" type="date" autocomplete="bday" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
                 <label class="block min-w-0 text-xs font-semibold">CEP<input id="pa-cep" inputmode="numeric" autocomplete="postal-code" maxlength="9" placeholder="00000-000" onblur="buscarCepConsultor(this.value)" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
-                <p id="pa-cep-status" role="status" class="text-xs"></p>
+                <label class="block min-w-0 text-xs font-semibold">Estado (UF)<input id="pa-state" autocomplete="address-level1" maxlength="2" placeholder="PA" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
+                <p id="pa-cep-status" role="status" class="pa-full-width text-xs"></p>
                 <label class="block min-w-0 text-xs font-semibold">Rua<input id="pa-street" autocomplete="address-line1" maxlength="120" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
                 <label class="block min-w-0 text-xs font-semibold">Número<input id="pa-number" maxlength="20" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
                 <label class="block min-w-0 text-xs font-semibold">Bairro<input id="pa-district" maxlength="80" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
                 <label class="block min-w-0 text-xs font-semibold">Cidade<input id="pa-city" autocomplete="address-level2" maxlength="80" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
-                <label class="block min-w-0 text-xs font-semibold">Estado (UF)<input id="pa-state" autocomplete="address-level1" maxlength="2" placeholder="PA" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
-                <label class="block text-xs font-semibold">E-mail de acesso<input id="pa-email" type="email" autocomplete="email" maxlength="200" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
-                <label class="block text-xs font-semibold">Defina sua senha<input id="pa-pass" type="password" autocomplete="new-password" minlength="8" maxlength="128" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
+                <label class="pa-full-width block min-w-0 text-xs font-semibold">E-mail de acesso<input id="pa-email" type="email" autocomplete="email" maxlength="200" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
+                <label class="pa-full-width block min-w-0 text-xs font-semibold">Defina sua senha<input id="pa-pass" type="password" autocomplete="new-password" minlength="8" maxlength="128" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
             </fieldset>
             <p id="pa-status" role="status" class="text-xs"></p>
             <button id="pa-submit" disabled data-busy-managed type="button" onclick="enviarSolicitudePrimeiroAcesso()" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg shadow-md transition duration-200 text-sm">
