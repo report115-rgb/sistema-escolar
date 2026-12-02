@@ -1,5 +1,6 @@
+import {consultantArtworkAction} from '../server/eja-consultant-artwork.mjs';
 import {needsEnrollmentPolo,enrollmentPoloIds,publicEnrollmentPolo} from '../server/public-enrollment-polo.mjs';
-import {consultantAction,consultantCatalog,enrollmentReferral,writeReferral} from '../server/eja-consultants.mjs';
+import {consultantAction,consultantCatalog,requestConsultantAccess,enrollmentReferral,writeReferral} from '../server/eja-consultants.mjs';
 import {saveEjaEnrollment} from '../server/eja-enrollment.mjs';
 import {getStorage} from 'firebase-admin/storage';
 import {createHash} from 'node:crypto';
@@ -94,6 +95,7 @@ async function identity(auth,db,req){
  const preceptorAccount=await db.collection('se7PreceptorAccounts').doc(user.uid).get();if(preceptorAccount.exists){const a=preceptorAccount.data(),p=await db.collection('se7Preceptors').doc(validId(a.preceptorId)).get();if(a.mustChangePassword&&(!a.temporaryExpiresAt||Date.parse(a.temporaryExpiresAt)<Date.now()))fail(403,'Senha temporária expirada. Solicite uma nova à instituição.');if(!p.exists||!p.data().active||p.data().authUid!==user.uid||!await hasAuthorizedPreceptor(db,p.id))fail(403,'Acesso de preceptor inativo.');return {...user,role:'preceptor',preceptorId:a.preceptorId,mustChangePassword:!!a.mustChangePassword,profile:{nome:p.data().name,email:p.data().email}};}
  if(user.uid.startsWith('consultor_')){
   const consultant=await db.collection('se7EjaConsultants').doc(user.uid).get();
+  if(consultant.data()?.accessState==='pending')fail(403,'Seu primeiro acesso está aguardando aprovação do Master.');
   if(!consultant.data()?.active)fail(403,'Acesso de consultor inativo.');
   return {...user,role:'consultor',profile:consultant.data()};
  }
@@ -157,6 +159,7 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
   })};
  }
  if(action==='student-login')return loginStudent(auth,db,req,b);
+ if(action==='eja-consultant-access-request'){await limits(db,req,'signup');return requestConsultantAccess(db,auth,b);}
  if(action==='eja-consultant-catalog'){await limits(db,req,action);return {rows:await consultantCatalog(db)};}
  if(action==='signup'){
   await limits(db,req,'signup');password(b.password);const data=b.student||{};if(!validCPF(data.cpf))fail(400,'CPF inválido.');for(const k of ['fullname','birthDate','gender','rg','whatsapp','cep','street','number','neighborhood','city','state','courseId'])if(typeof data[k]!=='string'||!data[k].trim()||data[k].length>200)fail(400,`Preencha ${k}.`);
@@ -171,6 +174,7 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
  }
  const u=delegated||await identity(auth,db,req);req.se7AuditIdentity=u;if(u.role==='preceptor'&&action!=='session'&&!action.startsWith('internship-'))fail(403,'Acesso exclusivo ao ambiente de estágio.');await limits(db,req,'gateway:'+u.uid);
  if(u.role==='consultor'&&action==='session')return {role:u.role,profile:{uid:u.uid,nome:u.profile.name,perfil:u.role}};
+ if(action.startsWith('eja-consultant-artwork-'))return consultantArtworkAction(db,b,u);
  if(action.startsWith('eja-consultant-'))return consultantAction(db,b,u,auth);
  if(u.role==='consultor')fail(403,'Acesso exclusivo ao painel do consultor.');
  if(action==='portal-admin'){
@@ -638,7 +642,7 @@ export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
  try {
   const native=scannerCors(req,res);if(req.method==='OPTIONS'&&native){res.status(204).end();return;}if(req.method!=='POST')fail(405,'Use POST.');const origin=req.headers.origin;if(!['https://sistema-escolar-ten-mu.vercel.app','https://sistema-escolar-se7-escola.vercel.app','https://sistema-escolar-git-main-se7-escola.vercel.app'].includes(origin)&&!native)fail(403,'Origem não autorizada.');
-  if(!String(req.headers['content-type']||'').startsWith('application/json'))fail(415,'Envie JSON.');let b;try{b=typeof req.body==='string'?JSON.parse(req.body):req.body;}catch{fail(400,'JSON inválido.');}if(!b||Array.isArray(b)||typeof b.action!=='string'||JSON.stringify(b).length>(['internship-agreement-file-upload','internship-student-term-file-upload','eja-certificate-upload'].includes(b.action)?2900000:(b.action==='internship-preceptor-document-upload'||b.action==='internship-document-upload'||b.action==='portal-admin'&&b.callAction==='internship-document-upload')?750000:b.action.startsWith('internship-payroll-')?750000:b.action==='materials-save'?2900000:b.action==='collaborator-save'?350000:b.action==='notices-save'||b.action==='exam-scan-preview'||b.action==='payroll-receipt-save'||b.action==='expenses-pay'||b.action==='expenses-receipt-save'||b.action==='attendance-justification-save'?750000:['internship-evaluate','internship-evaluation-draft-save','internship-criteria-save'].includes(b.action)?50000:b.action==='eja-enrollment-save'?1100000:b.action==='exam-save'?250000:(['profile-save','staff-profile-save','student-avatar-save'].includes(b.action)||(b.action==='portal-admin'&&b.callAction==='student-avatar-save'))?100000:12000))fail(400,'Requisição inválida.');
+  if(!String(req.headers['content-type']||'').startsWith('application/json'))fail(415,'Envie JSON.');let b;try{b=typeof req.body==='string'?JSON.parse(req.body):req.body;}catch{fail(400,'JSON inválido.');}if(!b||Array.isArray(b)||typeof b.action!=='string'||JSON.stringify(b).length>(['internship-agreement-file-upload','internship-student-term-file-upload','eja-certificate-upload'].includes(b.action)?2900000:(b.action==='internship-preceptor-document-upload'||b.action==='internship-document-upload'||b.action==='portal-admin'&&b.callAction==='internship-document-upload')?750000:b.action.startsWith('internship-payroll-')?750000:b.action==='materials-save'?2900000:b.action==='collaborator-save'?350000:b.action==='notices-save'||b.action==='exam-scan-preview'||b.action==='payroll-receipt-save'||b.action==='expenses-pay'||b.action==='expenses-receipt-save'||b.action==='attendance-justification-save'?750000:['internship-evaluate','internship-evaluation-draft-save','internship-criteria-save'].includes(b.action)?50000:b.action==='eja-consultant-artwork-save'?860000:b.action==='eja-enrollment-save'?1100000:b.action==='exam-save'?250000:(['profile-save','staff-profile-save','student-avatar-save'].includes(b.action)||(b.action==='portal-admin'&&b.callAction==='student-avatar-save'))?100000:12000))fail(400,'Requisição inválida.');
   requestedAction=b.action==='portal-admin'?String(b.callAction||''):b.action;
   if(!nativeRequestAllowed(req,b))fail(403,'Operação não permitida para o leitor de avaliações.');
   if(!process.env.SE7_MASTER_UID)throw new Error('Master não configurado.');const result=await dispatch(services(),req,b);res.status(200).json(result);

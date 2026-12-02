@@ -64,10 +64,12 @@
    event.preventDefault();const data=Object.fromEntries(new FormData(form));
    void busy(form.querySelector('button'),status,async()=>{await SE7.api('eja-consultant-save',data);form.reset();await refresh();});
   };
+  if(role==='master')void window.SE7ConsultantArtwork.manage($('consultant-artwork-admin'));
   try{await refresh();}catch(error){status.textContent=error.message;}
  }
  async function dashboard(root){
-  const status=root.querySelector('[role=status]'),pix=root.querySelector('form'),list=$('consultant-referrals'),summary=$('consultant-summary'),history=$('consultant-history');
+  const status=$('consultant-dashboard-status'),pix=root.querySelector('form'),list=$('consultant-referrals'),summary=$('consultant-summary'),history=$('consultant-history');
+  void window.SE7ConsultantArtwork.dashboard();
   let currentRequest;
   async function refresh(){
    const result=await SE7.api('eja-consultant-dashboard');

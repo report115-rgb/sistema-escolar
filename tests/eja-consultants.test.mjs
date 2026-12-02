@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {financeFixture,masterUser,financeUser} from './finance-fixture.mjs';
-import {consultantAction,consultantCatalog,enrollmentReferral,writeReferral,recordReferralPayment} from '../server/eja-consultants.mjs';
+import {consultantAction,consultantCatalog,enrollmentReferral,writeReferral,recordReferralPayment,requestConsultantAccess} from '../server/eja-consultants.mjs';
 import {contractFor,settings} from '../server/eja-policy.mjs';
 
 const consultant={uid:'consultor_a',role:'consultor',profile:{pix:'test@example.test'}};
@@ -93,4 +93,31 @@ test('sincronização Asaas atualiza a comissão da matrícula vinculada na mesm
  await syncPayment(db,'pay-a',{...provider,status:'REFUNDED'},11);
  await syncPayment(db,'pay-a',provider,10);
  assert.equal((await call(db,consultant,'dashboard')).rows[0].earnings[0].paid,false);
+});
+
+test('primeiro acesso só expõe o consultor depois da aprovação do Master',async()=>{
+ const db=financeFixture();
+ let uid;
+ const auth={async createUser(account){uid=account.uid;assert.equal(account.email,'consultor@example.test');}};
+ const input={role:'consultor',name:'Consultor Exemplo',email:'Consultor@example.test',password:'senha-teste'};
+ await assert.rejects(requestConsultantAccess(db,auth,{...input,role:'master'}),{status:400});
+ await requestConsultantAccess(db,auth,input);
+ const account=db.data.get('se7EjaConsultants/'+uid);
+ assert.equal(account.accessState,'pending');
+ assert.equal(account.active,false);
+ assert.equal(Object.hasOwn(account,'password'),false);
+ assert.deepEqual(await consultantCatalog(db),[]);
+ assert.deepEqual((await call(db,masterUser,'list')).rows,[]);
+ await assert.rejects(call(db,financeUser,'access-pending'),{status:403});
+ assert.equal((await call(db,masterUser,'access-pending')).rows[0].id,uid);
+ await assert.rejects(call(db,masterUser,'state',{id:uid,active:true}),{status:409});
+ await call(db,masterUser,'access-approve',{id:uid});
+ assert.deepEqual(await consultantCatalog(db),[{id:uid,name:'Consultor Exemplo'}]);
+ assert.deepEqual((await call(db,masterUser,'access-pending')).rows,[]);
+ await assert.rejects(call(db,masterUser,'access-reject',{id:uid}),{status:409});
+ await requestConsultantAccess(db,auth,input);
+ await call(db,masterUser,'access-reject',{id:uid});
+ assert.equal(db.data.get('se7EjaConsultants/'+uid).active,false);
+ assert.equal((await consultantCatalog(db)).length,1);
+ await assert.rejects(call(db,masterUser,'access-approve',{id:uid}),{status:409});
 });

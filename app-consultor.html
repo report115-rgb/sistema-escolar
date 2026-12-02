@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Consultores EJA — SE7</title>
-<link rel="stylesheet" href="/assets/se7-consultants.css">
+<link rel="stylesheet" href="/assets/se7-consultants.css?v=divulgacao-1">
 <script src="/assets/vendor/firebase-app-compat.js"></script>
 <script src="/assets/vendor/firebase-auth-compat.js"></script>
 <script src="/assets/se7-auth.js"></script>
-<script src="/assets/se7-consultants.js"></script>
+<script src="/assets/se7-consultant-artwork.js"></script>
+<script src="/assets/se7-consultants.js?v=divulgacao-1"></script>
 </head>
 <body class="consultant-page">
 <main class="consultant-panel">
@@ -17,13 +18,32 @@
  <p id="consultant-login-status" role="status">Verificando sessão…</p>
  <a id="consultant-login-link" href="/" hidden>Entrar no Sistema SE7</a>
  <section id="consultant-dashboard" hidden>
+  <div class="consultant-share">
+   <button id="consultant-copy-enrollment" class="consultant-button" type="button">Copiar link de matrícula</button>
+   <a id="consultant-enrollment-url" href="/app-aluno.html?matricula=eja" target="_blank" rel="noopener">Abrir matrícula EJA</a>
+   <input id="consultant-copy-fallback" aria-label="Link de matrícula" readonly hidden>
+   <p id="consultant-copy-status" role="status"></p>
+  </div>
   <div class="consultant-summary" id="consultant-summary"></div>
   <form><label>Chave Pix para receber<input name="pix" required maxlength="150"></label><button class="consultant-button">Salvar chave Pix</button></form>
-  <p role="status"></p>
+  <p id="consultant-dashboard-status" role="status"></p>
   <h2>Minhas indicações</h2>
-  <a href="/app-aluno.html?matricula=eja" target="_blank" rel="noopener">Abrir matrícula EJA</a>
   <button id="consultant-refresh" class="consultant-button" type="button">Atualizar</button>
   <div id="consultant-referrals" class="consultant-scroll"></div>
+  <section id="consultant-artwork">
+   <h2>Peças de divulgação</h2>
+   <label>Seu WhatsApp com DDD<input name="artwork-phone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="(91) 99999-9999" maxlength="22"></label>
+   <p>Use o mesmo número em todas as peças que baixar.</p>
+   <p role="status"></p>
+   <div data-artwork-list class="consultant-artwork-grid"></div>
+  </section>
+  <dialog id="consultant-artwork-preview" class="consultant-artwork-dialog" aria-labelledby="consultant-artwork-title">
+   <h2 id="consultant-artwork-title">Prévia da peça</h2>
+   <canvas aria-label="Prévia com WhatsApp"></canvas>
+   <button type="button" id="consultant-artwork-download" class="consultant-button">Baixar imagem</button>
+   <form method="dialog"><button class="consultant-button">Fechar</button></form>
+   <p role="status"></p>
+  </dialog>
   <h2>Meus pedidos de repasse</h2>
   <div id="consultant-history" class="consultant-scroll"></div>
  </section>

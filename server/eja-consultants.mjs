@@ -6,6 +6,18 @@ const profiles='se7EjaConsultants', referrals='se7EjaReferrals', requests='se7Ej
 const labels={cash:'À vista',pix:'Pix',boleto:'Boleto',card:'Cartão',PIX:'Pix',BOLETO:'Boleto',CREDIT_CARD:'Cartão'};
 const clean=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
 
+export async function requestConsultantAccess(db,auth,b){
+ const name=clean(b.name,120),email=clean(b.email,200).toLowerCase();
+ if(b.role!=='consultor'||name.length<3||/[\x00-\x1f<>]/.test(name)||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail(400,'Informe nome completo e e-mail válidos.');
+ password(b.password);
+ const uid='consultor_'+randomUUID(),ref=db.collection(profiles).doc(uid);
+ try{await auth.createUser({uid,email,password:b.password,displayName:name});}
+ catch(error){if(error.code==='auth/email-already-exists')fail(409,'Já existe uma conta ou solicitação para este e-mail.');throw error;}
+ try{await db.runTransaction(tx=>{tx.create(ref,{name,email,active:false,accessState:'pending',createdAt:new Date().toISOString()});});}
+ catch(error){await auth.deleteUser(uid).catch(()=>{});throw error;}
+ return {ok:true};
+}
+
 export async function consultantCatalog(db){
  const snapshot=await db.collection(profiles).where('active','==',true).get();
  return snapshot.docs.map(doc=>({id:doc.id,name:doc.data().name})).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
@@ -138,16 +150,38 @@ export async function consultantAction(db,b,u,auth){
   });
  }
  if(u.role!=='master')fail(403,'Cadastro exclusivo do Master.');
+ if(action==='eja-consultant-access-pending'){
+  const rows=await db.collection(profiles).where('accessState','==','pending').get();
+  return {rows:rows.docs.map(doc=>{
+   const {name,email,createdAt}=doc.data();
+   return {id:doc.id,name,email,createdAt};
+  }).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))};
+ }
+ if(action==='eja-consultant-access-approve'||action==='eja-consultant-access-reject'){
+  const ref=db.collection(profiles).doc(validId(b.id)),approved=action.endsWith('-approve');
+  return db.runTransaction(async tx=>{
+   const account=(await tx.get(ref)).data(),next=approved?'approved':'rejected';
+   if(!account)fail(404,'Solicitação não encontrada.');
+   if(account.accessState===next)return {ok:true};
+   if(account.accessState!=='pending')fail(409,'Esta solicitação já foi decidida.');
+   tx.update(ref,{active:approved,accessState:next,decidedBy:u.uid,decidedAt:new Date().toISOString()});
+   return {ok:true};
+  });
+ }
  if(action==='eja-consultant-list'){
   const rows=await db.collection(profiles).get();
-  return {rows:rows.docs.map(doc=>({id:doc.id,name:doc.data().name,email:doc.data().email,active:doc.data().active}))};
+  return {rows:rows.docs.filter(doc=>!['pending','rejected'].includes(doc.data().accessState)).map(doc=>({id:doc.id,name:doc.data().name,email:doc.data().email,active:doc.data().active}))};
  }
  if(action==='eja-consultant-state'){
   const ref=db.collection(profiles).doc(validId(b.id));
-  if(!(await ref.get()).exists)fail(404,'Consultor não encontrado.');
   if(typeof b.active!=='boolean')fail(400,'Situação inválida.');
-  await ref.update({active:b.active});
-  return {ok:true};
+  return db.runTransaction(async tx=>{
+   const account=(await tx.get(ref)).data();
+   if(!account)fail(404,'Consultor não encontrado.');
+   if(['pending','rejected'].includes(account.accessState))fail(409,'Use a fila de solicitações de primeiro acesso.');
+   tx.update(ref,{active:b.active});
+   return {ok:true};
+  });
  }
  if(action==='eja-consultant-save'){
   const name=clean(b.name,120),email=clean(b.email,200).toLowerCase();
