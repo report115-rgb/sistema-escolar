@@ -45,9 +45,24 @@
  async function manage(root,role){
   const status=root.querySelector('[data-consultant-status]')||root.querySelector('[role=status]'),payouts=root.querySelector('[data-payouts]');
   const roster=root.querySelector('[data-roster]');
+  const payoutToggle=root.querySelector('#consultant-payout-open');
+  let payoutRefresh;
+  function refreshPayouts(){
+   if(payoutRefresh)return payoutRefresh;
+   payoutRefresh=(async()=>{
+    const {requests}=await SE7.api('eja-consultant-requests');
+    if(payoutToggle){
+     const pending=requests.some(row=>row.state==='requested');
+     payoutToggle.querySelector('[data-payout-alert]').hidden=!pending;
+     if(pending)payoutToggle.setAttribute('aria-label','Repasse consultor, solicitações pendentes');
+     else payoutToggle.removeAttribute('aria-label');
+    }
+    payments(payouts,requests,true,refreshPayouts,status);
+   })().finally(()=>{payoutRefresh=null;});
+   return payoutRefresh;
+  }
   async function refresh(){
-   const {requests}=await SE7.api('eja-consultant-requests');
-   payments(payouts,requests,true,refresh,status);
+   await refreshPayouts();
    if(role!=='master')return;
    const {rows}=await SE7.api('eja-consultant-list');
    const {table:node,body}=table(['Nome','E-mail','Situação','Ação']);
@@ -86,6 +101,15 @@
    toggle.onclick=()=>{
     artwork.hidden=!artwork.hidden;
     toggle.setAttribute('aria-expanded',String(!artwork.hidden));
+    for(const name of ['bg-blue-700','text-white'])toggle.classList.toggle(name,!artwork.hidden);
+   };
+   const payoutPanel=$('consultant-payout-admin');
+   payoutToggle.onclick=async()=>{
+    payoutPanel.hidden=!payoutPanel.hidden;
+    payoutToggle.setAttribute('aria-expanded',String(!payoutPanel.hidden));
+    for(const name of ['bg-blue-700','text-white'])payoutToggle.classList.toggle(name,!payoutPanel.hidden);
+    if(payoutPanel.hidden)return;
+    try{await refreshPayouts();}catch(error){status.textContent=error.message;}
    };
    void window.SE7ConsultantArtwork.manage(artwork);
   }
