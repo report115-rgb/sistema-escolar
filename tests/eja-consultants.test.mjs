@@ -99,17 +99,22 @@ test('primeiro acesso só expõe o consultor depois da aprovação do Master',as
  const db=financeFixture();
  let uid;
  const auth={async createUser(account){uid=account.uid;assert.equal(account.email,'consultor@example.test');}};
- const input={role:'consultor',name:'Consultor Exemplo',email:'Consultor@example.test',password:'senha-teste'};
+ const input={role:'consultor',name:'Consultor Exemplo',email:'Consultor@example.test',password:'senha-teste',cpf:'529.982.247-25',address:'Rua Exemplo, 15 — Vigia/PA'};
  await assert.rejects(requestConsultantAccess(db,auth,{...input,role:'master'}),{status:400});
  await requestConsultantAccess(db,auth,input);
  const account=db.data.get('se7EjaConsultants/'+uid);
  assert.equal(account.accessState,'pending');
  assert.equal(account.active,false);
+ assert.equal(account.cpf,'52998224725');
+ assert.equal(account.address,input.address);
  assert.equal(Object.hasOwn(account,'password'),false);
  assert.deepEqual(await consultantCatalog(db),[]);
  assert.deepEqual((await call(db,masterUser,'list')).rows,[]);
  await assert.rejects(call(db,financeUser,'access-pending'),{status:403});
- assert.equal((await call(db,masterUser,'access-pending')).rows[0].id,uid);
+ const pending=(await call(db,masterUser,'access-pending')).rows[0];
+ assert.equal(pending.id,uid);
+ assert.equal(pending.cpf,'52998224725');
+ assert.equal(pending.address,input.address);
  await assert.rejects(call(db,masterUser,'state',{id:uid,active:true}),{status:409});
  await call(db,masterUser,'access-approve',{id:uid});
  assert.deepEqual(await consultantCatalog(db),[{id:uid,name:'Consultor Exemplo'}]);
@@ -120,4 +125,24 @@ test('primeiro acesso só expõe o consultor depois da aprovação do Master',as
  assert.equal(db.data.get('se7EjaConsultants/'+uid).active,false);
  assert.equal((await consultantCatalog(db)).length,1);
  await assert.rejects(call(db,masterUser,'access-approve',{id:uid}),{status:409});
+});
+
+test('cadastro manual usa e-mail para acesso e mantém CPF e endereço fora da lista pública',async()=>{
+ const db=financeFixture();
+ let account;
+ const auth={async createUser(value){account=value;}};
+ const form={action:'eja-consultant-save',name:'Consultor Exemplo',email:'consultor@example.test',
+  password:'senha-inicial',cpf:'529.982.247-25',address:'Rua Exemplo, 15 — Centro, Vigia/PA'};
+ await assert.rejects(consultantAction(db,form,financeUser,auth),{status:403});
+ await assert.rejects(consultantAction(db,{...form,cpf:'111.111.111-11'},masterUser,auth),{status:400});
+ await assert.rejects(consultantAction(db,{...form,address:''},masterUser,auth),{status:400});
+ assert.equal(account,undefined);
+ const {id}=await consultantAction(db,form,masterUser,auth);
+ assert.equal(account.email,form.email);
+ const saved=db.data.get('se7EjaConsultants/'+id);
+ assert.equal(saved.cpf,'52998224725');
+ assert.equal(saved.address,form.address);
+ assert.equal(Object.hasOwn(saved,'password'),false);
+ assert.deepEqual(await consultantCatalog(db),[{id,name:form.name}]);
+ assert.deepEqual((await call(db,masterUser,'list')).rows,[{id,name:form.name,email:form.email,active:true}]);
 });

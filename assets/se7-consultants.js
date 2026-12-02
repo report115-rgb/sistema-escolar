@@ -43,8 +43,8 @@
   target.replaceChildren(rows.length?node:element('p','Nenhuma solicitação registrada.'));
  }
  async function manage(root,role){
-  const status=root.querySelector('[role=status]'),payouts=root.querySelector('[data-payouts]');
-  const form=root.querySelector('form'),roster=root.querySelector('[data-roster]');
+  const status=root.querySelector('[data-consultant-status]')||root.querySelector('[role=status]'),payouts=root.querySelector('[data-payouts]');
+  const roster=root.querySelector('[data-roster]');
   async function refresh(){
    const {requests}=await SE7.api('eja-consultant-requests');
    payments(payouts,requests,true,refresh,status);
@@ -59,12 +59,36 @@
    }
    roster.replaceChildren(rows.length?node:element('p','Nenhum consultor cadastrado.'));
   }
-  form.hidden=role!=='master';
-  form.onsubmit=event=>{
-   event.preventDefault();const data=Object.fromEntries(new FormData(form));
-   void busy(form.querySelector('button'),status,async()=>{await SE7.api('eja-consultant-save',data);form.reset();await refresh();});
-  };
-  if(role==='master')void window.SE7ConsultantArtwork.manage($('consultant-artwork-admin'));
+  if(role==='master'){
+   const form=$('consultant-create-form'),dialog=$('consultant-create-dialog');
+   const message=form.querySelector('[role=status]'),save=form.querySelector('[type=submit]'),close=$('consultant-create-close');
+   $('consultant-create-open').onclick=()=>{
+    message.textContent='';
+    dialog.showModal();
+   };
+   close.onclick=()=>dialog.close();
+   dialog.oncancel=event=>{if(save.disabled)event.preventDefault();};
+   dialog.onclose=()=>{form.reset();message.textContent='';};
+   form.onsubmit=async event=>{
+    event.preventDefault();
+    if(save.disabled)return;
+    close.disabled=true;
+    try{
+     await busy(save,message,async()=>{
+      await SE7.api('eja-consultant-save',Object.fromEntries(new FormData(form)));
+      form.reset();dialog.close();
+      try{await refresh();status.textContent='Consultor cadastrado.';}
+      catch(error){status.textContent='Consultor cadastrado. Atualize a lista. '+error.message;}
+     });
+    }finally{close.disabled=false;}
+   };
+   const artwork=$('consultant-artwork-admin'),toggle=$('consultant-artwork-open');
+   toggle.onclick=()=>{
+    artwork.hidden=!artwork.hidden;
+    toggle.setAttribute('aria-expanded',String(!artwork.hidden));
+   };
+   void window.SE7ConsultantArtwork.manage(artwork);
+  }
   try{await refresh();}catch(error){status.textContent=error.message;}
  }
  async function dashboard(root){

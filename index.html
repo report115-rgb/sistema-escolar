@@ -183,9 +183,9 @@
 }
 </style>
 <style>.se7-status-unico::before,.se7-status-unico::after{content:none!important;display:none!important}.se7-status-unico>span[aria-hidden="true"]{flex-shrink:0}</style>
-<link rel="stylesheet" href="/assets/se7-consultants.css?v=divulgacao-1">
+<link rel="stylesheet" href="/assets/se7-consultants.css?v=cadastro-modal-1">
 <script src="/assets/se7-consultant-artwork.js" defer></script>
-<script src="/assets/se7-consultants.js?v=divulgacao-1" defer></script>
+<script src="/assets/se7-consultants.js?v=cadastro-modal-1" defer></script>
 </head>
 <body class="se7-suite se7-matriz bg-gray-100 dark:bg-slate-900 text-gray-800 dark:text-gray-100 font-sans antialiased min-h-screen flex flex-col transition-colors duration-300 pb-16">    
 
@@ -351,32 +351,24 @@
         <div class="se7-modal-panel bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full p-6 border border-gray-200 dark:border-slate-700 relative shadow-2xl space-y-4">
             <button type="button" class="absolute top-4 right-4 text-gray-400 hover:text-red-500 text-xl font-bold" onclick="fecharModalPrimeiroAcesso()">&times;</button>
             <h3 class="text-lg font-bold text-gray-900 dark:text-white"><i class="fa-solid fa-user-plus text-emerald-600 mr-2"></i> Solicitação de Primeiro Acesso</h3>
-            <p class="text-xs text-gray-500 dark:text-gray-400">Preencha seus dados para solicitar liberação ao Master/Direção.</p>
-            <div>
-                <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase mb-1">Nome Completo</label>
-                <input type="text" id="pa-nome" placeholder="Nome completo do colaborador" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900 dark:text-white">
-            </div>
-            <div>
-                <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase mb-1">E-mail de acesso</label>
-                <input type="email" id="pa-email" placeholder="colaborador@escola.com" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900 dark:text-white">
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-                <div>
-                    <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase mb-1">Definir Senha</label>
-                    <input type="password" id="pa-pass" placeholder="••••••••" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900 dark:text-white">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase mb-1">Perfil Desejado</label>
-                    <select id="pa-perfil" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900 dark:text-white">
-                        <option value="secretaria">Secretaria</option>
-                        <option value="professor">Professor</option>
-                        <option value="consultor">Consultor EJA</option>
-			<option value="financeiro">Financeiro</option>
-                    </select>
-                </div>
-            </div>
+            <label class="block text-xs font-semibold">Perfil desejado
+                <select id="pa-perfil" onchange="atualizarPerfilPrimeiroAcesso()" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900">
+                    <option value="">Selecione o perfil</option>
+                    <option value="secretaria">Secretaria</option>
+                    <option value="professor">Professor</option>
+                    <option value="consultor">Consultor EJA</option>
+                    <option value="financeiro">Financeiro</option>
+                </select>
+            </label>
+            <fieldset id="pa-consultant-fields" hidden class="space-y-3">
+                <label class="block text-xs font-semibold">Nome completo<input id="pa-nome" autocomplete="name" maxlength="120" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
+                <label class="block text-xs font-semibold">CPF<input id="pa-cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
+                <label class="block text-xs font-semibold">Endereço completo<input id="pa-address" autocomplete="street-address" maxlength="300" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
+                <label class="block text-xs font-semibold">E-mail de acesso<input id="pa-email" type="email" autocomplete="email" maxlength="200" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
+                <label class="block text-xs font-semibold">Defina sua senha<input id="pa-pass" type="password" autocomplete="new-password" minlength="8" maxlength="128" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></label>
+            </fieldset>
             <p id="pa-status" role="status" class="text-xs"></p>
-            <button id="pa-submit" data-busy-managed type="button" onclick="enviarSolicitudePrimeiroAcesso()" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg shadow-md transition duration-200 text-sm">
+            <button id="pa-submit" disabled data-busy-managed type="button" onclick="enviarSolicitudePrimeiroAcesso()" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg shadow-md transition duration-200 text-sm">
                 Enviar Solicitação de Acesso
             </button>
         </div>
@@ -628,17 +620,28 @@
 <div id="se7-eja-unique-tabs" class="flex flex-wrap gap-2 py-2" role="tablist" aria-label="Seções da Prova Única"></div>
 
                 <section id="subeja-consultores" class="subeja-content consultant-panel" style="display:none">
-                    <h3>Cadastro de consultores da EJA Prova Única</h3>
-                    <form autocomplete="off">
-                        <label>Nome<input name="name" required maxlength="120"></label>
-                        <label>E-mail de acesso<input name="email" type="email" required maxlength="200"></label>
-                        <label>Senha inicial<input name="password" type="password" autocomplete="new-password" required minlength="8"></label>
-                        <button class="consultant-button">Cadastrar consultor</button>
-                    </form>
-                    <p role="status"></p>
+                    <div class="flex flex-wrap gap-2" role="group" aria-label="Opções de consultores">
+                        <button id="consultant-create-open" type="button" class="consultant-button">Cadastrar consultor (teste)</button>
+                        <button id="consultant-artwork-open" type="button" class="consultant-button" aria-controls="consultant-artwork-admin" aria-expanded="false">Enviar peça de divulgação</button>
+                    </div>
+                    <dialog id="consultant-create-dialog" class="consultant-artwork-dialog" aria-labelledby="consultant-create-title">
+                        <h3 id="consultant-create-title">Cadastrar consultor</h3>
+                        <form id="consultant-create-form" autocomplete="off">
+                            <label>Nome completo<input name="name" autocomplete="name" required maxlength="120"></label>
+                            <label>CPF<input name="cpf" required inputmode="numeric" maxlength="14" placeholder="000.000.000-00"></label>
+                            <label>Endereço completo<input name="address" autocomplete="street-address" required maxlength="300"></label>
+                            <label>E-mail de acesso<input name="email" autocomplete="email" type="email" required maxlength="200"></label>
+                            <label>Senha inicial<input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></label>
+                            <p role="status"></p>
+                            <div class="flex flex-wrap gap-2">
+                                <button type="submit" class="consultant-button">Salvar consultor</button>
+                                <button id="consultant-create-close" type="button" class="consultant-button">Cancelar</button>
+                            </div>
+                        </form>
+                    </dialog>
+                    <p role="status" data-consultant-status></p>
                     <div data-roster class="consultant-scroll"></div>
-                    <section id="consultant-artwork-admin">
-                        <h3>Peças de divulgação</h3>
+                    <section id="consultant-artwork-admin" hidden>
                         <form>
                             <label>Nome da peça<input name="title" maxlength="110" required></label>
                             <label>Imagem ou cards do carrossel<input name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple required></label>
@@ -1145,7 +1148,28 @@ atualizarSituacaoDiplomaEJA();
 </div>
 
         <!-- FREQUÊNCIA -->
-        <div id="tab-attendance" class="tab-content space-y-4" style="display:none"><section class="bg-white dark:bg-slate-800 rounded-2xl shadow-md p-6 border border-gray-200 dark:border-slate-700"><h2 class="text-xl font-bold mb-3">Notas e Frequências</h2><p class="text-sm mb-5">Escolha o lançamento que deseja realizar.</p><div class="flex gap-3 flex-wrap"><button type="button" onclick="SE7AcademicEntry.open('attendance')" class="px-3 py-2 text-xs rounded-lg bg-blue-600 text-white font-semibold"><i class="fa-solid fa-clipboard-user mr-2"></i>Lançar frequência</button><button type="button" onclick="SE7AcademicEntry.open('grades')" class="px-3 py-2 text-xs rounded-lg bg-blue-600 text-white font-semibold"><i class="fa-solid fa-star mr-2"></i>Lançar notas</button><button id="se7-review-justifications" type="button" hidden class="px-3 py-2 text-xs rounded-lg bg-orange-600 text-white font-semibold">Analisar justificativas de falta</button></div></section></div>
+        <div id="tab-attendance" class="tab-content space-y-4" style="display:none">
+            <section class="bg-white dark:bg-slate-800 rounded-2xl shadow-md p-6 border border-gray-200 dark:border-slate-700">
+                <h2 class="text-xl font-bold mb-3">Notas e Frequências</h2>
+                <div class="flex gap-3 flex-wrap" aria-label="Opções de notas e frequência">
+                    <button type="button" data-academic-register="attendance" class="px-3 py-2 text-xs rounded-lg bg-blue-600 text-white font-semibold">Registro de frequência</button>
+                    <button type="button" data-academic-register="grades" class="px-3 py-2 text-xs rounded-lg bg-blue-600 text-white font-semibold">Registro de notas</button>
+                    <button id="se7-review-justifications" type="button" hidden class="px-3 py-2 text-xs rounded-lg bg-orange-600 text-white font-semibold">Analisar justificativas de falta</button>
+                </div>
+                <section id="academic-register" hidden class="mt-5 space-y-4">
+                    <div class="flex flex-wrap justify-between items-center gap-3">
+                        <h3 id="academic-register-title" class="font-bold"></h3>
+                        <button id="academic-register-launch" type="button" hidden class="px-3 py-2 text-xs rounded-lg bg-emerald-700 text-white font-semibold">Lançar frequência</button>
+                    </div>
+                    <div class="grid gap-3 md:grid-cols-2">
+                        <label class="block text-xs font-semibold">Polo / Cidade<select id="academic-register-polo" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></select></label>
+                        <label class="block text-xs font-semibold">Turma<select id="academic-register-class" class="block w-full mt-1 p-2 rounded-lg border dark:bg-slate-900"></select></label>
+                    </div>
+                    <p id="academic-register-status" role="status" class="text-sm"></p>
+                    <div id="academic-register-rows" class="space-y-4"></div>
+                </section>
+            </section>
+        </div>
         <div id="se7-attendance-source" style="display:none">
             <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-md p-6 border border-gray-200 dark:border-slate-700">
                 <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4 pb-2 border-b border-gray-100 dark:border-slate-700">Lançamento de Frequência</h2>
@@ -2557,10 +2581,17 @@ async function alternarBloqueioPortal(id){if(!usuarioMasterAtivo())return;const 
 
         function abrirModalEsqueciSenhaAdmin() { document.getElementById('modal-esqueci-senha-admin').style.display = 'flex'; }
         function fecharModalEsqueciSenhaAdmin() { document.getElementById('modal-esqueci-senha-admin').style.display = 'none'; }
-        function abrirModalPrimeiroAcesso() { document.getElementById('pa-status').textContent=''; document.getElementById('modal-primeiro-acesso').style.display = 'flex'; }
+        function abrirModalPrimeiroAcesso() { atualizarPerfilPrimeiroAcesso(); document.getElementById('modal-primeiro-acesso').style.display = 'flex'; }
         function fecharModalPrimeiroAcesso() { document.getElementById('pa-pass').value=''; document.getElementById('modal-primeiro-acesso').style.display = 'none'; }
         function abrirModalEsqueciSenhaAluno() { document.getElementById('modal-esqueci-senha-aluno').style.display = 'flex'; }
         function fecharModalEsqueciSenhaAluno() { document.getElementById('modal-esqueci-senha-aluno').style.display = 'none'; }
+
+        function atualizarPerfilPrimeiroAcesso(){
+            const role=document.getElementById('pa-perfil').value,consultant=role==='consultor';
+            document.getElementById('pa-consultant-fields').hidden=!consultant;
+            document.getElementById('pa-submit').disabled=!consultant;
+            document.getElementById('pa-status').textContent=role&&!consultant?'Para este perfil, solicite a criação da conta ao Master.':'';
+        }
 
         async function enviarSolicitudePrimeiroAcesso(){
             const role=document.getElementById('pa-perfil').value;
@@ -2568,12 +2599,14 @@ async function alternarBloqueioPortal(id){if(!usuarioMasterAtivo())return;const 
             if(role!=='consultor'){status.textContent='Para este perfil, solicite a criação da conta ao Master.';return;}
             if(button.disabled)return;
             const name=document.getElementById('pa-nome').value.trim(),email=document.getElementById('pa-email'),password=document.getElementById('pa-pass');
+            const cpf=document.getElementById('pa-cpf').value,address=document.getElementById('pa-address').value.trim();
+            if(!validarCPF(cpf)||!address){status.textContent='Informe um CPF válido e o endereço completo.';return;}
             if(!name||!email.value.trim()||!email.checkValidity()||password.value.length<8){status.textContent='Informe nome, e-mail válido e senha com pelo menos 8 caracteres.';return;}
             button.disabled=true;status.textContent='Enviando solicitação…';
             try{
-                await SE7.api('eja-consultant-access-request',{role,name,email:email.value,password:password.value},false);
+                await SE7.api('eja-consultant-access-request',{role,name,cpf,address,email:email.value,password:password.value},false);
                 status.textContent='Solicitação enviada. Aguarde a aprovação do Master para entrar como consultor.';
-                password.value='';email.value='';document.getElementById('pa-nome').value='';
+                for(const id of ['pa-pass','pa-email','pa-nome','pa-cpf','pa-address'])document.getElementById(id).value='';
             }catch(error){status.textContent=error.message;}finally{button.disabled=false;}
         }
 
@@ -2591,7 +2624,11 @@ async function alternarBloqueioPortal(id){if(!usuarioMasterAtivo())return;const 
                     const info=document.createElement('span');
                     const submitted=new Date(row.createdAt).toLocaleString('pt-BR',{timeZone:'America/Fortaleza'});
                     info.textContent=row.name+' · '+row.email+' · '+submitted;
-                    card.append(info);
+                    const details=document.createElement('details'),heading=document.createElement('summary'),data=document.createElement('p');
+                    heading.textContent='Conferir dados cadastrais';
+                    data.textContent='CPF: '+(row.cpf||'Não informado')+' · Endereço: '+(row.address||'Não informado');
+                    details.append(heading,data);
+                    card.append(info,details);
                     for(const [decision,label] of [['approve','Aprovar'],['reject','Rejeitar']]){
                         const button=document.createElement('button');
                         button.type='button';button.className='consultant-button';button.textContent=label;
@@ -2939,7 +2976,7 @@ async function renderizarUsuariosSistemaFirebase(){const list=document.getElemen
 async function removerUsuarioSistemaFirebase(id){if(!confirm('Desativar esse funcionário?'))return;try{await SE7.api('staff-disable',{uid:id});await renderizarUsuariosSistemaFirebase();}catch(e){alert(e.message);}}
 
         function openTab(evt, tabId) {
-    if(tabId==='tab-grades'){const button=document.querySelector("#main-tabs-nav button[onclick*="+"'tab-attendance'"+"]");openTab({currentTarget:button},'tab-attendance');window.SE7AcademicEntry?.open('grades');return;}
+    if(tabId==='tab-grades'){const button=document.querySelector("#main-tabs-nav button[onclick*="+"'tab-attendance'"+"]");openTab({currentTarget:button},'tab-attendance');window.SE7AcademicRegister?.open('grades');return;}
     if (['tab-settings','tab-portal-admin'].includes(tabId) && !usuarioMasterAtivo()) return;
     if (!document.getElementById(tabId)) return;
 
@@ -6250,7 +6287,8 @@ function escutarRegistrosPontoManual() {
 <link rel="stylesheet" href="/assets/se7-exams.css">
 <script src="/assets/vendor/pdf-lib.min.js"></script><script src="/assets/vendor/fontkit.umd.min.js"></script><script src="/assets/vendor/jsQR.js"></script><script src="/assets/vendor/qrcode.js"></script><script src="/assets/se7-exam-omr.js"></script><script src="/assets/se7-exam-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-exam-calendar.js" type="module"></script><script src="/assets/se7-material-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-materials.js?v=nav-selection-6"></script><script src="/assets/se7-exams.js?v=icone-livro-20261020-2"></script>
 <link rel="stylesheet" href="/assets/se7-student-sheet.css?v=senha-laranja-2"><script src="/assets/se7-student-sheet.js?v=frequencia-regra-4"></script>
-<script src="/assets/se7-academic-entry.js"></script>
+<script src="/assets/se7-academic-entry.js?v=registros-1"></script>
+<script src="/assets/se7-academic-register.js"></script>
 <script src="/assets/se7-enrollment-auto.js"></script>
 <script type="module" src="/assets/se7-ingress-policy.js"></script><script src="/assets/se7-ingress.js"></script>
 <script src="/assets/se7-motion.js"></script>

@@ -1,3 +1,4 @@
+import {academicRegister} from '../server/academic-registers.mjs';
 import {consultantArtworkAction} from '../server/eja-consultant-artwork.mjs';
 import {needsEnrollmentPolo,enrollmentPoloIds,publicEnrollmentPolo} from '../server/public-enrollment-polo.mjs';
 import {consultantAction,consultantCatalog,requestConsultantAccess,enrollmentReferral,writeReferral} from '../server/eja-consultants.mjs';
@@ -225,6 +226,7 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
  if(action==='polo-save')return polos.save(db,b,u);
  if(action==='polo-bind')return polos.bind(db,b,u);
  if(action==='polo-student')return polos.assignStudent(db,b,u);
+ if(action==='academic-register')return academicRegister(db,b,u);
  if(!['session','profile-name','profile-save','audit-event'].includes(action))db=polos.scopedDatabase(db,u);
 
  if(action==='audit-event'){

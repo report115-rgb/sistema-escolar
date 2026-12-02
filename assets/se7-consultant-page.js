@@ -14,6 +14,15 @@ const firebaseConfig = {
   const logout=$('consultant-logout');logout.hidden=false;
   logout.onclick=async()=>{await firebase.auth().signOut();location.replace('/');};
   if(role==='consultor'){
+   const changePassword=$('consultant-change-password');changePassword.hidden=false;
+   changePassword.onclick=async()=>{
+    if(changePassword.disabled)return;
+    changePassword.disabled=true;
+    try{
+     await SE7.recover(firebase.auth().currentUser?.email);
+     status.textContent='Enviamos um link para alterar sua senha no e-mail cadastrado.';
+    }catch(error){status.textContent=error.message;}finally{changePassword.disabled=false;}
+   };
    const panel=$('consultant-dashboard');panel.hidden=false;
    $('consultant-title').textContent='Minhas indicações · '+profile.nome;
    status.textContent='';await SE7Consultants.dashboard(panel);

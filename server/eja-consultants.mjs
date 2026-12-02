@@ -1,19 +1,28 @@
 import {randomUUID} from 'node:crypto';
-import {validId,password} from './security.mjs';
+import {validId,password,validCPF} from './security.mjs';
 
 const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
 const profiles='se7EjaConsultants', referrals='se7EjaReferrals', requests='se7EjaCommissionRequests';
 const labels={cash:'À vista',pix:'Pix',boleto:'Boleto',card:'Cartão',PIX:'Pix',BOLETO:'Boleto',CREDIT_CARD:'Cartão'};
 const clean=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
 
+function consultantPersonalData(b){
+  const cpf=typeof b.cpf==='string'?b.cpf.replace(/\D/g,''):'';
+  const address=typeof b.address==='string'?b.address.trim():'';
+  if(!validCPF(cpf))fail(400,'Informe um CPF válido.');
+  if(!address||address.length>300||/[\x00-\x1f]/.test(address))fail(400,'Informe o endereço completo (até 300 caracteres).');
+ return {cpf,address};
+}
+
 export async function requestConsultantAccess(db,auth,b){
  const name=clean(b.name,120),email=clean(b.email,200).toLowerCase();
  if(b.role!=='consultor'||name.length<3||/[\x00-\x1f<>]/.test(name)||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail(400,'Informe nome completo e e-mail válidos.');
+ const personal=consultantPersonalData(b);
  password(b.password);
  const uid='consultor_'+randomUUID(),ref=db.collection(profiles).doc(uid);
  try{await auth.createUser({uid,email,password:b.password,displayName:name});}
  catch(error){if(error.code==='auth/email-already-exists')fail(409,'Já existe uma conta ou solicitação para este e-mail.');throw error;}
- try{await db.runTransaction(tx=>{tx.create(ref,{name,email,active:false,accessState:'pending',createdAt:new Date().toISOString()});});}
+ try{await db.runTransaction(tx=>{tx.create(ref,{name,email,...personal,active:false,accessState:'pending',createdAt:new Date().toISOString()});});}
  catch(error){await auth.deleteUser(uid).catch(()=>{});throw error;}
  return {ok:true};
 }
@@ -153,8 +162,8 @@ export async function consultantAction(db,b,u,auth){
  if(action==='eja-consultant-access-pending'){
   const rows=await db.collection(profiles).where('accessState','==','pending').get();
   return {rows:rows.docs.map(doc=>{
-   const {name,email,createdAt}=doc.data();
-   return {id:doc.id,name,email,createdAt};
+   const {name,email,cpf,address,createdAt}=doc.data();
+   return {id:doc.id,name,email,cpf:cpf||'',address:address||'',createdAt};
   }).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))};
  }
  if(action==='eja-consultant-access-approve'||action==='eja-consultant-access-reject'){
@@ -186,11 +195,13 @@ export async function consultantAction(db,b,u,auth){
  if(action==='eja-consultant-save'){
   const name=clean(b.name,120),email=clean(b.email,200).toLowerCase();
   if(!name||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail(400,'Informe nome e e-mail válidos.');
+  const {cpf,address}=consultantPersonalData(b);
   password(b.password);
   const uid='consultor_'+randomUUID();
   const ref=db.collection(profiles).doc(uid);
-  await auth.createUser({uid,email,password:b.password,displayName:name});
-  try{await ref.create({name,email,active:true,createdAt:new Date().toISOString(),createdBy:u.uid});}
+  try{await auth.createUser({uid,email,password:b.password,displayName:name});}
+  catch(error){if(error.code==='auth/email-already-exists')fail(409,'Já existe uma conta ou solicitação para este e-mail.');throw error;}
+  try{await db.runTransaction(tx=>{tx.create(ref,{name,email,cpf,address,active:true,createdAt:new Date().toISOString(),createdBy:u.uid});});}
   catch(error){await auth.deleteUser(uid).catch(()=>{});throw error;}
   return {id:uid};
  }
