@@ -127,22 +127,21 @@ test('primeiro acesso só expõe o consultor depois da aprovação do Master',as
  await assert.rejects(call(db,masterUser,'access-approve',{id:uid}),{status:409});
 });
 
-test('cadastro manual usa e-mail para acesso e mantém CPF e endereço fora da lista pública',async()=>{
+test('lista do Master inclui dados dos consultores ativos e inativos',async()=>{
  const db=financeFixture();
- let account;
- const auth={async createUser(value){account=value;}};
- const form={action:'eja-consultant-save',name:'Consultor Exemplo',email:'consultor@example.test',
+ let uid;
+ const auth={async createUser(account){uid=account.uid;}};
+ const form={role:'consultor',name:'Consultor Exemplo',email:'consultor@example.test',
   password:'senha-inicial',cpf:'529.982.247-25',address:'Rua Exemplo, 15 — Centro, Vigia/PA'};
- await assert.rejects(consultantAction(db,form,financeUser,auth),{status:403});
- await assert.rejects(consultantAction(db,{...form,cpf:'111.111.111-11'},masterUser,auth),{status:400});
- await assert.rejects(consultantAction(db,{...form,address:''},masterUser,auth),{status:400});
- assert.equal(account,undefined);
- const {id}=await consultantAction(db,form,masterUser,auth);
- assert.equal(account.email,form.email);
- const saved=db.data.get('se7EjaConsultants/'+id);
- assert.equal(saved.cpf,'52998224725');
- assert.equal(saved.address,form.address);
- assert.equal(Object.hasOwn(saved,'password'),false);
- assert.deepEqual(await consultantCatalog(db),[{id,name:form.name}]);
- assert.deepEqual((await call(db,masterUser,'list')).rows,[{id,name:form.name,email:form.email,active:true}]);
+ await requestConsultantAccess(db,auth,form);
+ await call(db,masterUser,'access-approve',{id:uid});
+ await assert.rejects(call(db,financeUser,'list'),{status:403});
+ const row={id:uid,name:form.name,email:form.email,cpf:'52998224725',address:form.address,active:true};
+ assert.deepEqual((await call(db,masterUser,'list')).rows,[row]);
+ assert.deepEqual(await consultantCatalog(db),[{id:uid,name:form.name}]);
+ await call(db,masterUser,'state',{id:uid,active:false});
+ assert.deepEqual((await call(db,masterUser,'list')).rows,[{...row,active:false}]);
+ assert.deepEqual(await consultantCatalog(db),[]);
+ await call(db,masterUser,'state',{id:uid,active:true});
+ assert.deepEqual((await call(db,masterUser,'list')).rows,[row]);
 });

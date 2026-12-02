@@ -69,7 +69,7 @@ function referralView(doc){
  return {id:doc.id,name:row.name,at:row.at,method:labels[row.mode==='cash'&&first?.method?first.method:row.mode]||'Não informado',status,earnings:earnings(row)};
 }
 
-export async function consultantAction(db,b,u,auth){
+export async function consultantAction(db,b,u){
  const action=b.action;
  if(action==='eja-consultant-dashboard'||action==='eja-consultant-request'||action==='eja-consultant-pix-save'){
   if(u.role!=='consultor')fail(403,'Acesso exclusivo do consultor.');
@@ -179,7 +179,11 @@ export async function consultantAction(db,b,u,auth){
  }
  if(action==='eja-consultant-list'){
   const rows=await db.collection(profiles).get();
-  return {rows:rows.docs.filter(doc=>!['pending','rejected'].includes(doc.data().accessState)).map(doc=>({id:doc.id,name:doc.data().name,email:doc.data().email,active:doc.data().active}))};
+  return {rows:rows.docs.flatMap(doc=>{
+   const {name,email,cpf,address,active,accessState}=doc.data();
+   if(['pending','rejected'].includes(accessState))return [];
+   return [{id:doc.id,name,email,cpf:cpf||'',address:address||'',active}];
+  }).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))};
  }
  if(action==='eja-consultant-state'){
   const ref=db.collection(profiles).doc(validId(b.id));
@@ -191,19 +195,6 @@ export async function consultantAction(db,b,u,auth){
    tx.update(ref,{active:b.active});
    return {ok:true};
   });
- }
- if(action==='eja-consultant-save'){
-  const name=clean(b.name,120),email=clean(b.email,200).toLowerCase();
-  if(!name||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail(400,'Informe nome e e-mail válidos.');
-  const {cpf,address}=consultantPersonalData(b);
-  password(b.password);
-  const uid='consultor_'+randomUUID();
-  const ref=db.collection(profiles).doc(uid);
-  try{await auth.createUser({uid,email,password:b.password,displayName:name});}
-  catch(error){if(error.code==='auth/email-already-exists')fail(409,'Já existe uma conta ou solicitação para este e-mail.');throw error;}
-  try{await db.runTransaction(tx=>{tx.create(ref,{name,email,cpf,address,active:true,createdAt:new Date().toISOString(),createdBy:u.uid});});}
-  catch(error){await auth.deleteUser(uid).catch(()=>{});throw error;}
-  return {id:uid};
  }
  fail(400,'Operação de consultor inválida.');
 }

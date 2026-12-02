@@ -183,9 +183,9 @@
 }
 </style>
 <style>.se7-status-unico::before,.se7-status-unico::after{content:none!important;display:none!important}.se7-status-unico>span[aria-hidden="true"]{flex-shrink:0}</style>
-<link rel="stylesheet" href="/assets/se7-consultants.css?v=cadastro-modal-1">
+<link rel="stylesheet" href="/assets/se7-consultants.css?v=divulgacao-modal-1">
 <script src="/assets/se7-consultant-artwork.js" defer></script>
-<script src="/assets/se7-consultants.js?v=repasse-menu-2" defer></script>
+<script src="/assets/se7-consultants.js?v=divulgacao-modal-1" defer></script>
 </head>
 <body class="se7-suite se7-matriz bg-gray-100 dark:bg-slate-900 text-gray-800 dark:text-gray-100 font-sans antialiased min-h-screen flex flex-col transition-colors duration-300 pb-16">    
 
@@ -621,31 +621,20 @@
 
                 <section id="subeja-consultores" class="subeja-content consultant-panel" style="display:none">
                     <div class="flex flex-wrap gap-2" role="group" aria-label="Opções de consultores">
-                        <button id="consultant-create-open" type="button" class="px-3 py-2 rounded-lg text-xs font-semibold border border-slate-600 hover:bg-slate-700">Cadastrar consultor</button>
-                        <button id="consultant-artwork-open" type="button" data-se7-busy-skip class="px-3 py-2 rounded-lg text-xs font-semibold border border-slate-600 hover:bg-slate-700" aria-controls="consultant-artwork-admin" aria-expanded="false">Enviar peça de divulgação</button>
+                        <button id="consultant-roster-open" type="button" data-se7-busy-skip aria-controls="consultant-roster" aria-expanded="false" class="px-3 py-2 rounded-lg text-xs font-semibold border border-slate-600 hover:bg-slate-700">Consultores cadastrados</button>
+                        <button id="consultant-artwork-open" type="button" data-se7-busy-skip class="px-3 py-2 rounded-lg text-xs font-semibold border border-slate-600 hover:bg-slate-700" aria-controls="consultant-artwork-admin" aria-haspopup="dialog">Enviar peça de divulgação</button>
                         <button id="consultant-payout-open" type="button" data-se7-busy-skip class="px-3 py-2 rounded-lg text-xs font-semibold border border-slate-600 hover:bg-slate-700 se7-review-pending" aria-controls="consultant-payout-admin" aria-expanded="false">
                             Repasse consultor
                             <span class="se7-review-alert" data-payout-alert aria-hidden="true" hidden>!</span>
                         </button>
                     </div>
-                    <dialog id="consultant-create-dialog" class="consultant-artwork-dialog" aria-labelledby="consultant-create-title">
-                        <h3 id="consultant-create-title">Cadastrar consultor</h3>
-                        <form id="consultant-create-form" autocomplete="off">
-                            <label>Nome completo<input name="name" autocomplete="name" required maxlength="120"></label>
-                            <label>CPF<input name="cpf" required inputmode="numeric" maxlength="14" placeholder="000.000.000-00"></label>
-                            <label>Endereço completo<input name="address" autocomplete="street-address" required maxlength="300"></label>
-                            <label>E-mail de acesso<input name="email" autocomplete="email" type="email" required maxlength="200"></label>
-                            <label>Senha inicial<input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></label>
-                            <p role="status"></p>
-                            <div class="flex flex-wrap gap-2">
-                                <button type="submit" class="consultant-button">Salvar consultor</button>
-                                <button id="consultant-create-close" type="button" class="consultant-button">Cancelar</button>
-                            </div>
-                        </form>
-                    </dialog>
                     <p role="status" data-consultant-status></p>
-                    <div data-roster class="consultant-scroll"></div>
-                    <section id="consultant-artwork-admin" hidden>
+                    <div id="consultant-roster" data-roster class="consultant-scroll" hidden></div>
+                    <dialog id="consultant-artwork-admin" class="consultant-artwork-dialog" aria-labelledby="consultant-artwork-title">
+                        <div class="flex items-center justify-between gap-3">
+                            <h3 id="consultant-artwork-title" class="font-bold">Enviar peça de divulgação</h3>
+                            <button id="consultant-artwork-close" class="consultant-button" type="button">Fechar</button>
+                        </div>
                         <form>
                             <label>Nome da peça<input name="title" maxlength="110" required></label>
                             <label>Imagem ou cards do carrossel<input name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple required></label>
@@ -654,8 +643,9 @@
                         <p>Para carrosséis, confira a ordem dos arquivos antes de publicar.</p>
                         <p data-upload-order class="text-xs"></p>
                         <p role="status" class="text-xs"></p>
+                        <h4 class="font-semibold mt-4">Peças cadastradas</h4>
                         <div data-artwork-list class="consultant-scroll"></div>
-                    </section>
+                    </dialog>
                     <section id="consultant-payout-admin" class="space-y-3" hidden>
                         <h3 class="font-bold text-sm">Solicitações de repasse Pix</h3>
                         <div data-payouts class="consultant-scroll"></div>

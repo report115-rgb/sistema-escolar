@@ -176,7 +176,7 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
  const u=delegated||await identity(auth,db,req);req.se7AuditIdentity=u;if(u.role==='preceptor'&&action!=='session'&&!action.startsWith('internship-'))fail(403,'Acesso exclusivo ao ambiente de estágio.');await limits(db,req,'gateway:'+u.uid);
  if(u.role==='consultor'&&action==='session')return {role:u.role,profile:{uid:u.uid,nome:u.profile.name,perfil:u.role}};
  if(action.startsWith('eja-consultant-artwork-'))return consultantArtworkAction(db,b,u);
- if(action.startsWith('eja-consultant-'))return consultantAction(db,b,u,auth);
+ if(action.startsWith('eja-consultant-'))return consultantAction(db,b,u);
  if(u.role==='consultor')fail(403,'Acesso exclusivo ao painel do consultor.');
  if(action==='portal-admin'){
   if(b.operation==='open')return portalAdmin.openAccess(db,b,u);

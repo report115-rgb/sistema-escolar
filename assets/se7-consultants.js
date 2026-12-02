@@ -61,62 +61,45 @@
    })().finally(()=>{payoutRefresh=null;});
    return payoutRefresh;
   }
-  async function refresh(){
-   await refreshPayouts();
-   if(role!=='master')return;
+  async function refreshRoster(){
    const {rows}=await SE7.api('eja-consultant-list');
-   const {table:node,body}=table(['Nome','E-mail','Situação','Ação']);
+   const {table:node,body}=table(['Nome','E-mail','CPF','Endereço','Situação','Ação']);
    for(const row of rows){
-    const tr=body.insertRow();for(const value of [row.name,row.email,row.active?'Ativo':'Inativo'])tr.insertCell().textContent=value;
+    const tr=body.insertRow();for(const value of [row.name,row.email,row.cpf||'—',row.address||'—',row.active?'Ativo':'Inativo'])tr.insertCell().textContent=value;
     tr.insertCell().append(action(row.active?'Desativar':'Ativar',button=>busy(button,status,async()=>{
-     await SE7.api('eja-consultant-state',{id:row.id,active:!row.active});await refresh();
+     await SE7.api('eja-consultant-state',{id:row.id,active:!row.active});await refreshRoster();
     })));
    }
    roster.replaceChildren(rows.length?node:element('p','Nenhum consultor cadastrado.'));
   }
   if(role==='master'){
-   const form=$('consultant-create-form'),dialog=$('consultant-create-dialog');
-   const message=form.querySelector('[role=status]'),save=form.querySelector('[type=submit]'),close=$('consultant-create-close');
-   $('consultant-create-open').onclick=()=>{
-    message.textContent='';
-    dialog.showModal();
-   };
-   close.onclick=()=>dialog.close();
-   dialog.oncancel=event=>{if(save.disabled)event.preventDefault();};
-   dialog.onclose=()=>{form.reset();message.textContent='';};
-   form.onsubmit=async event=>{
-    event.preventDefault();
-    if(save.disabled)return;
-    close.disabled=true;
-    try{
-     await busy(save,message,async()=>{
-      await SE7.api('eja-consultant-save',Object.fromEntries(new FormData(form)));
-      form.reset();dialog.close();
-      try{await refresh();status.textContent='Consultor cadastrado.';}
-      catch(error){status.textContent='Consultor cadastrado. Atualize a lista. '+error.message;}
-     });
-    }finally{close.disabled=false;}
-   };
+   const rosterToggle=$('consultant-roster-open');
    const artwork=$('consultant-artwork-admin'),artworkToggle=$('consultant-artwork-open');
    const payoutPanel=$('consultant-payout-admin');
-   function showPanel(button,panel,open){
-    panel.hidden=!open;
-    button.setAttribute('aria-expanded',String(open));
-    for(const name of ['bg-blue-700','text-white'])button.classList.toggle(name,open);
+   const panels=[
+    [rosterToggle,roster,refreshRoster],
+    [payoutToggle,payoutPanel,refreshPayouts],
+   ];
+   for(const [toggle,panel,load] of panels){
+    toggle.onclick=async()=>{
+     const open=panel.hidden;
+     status.textContent='';
+     for(const [button,section] of panels){
+      const expanded=section===panel&&open;
+      section.hidden=!expanded;
+      button.setAttribute('aria-expanded',String(expanded));
+      for(const name of ['bg-blue-700','text-white'])button.classList.toggle(name,expanded);
+     }
+     if(open&&load){
+      try{await load();}catch(error){if(!panel.hidden)status.textContent=error.message;}
+     }
+    };
    }
-   artworkToggle.onclick=()=>{
-    showPanel(artworkToggle,artwork,artwork.hidden);
-    showPanel(payoutToggle,payoutPanel,false);
-   };
-   payoutToggle.onclick=async()=>{
-    showPanel(payoutToggle,payoutPanel,payoutPanel.hidden);
-    showPanel(artworkToggle,artwork,false);
-    if(payoutPanel.hidden)return;
-    try{await refreshPayouts();}catch(error){status.textContent=error.message;}
-   };
+   artworkToggle.onclick=()=>artwork.showModal();
+   $('consultant-artwork-close').onclick=()=>artwork.close();
    void window.SE7ConsultantArtwork.manage(artwork);
   }
-  try{await refresh();}catch(error){status.textContent=error.message;}
+  try{await refreshPayouts();}catch(error){status.textContent=error.message;}
  }
  async function dashboard(root){
   const status=$('consultant-dashboard-status'),pix=root.querySelector('form'),list=$('consultant-referrals'),summary=$('consultant-summary'),history=$('consultant-history');
