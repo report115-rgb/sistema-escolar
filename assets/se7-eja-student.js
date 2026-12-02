@@ -1,9 +1,112 @@
 (()=>{'use strict';function se7EjaVisual(name){const n=String(name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();const rules=[[/biolog|ciencia.*natureza/,['🧬','Natureza','#10b981','#063d36']],[/fisic/,['⚛️','Natureza','#22c55e','#123c35']],[/quimic/,['🧪','Natureza','#2dd4bf','#103e42']],[/matematic|algebra|geometri/,['🧮','Exatas','#a78bfa','#35265e']],[/histori/,['🏛️','Humanas','#f59e0b','#513814']],[/geograf/,['🌍','Humanas','#fbbf24','#473617']],[/filosof/,['💡','Humanas','#facc15','#473b17']],[/sociolog/,['👥','Humanas','#fb923c','#503116']],[/espanhol|espan|castelh/,['🗣️','Linguagens','#60a5fa','#153859']],[/arte|artes|artist/,['🎨','Linguagens','#f472b6','#53233d']],[/portugues|lingua portuguesa|redacao|literatura/,['📖','Linguagens','#38bdf8','#123c56']]];for(const [rx,v]of rules)if(rx.test(n))return{icon:v[0],area:v[1],color:v[2],background:v[3]};return{icon:'📚',area:'Disciplina',color:'#a5b4fc',background:'#293759'};}
 const E=(t,text)=>{const e=document.createElement(t);if(text!==undefined)e.textContent=text;return e;},money=v=>(v/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),br=v=>v?v.split('-').reverse().join('/'):'—';const billingFlights=new Map();let catalog=null,current=null,resumed=false,attempt=null,answers={},sequence=0,dirty=false,flight=null,saveTimer=null,clock=null,offset=0,finishing=false;
-const api=SE7.api.bind(SE7);function choice(){const course=document.getElementById('mat-curso-select')?.value;if(!catalog?.ejaConditions?.active||!catalog.courses.find(c=>c.id===course)?.isEja)return null;const mode=document.querySelector('[name=eja-payment-mode]:checked')?.value;if(!mode)throw Error('Escolha a forma de pagamento da EJA.');if(!document.getElementById('eja-payment-accept')?.checked)throw Error('Confirme que leu as condições de pagamento da EJA.');return {ejaPaymentMode:mode==='pix'?'cash':mode,...(mode==='pix'?{ejaCashPaymentType:'PIX'}:{}),ejaCardInstallments:Number(document.getElementById('eja-card-parts').value),ejaPricingRevision:catalog.ejaConditions.revision};}
-SE7.api=async(action,data={},auth=true)=>{if(action==='signup'){const selected=choice();if(selected)data={...data,student:{...data.student,...selected}};}const result=await api(action,data,auth);if(action==='catalog'){catalog=result;queueMicrotask(paymentChoice);}return result;};
-function paymentChoice(){const select=document.getElementById('mat-curso-select');if(!select)return;select.addEventListener('change',drawChoice);drawChoice();}
-function drawChoice(){const select=document.getElementById('mat-curso-select');let box=document.getElementById('eja-registration-payments');if(!box){box=E('section');box.id='eja-registration-payments';box.className='se7-eja-panel';select.parentElement.after(box);}box.replaceChildren();const enabled=catalog?.ejaConditions?.active&&catalog.courses.find(c=>c.id===select.value)?.isEja;box.hidden=!enabled;if(!enabled)return;const cfg=catalog.ejaConditions;box.append(E('h3','Condições de pagamento — EJA'));for(const [mode,label]of [['pix','Pix à vista com desconto — '+money(cfg.cashCents)],['cash','Boleto à vista com desconto — '+money(cfg.cashCents)],['boleto','Boleto — 2 parcelas de '+money(cfg.installmentCents/2)+' (total '+money(cfg.installmentCents)+')'],['card','Cartão — até 2 vezes (total '+money(cfg.installmentCents)+')']]){const l=E('label'),i=E('input');i.type='radio';i.name='eja-payment-mode';i.value=mode;i.required=true;l.className='se7-eja-payment-option';l.append(i,E('span',label));box.append(l);}const parts=E('select');parts.id='eja-card-parts';parts.hidden=true;box.onchange=()=>{parts.hidden=document.querySelector('[name=eja-payment-mode]:checked')?.value!=='card';};parts.add(new Option('2 vezes no cartão',2));parts.add(new Option('1 vez no cartão',1));box.append(parts);const terms=E('p','Primeiro boleto: vencimento dois dias após a matrícula. No boleto parcelado, a segunda parcela vence dois dias após a conclusão da primeira tentativa da prova, independentemente do resultado. No cartão, as parcelas seguem o pagamento contratado no Asaas.');box.append(terms);const l=E('label'),accept=E('input');accept.type='checkbox';accept.id='eja-payment-accept';l.className='se7-eja-payment-option';l.append(accept,E('span','Li e concordo com os valores e condições apresentados.'));box.append(l);}
+const api=SE7.api.bind(SE7);
+let paymentSelection=null, paymentCourseId='';
+function selectedSingleExam(){
+ const id=document.getElementById('mat-curso-select')?.value;
+ return catalog?.courses.find(course=>course.id===id&&course.isEja);
+}
+function choice(){
+ const course=selectedSingleExam();
+ if(!course)return null;
+ if(!catalog.ejaConditions?.active){
+  if(course.ejaMode==='prova-unica')throw Error('As condições de pagamento estão indisponíveis. Consulte a equipe SE7.');
+  return null;
+ }
+ if(paymentSelection?.courseId!==course.id||paymentSelection.revision!==catalog.ejaConditions.revision){
+  document.getElementById('eja-payment-open')?.focus();
+  throw Error('Abra as formas de pagamento e confirme sua escolha para continuar a matrícula.');
+ }
+ const {mode,installments,revision}=paymentSelection;
+ return {ejaPaymentMode:mode==='pix'?'cash':mode,...(mode==='pix'?{ejaCashPaymentType:'PIX'}:{}),ejaCardInstallments:installments,ejaPricingRevision:revision};
+}
+SE7.api=async(action,data={},auth=true)=>{
+ if(action==='signup'){
+  const selected=choice();
+  if(selected)data={...data,student:{...data.student,...selected}};
+ }
+ const result=await api(action,data,auth);
+ if(action==='catalog'){catalog=result;queueMicrotask(paymentChoice);}
+ return result;
+};
+
+function paymentChoice(){
+ const select=document.getElementById('mat-curso-select');
+ if(!select)return;
+ select.addEventListener('change',drawChoice);
+ drawChoice();
+}
+function drawChoice(){
+ const select=document.getElementById('mat-curso-select'),course=selectedSingleExam();
+ const cfg=catalog?.ejaConditions;
+ let box=document.getElementById('eja-registration-payments');
+ if(!box){
+  box=E('section');box.id='eja-registration-payments';box.className='se7-eja-panel';
+  select.parentElement.after(box);
+ }
+ const changed=paymentCourseId!==select.value;
+ paymentCourseId=select.value;
+ if(changed||paymentSelection?.revision!==cfg?.revision)paymentSelection=null;
+ box.replaceChildren();
+ box.hidden=!course||(!cfg?.active&&course.ejaMode!=='prova-unica');
+ if(box.hidden)return;
+ box.append(E('h3','Forma de pagamento'));
+ if(!cfg?.active){box.append(E('p','Condições de pagamento indisponíveis. Consulte a equipe SE7.'));return;}
+ const summary=E('p',paymentSelection?.label||'Escolha e confirme uma opção para continuar a matrícula.');
+ summary.setAttribute('role','status');
+ const open=E('button',paymentSelection?'Alterar forma de pagamento':'Escolher forma de pagamento');
+ open.id='eja-payment-open';open.type='button';open.className='se7-eja-button';
+ open.onclick=()=>openPaymentDialog(course,cfg,open,summary);
+ box.append(summary,open);
+ if(changed)open.click();
+}
+
+function openPaymentDialog(course,cfg,opener,summary){
+ if(document.getElementById('eja-payment-dialog'))return;
+ const dialog=E('dialog');dialog.id='eja-payment-dialog';dialog.className='se7-eja-panel se7-enrollment-payment-dialog';
+ dialog.setAttribute('aria-labelledby','eja-payment-title');
+ const form=E('form');
+ const title=E('h3','Pagamento da EJA Prova Única');title.id='eja-payment-title';
+ const close=E('button','×');close.type='button';close.className='se7-eja-button';
+ close.setAttribute('aria-label','Fechar opções de pagamento');close.onclick=()=>dialog.close();
+ const header=E('div');header.className='se7-enrollment-payment-header';header.append(title,close);
+ form.append(header);
+ const modes=[
+  ['pix','Pix à vista com desconto — '+money(cfg.cashCents)],
+  ['cash','Boleto à vista com desconto — '+money(cfg.cashCents)],
+  ['boleto','Boleto — 2 parcelas de '+money(cfg.installmentCents/2)+' (total '+money(cfg.installmentCents)+')'],
+  ['card','Cartão — até 2 vezes (total '+money(cfg.installmentCents)+')']
+ ];
+ for(const [mode,text] of modes){
+  const label=E('label'),radio=E('input');
+  radio.type='radio';radio.name='eja-payment-mode';radio.value=mode;radio.required=true;
+  radio.checked=paymentSelection?.mode===mode;
+  label.className='se7-eja-payment-option';label.append(radio,E('span',text));form.append(label);
+ }
+ const parts=E('select');parts.name='eja-card-parts';parts.setAttribute('aria-label','Parcelas no cartão');
+ parts.add(new Option('2 vezes no cartão',2));parts.add(new Option('1 vez no cartão',1));
+ parts.value=String(paymentSelection?.installments||2);
+ parts.hidden=paymentSelection?.mode!=='card';
+ form.onchange=()=>{parts.hidden=form.elements['eja-payment-mode'].value!=='card';};
+ const terms=E('p','O primeiro boleto vence dois dias após a matrícula. No parcelamento por boleto, a segunda parcela vence dois dias após a conclusão da primeira tentativa da prova.');
+ const label=E('label'),accept=E('input');
+ accept.type='checkbox';accept.required=true;accept.checked=Boolean(paymentSelection);
+ label.className='se7-eja-payment-option';label.append(accept,E('span','Li e concordo com os valores e condições apresentados.'));
+ const confirm=E('button','Confirmar forma de pagamento');confirm.type='submit';confirm.className='se7-eja-button';
+ form.append(parts,terms,label,confirm);
+ form.onsubmit=event=>{
+  event.preventDefault();
+  if(!form.reportValidity())return;
+  if(selectedSingleExam()?.id!==course.id||catalog.ejaConditions?.revision!==cfg.revision){dialog.close();drawChoice();return;}
+  const mode=form.elements['eja-payment-mode'].value;
+  paymentSelection={courseId:course.id,revision:cfg.revision,mode,installments:Number(parts.value),label:modes.find(item=>item[0]===mode)[1]};
+  summary.textContent=paymentSelection.label;
+  opener.textContent='Alterar forma de pagamento';
+  dialog.close();
+ };
+ dialog.addEventListener('close',()=>{dialog.remove();if(opener.isConnected)opener.focus();},{once:true});
+ dialog.append(form);document.body.append(dialog);dialog.showModal();
+}
 function buttons(label,fn){const b=E('button',label);b.type='button';b.className='se7-eja-button';b.onclick=async()=>{if(b.disabled)return;b.disabled=true;const text=b.textContent;b.textContent='Aguarde…';try{await fn();}catch(e){showError(e.message);}finally{b.disabled=false;b.textContent=text;}};return b;}
 function showError(message){const box=document.getElementById('bloco-acoes-eja');if(!box)return;let p=box.querySelector('[role=status]');if(!p){p=E('p');p.setAttribute('role','status');box.append(p);}p.textContent=message;}
 function preview(){return window.SE7Preview?.active===true;}
