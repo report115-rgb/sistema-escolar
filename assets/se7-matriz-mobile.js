@@ -44,7 +44,7 @@
  });
  async function registerMatrizWorker() {
   const workers = navigator.serviceWorker;
-  await workers.register('/matriz-sw.js', {scope: '/index.html'});
+  await workers.register('/matriz-sw.js', {scope: location.pathname === '/matriz-se7-index.html' ? location.pathname : '/index.html'});
   const previous = await workers.getRegistration('/');
   if (previous?.scope === new URL('/', location.origin).href &&
       [previous.active, previous.waiting, previous.installing].some(worker =>
