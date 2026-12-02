@@ -1,3 +1,4 @@
+import {needsEnrollmentPolo,enrollmentPoloIds,publicEnrollmentPolo} from '../server/public-enrollment-polo.mjs';
 import {consultantAction,consultantCatalog,enrollmentReferral,writeReferral} from '../server/eja-consultants.mjs';
 import {saveEjaEnrollment} from '../server/eja-enrollment.mjs';
 import {getStorage} from 'firebase-admin/storage';
@@ -142,12 +143,24 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
  if(action==='financial-agreement-verify'){academicDocuments.publicLimit(req);const {verify}=await import('../server/financial-document-validation.mjs');return verify(db,b);}
  if(action==='academic-document-verify'){academicDocuments.publicLimit(req);return academicDocuments.verify(db,b);}
  if(action==='public-info')return publicInfo(db);
- if(action==='catalog'){const [snap,ps]=await Promise.all([db.collection('courses').get(),db.collection('polos').where('active','==',true).get()]);return {ejaConditions:await eja.publicConditions(db),courses:snap.docs.map(d=>({id:d.id,name:d.data().name||'Curso',isEja:isSingleExam(d.data()),hasConsultantReferral:d.data().ejaMode==='prova-unica',ejaMode:d.data().ejaMode||null,modularDelivery:d.data().modularDelivery==='presencial'?'presencial':'online'})),polos:ps.docs.map(d=>({id:d.id,name:d.data().name,city:d.data().city,state:d.data().state}))};}
+ if(action==='catalog'){
+  const [courses,polosSnapshot,classes]=await Promise.all([
+   db.collection('courses').get(),db.collection('polos').where('active','==',true).get(),db.collection('classes').get()
+  ]);
+  const available=polosSnapshot.docs.map(doc=>({id:doc.id,name:doc.data().name,city:doc.data().city,state:doc.data().state}));
+  const groups=classes.docs.map(doc=>doc.data()),poloIds=available.map(polo=>polo.id);
+  return {ejaConditions:await eja.publicConditions(db),polos:available,courses:courses.docs.map(doc=>{
+   const course=doc.data(),requiresPolo=needsEnrollmentPolo(course);
+   return {id:doc.id,name:course.name||'Curso',isEja:isSingleExam(course),hasConsultantReferral:course.ejaMode==='prova-unica',
+    ejaMode:course.ejaMode||null,modularDelivery:course.modularDelivery==='presencial'?'presencial':'online',
+    requiresPolo,poloIds:requiresPolo?enrollmentPoloIds(doc.id,groups,poloIds):[]};
+  })};
+ }
  if(action==='student-login')return loginStudent(auth,db,req,b);
  if(action==='eja-consultant-catalog'){await limits(db,req,action);return {rows:await consultantCatalog(db)};}
  if(action==='signup'){
   await limits(db,req,'signup');password(b.password);const data=b.student||{};if(!validCPF(data.cpf))fail(400,'CPF inválido.');for(const k of ['fullname','birthDate','gender','rg','whatsapp','cep','street','number','neighborhood','city','state','courseId'])if(typeof data[k]!=='string'||!data[k].trim()||data[k].length>200)fail(400,`Preencha ${k}.`);
-  if(typeof data.nacionalidade!=='string'||!data.nacionalidade.trim()||data.nacionalidade.length>100)fail(400,'Informe uma nacionalidade válida.');if(data.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email))fail(400,'E-mail inválido.');const polo=await polos.requirePolo(db,data.poloId);const course=await db.collection('courses').doc(validId(data.courseId)).get();if(!course.exists)fail(400,'Curso inválido.');const isModular=course.data().nivel==='Supletivo'&&course.data().ejaMode==='modular';if(isModular&&![3,6,9].includes(data.ejaDurationMonths))fail(400,'Selecione uma duração válida para o EJA Modular: 3, 6 ou 9 meses.');if(isModular&&course.data().ejaStage!=='medio')fail(409,'O EJA Modular deve estar configurado para Ensino Médio.');if(isModular){const gate=await modularEnrollmentGate(db,validId(data.courseId),course.data());if(!gate.enrollmentEnabled)fail(409,'Matrícula EJA Modular ainda indisponível: cadastre e publique ao menos uma disciplina completa, com ementa, apostila, três videoaulas e avaliação.');}const ejaContract=await eja.prepareEnrollment(db,course.data(),data);
+  if(typeof data.nacionalidade!=='string'||!data.nacionalidade.trim()||data.nacionalidade.length>100)fail(400,'Informe uma nacionalidade válida.');if(data.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email))fail(400,'E-mail inválido.');const course=await db.collection('courses').doc(validId(data.courseId)).get();if(!course.exists)fail(400,'Curso inválido.');const polo=await publicEnrollmentPolo(db,course.id,course.data(),data.poloId);const isModular=course.data().nivel==='Supletivo'&&course.data().ejaMode==='modular';if(isModular&&![3,6,9].includes(data.ejaDurationMonths))fail(400,'Selecione uma duração válida para o EJA Modular: 3, 6 ou 9 meses.');if(isModular&&course.data().ejaStage!=='medio')fail(409,'O EJA Modular deve estar configurado para Ensino Médio.');if(isModular){const gate=await modularEnrollmentGate(db,validId(data.courseId),course.data());if(!gate.enrollmentEnabled)fail(409,'Matrícula EJA Modular ainda indisponível: cadastre e publique ao menos uma disciplina completa, com ementa, apostila, três videoaulas e avaliação.');}const ejaContract=await eja.prepareEnrollment(db,course.data(),data);
   for(const value of Object.values(data))if(typeof value==='string'&&(value.length>1000||/[<>]/.test(value)))fail(400,'Texto de cadastro inválido.');
   const fields=['fullname','birthDate','gender','nacionalidade','cpf','rg','whatsapp','email','address','endereco','cep','street','number','neighborhood','city','state','courseId'];const s=Object.fromEntries(fields.filter(k=>typeof data[k]==='string').map(k=>[k,data[k].trim()]));s.cpf=s.cpf.replace(/\D/g,'');if(isModular){s.ejaDurationMonths=data.ejaDurationMonths;s.ejaModularFinanceState='awaiting_plan_and_first_payment';}
   const ref=db.collection('students').doc();const uid=studentUid(ref.id),idx=db.collection('se7CpfIndex').doc(cpfKey(s.cpf));

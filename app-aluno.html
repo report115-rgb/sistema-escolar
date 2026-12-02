@@ -609,11 +609,18 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
                 <!-- CURSO E SENHA -->
                 <div class="space-y-3 pt-2">
                     <h3 class="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 border-b border-slate-100 dark:border-slate-800 pb-1">4. Curso e Acesso</h3>
-                    <div><label class="block text-xs font-semibold mb-1">Polo de atendimento *</label><select id="mat-polo-select" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-800 text-sm"><option value="">Selecione o polo</option></select></div><div>
+                    <div>
                         <label class="block text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400 mb-1">Escolha o Curso *</label>
                         <select id="mat-curso-select" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-800 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none">
                             <option value="">Carregando cursos disponíveis...</option>
                         </select>
+                    </div>
+                    <div id="mat-polo-field" hidden>
+                        <label for="mat-polo-select" class="block text-xs font-semibold mb-1">Polo de atendimento *</label>
+                        <select id="mat-polo-select" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-800 text-sm">
+                            <option value="">Selecione o polo</option>
+                        </select>
+                        <p id="mat-polo-status" role="status" class="text-xs"></p>
                     </div>
                     <fieldset id="mat-eja-referral" hidden class="space-y-2">
                         <label for="mat-eja-source" class="block text-xs font-semibold">Como você ficou sabendo do curso?</label>
@@ -1233,7 +1240,46 @@ let cancelarIdentidadeAluno = null;
         document.getElementById('mat-eja-source').addEventListener('change',updateEjaReferral);
         document.getElementById('mat-eja-consultant').addEventListener('pointerdown',updateEjaReferral);
         document.getElementById('mat-curso-select')?.addEventListener('change',atualizarDuracaoMatriculaEja);
-        async function carregarCursosNoSelect(){const el=document.getElementById('mat-curso-select');try{const d=await SE7.api('catalog',{},false);const ps=document.getElementById('mat-polo-select');ps.replaceChildren(new Option('Selecione o polo',''));for(const p of d.polos||[])ps.add(new Option(p.name+' — '+p.city+'/'+p.state,p.id));el.innerHTML='<option value="">Selecione um curso</option>';for(const c of d.courses){const o=document.createElement('option');o.value=c.id;o.textContent=c.ejaMode==='modular'?'EJA Ensino Médio — Modular '+(c.modularDelivery==='presencial'?'Presencial':'Online'):c.ejaMode==='prova-unica'?'EJA Ensino Médio — Prova Única':c.name;o.dataset.ejaMode=c.ejaMode||'';o.dataset.ejaSingle=String(c.hasConsultantReferral===true);el.appendChild(o);}atualizarDuracaoMatriculaEja();updateEjaReferral();}catch(e){el.innerHTML='<option value="">Não foi possível carregar</option>';}}
+        let publicEnrollmentCatalog={courses:[],polos:[]};
+        function updatePublicEnrollmentPolo(){
+            const course=publicEnrollmentCatalog.courses.find(item=>item.id===document.getElementById('mat-curso-select').value);
+            const field=document.getElementById('mat-polo-field'),select=document.getElementById('mat-polo-select');
+            const status=document.getElementById('mat-polo-status');
+            field.hidden=!course?.requiresPolo;
+            select.required=Boolean(course?.requiresPolo);
+            const previous=select.value;
+            select.replaceChildren(new Option('Selecione o polo',''));
+            status.textContent='';
+            if(!course?.requiresPolo)return;
+            for(const polo of publicEnrollmentCatalog.polos.filter(item=>course.poloIds.includes(item.id))){
+                select.add(new Option(polo.name+' — '+polo.city+'/'+polo.state,polo.id));
+            }
+            if([...select.options].some(option=>option.value===previous))select.value=previous;
+            if(select.options.length===1)status.textContent='Nenhum polo disponível para este curso. Consulte a equipe SE7.';
+        }
+        document.getElementById('mat-curso-select').addEventListener('change',updatePublicEnrollmentPolo);
+        async function carregarCursosNoSelect(){
+            const select=document.getElementById('mat-curso-select');
+            try{
+                publicEnrollmentCatalog=await SE7.api('catalog',{},false);
+                select.replaceChildren(new Option('Selecione um curso',''));
+                for(const course of publicEnrollmentCatalog.courses){
+                    const name=course.ejaMode==='modular'?'EJA Ensino Médio — Modular '+(course.modularDelivery==='presencial'?'Presencial':'Online'):
+                        course.ejaMode==='prova-unica'?'EJA Ensino Médio — Prova Única':course.name;
+                    const option=new Option(name,course.id);
+                    option.dataset.ejaMode=course.ejaMode||'';
+                    option.dataset.ejaSingle=String(course.hasConsultantReferral===true);
+                    select.add(option);
+                }
+                atualizarDuracaoMatriculaEja();
+                updateEjaReferral();
+                updatePublicEnrollmentPolo();
+            }catch(error){
+                publicEnrollmentCatalog={courses:[],polos:[]};
+                select.replaceChildren(new Option('Não foi possível carregar',''));
+                updatePublicEnrollmentPolo();
+            }
+        }
 
         let ultimoCepPreenchido = '';
         let versaoConsultaCep = 0;
@@ -1302,7 +1348,9 @@ let cancelarIdentidadeAluno = null;
             if (!whatsapp) return alert("Por favor, informe o número do seu WhatsApp.");
             if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return alert("Informe um e-mail válido ou deixe o campo em branco.");
             if (!cep || !rua || !numero || !bairro || !cidade) return alert("Por favor, preencha o endereço completo (CEP, número, etc.).");
-            if(!document.getElementById('mat-polo-select').value)return alert('Selecione o polo de atendimento.');if (!courseId) return alert("ATENÇÃO: Você deve obrigatoriamente escolher um Curso para realizar a matrícula.");const isModular=document.getElementById('mat-curso-select').selectedOptions[0]?.dataset.ejaMode==='modular';const ejaDurationMonths=isModular?Number(document.getElementById('mat-eja-modular-duration').value):null;if(isModular&&![3,6,9].includes(ejaDurationMonths))return alert('Selecione a duração do EJA Modular: 3, 6 ou 9 meses.');
+            if(!courseId)return alert('Selecione o curso para realizar a matrícula.');
+            const poloField=document.getElementById('mat-polo-select');
+            if(poloField.required&&!poloField.value)return alert('Selecione o polo de atendimento.');const isModular=document.getElementById('mat-curso-select').selectedOptions[0]?.dataset.ejaMode==='modular';const ejaDurationMonths=isModular?Number(document.getElementById('mat-eja-modular-duration').value):null;if(isModular&&![3,6,9].includes(ejaDurationMonths))return alert('Selecione a duração do EJA Modular: 3, 6 ou 9 meses.');
             if (!senha || senha.length < 8) return alert("Por favor, crie uma senha de acesso com no mínimo 8 caracteres.");
 
             const singleExam=document.getElementById('mat-curso-select').selectedOptions[0]?.dataset.ejaSingle==='true';
@@ -1338,7 +1386,7 @@ let cancelarIdentidadeAluno = null;
                     neighborhood: bairro,
                     city: cidade,
                     state: estado,
-                    poloId:document.getElementById('mat-polo-select').value,courseId: courseId,
+                    poloId:poloField.required?poloField.value:'',courseId,
                     ...(isModular?{ejaDurationMonths}:{}),
                     ...(singleExam?{enrollmentSource,consultantId}:{}),
                     classId: "",
