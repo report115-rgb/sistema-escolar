@@ -97,17 +97,20 @@
      });
     }finally{close.disabled=false;}
    };
-   const artwork=$('consultant-artwork-admin'),toggle=$('consultant-artwork-open');
-   toggle.onclick=()=>{
-    artwork.hidden=!artwork.hidden;
-    toggle.setAttribute('aria-expanded',String(!artwork.hidden));
-    for(const name of ['bg-blue-700','text-white'])toggle.classList.toggle(name,!artwork.hidden);
-   };
+   const artwork=$('consultant-artwork-admin'),artworkToggle=$('consultant-artwork-open');
    const payoutPanel=$('consultant-payout-admin');
+   function showPanel(button,panel,open){
+    panel.hidden=!open;
+    button.setAttribute('aria-expanded',String(open));
+    for(const name of ['bg-blue-700','text-white'])button.classList.toggle(name,open);
+   }
+   artworkToggle.onclick=()=>{
+    showPanel(artworkToggle,artwork,artwork.hidden);
+    showPanel(payoutToggle,payoutPanel,false);
+   };
    payoutToggle.onclick=async()=>{
-    payoutPanel.hidden=!payoutPanel.hidden;
-    payoutToggle.setAttribute('aria-expanded',String(!payoutPanel.hidden));
-    for(const name of ['bg-blue-700','text-white'])payoutToggle.classList.toggle(name,!payoutPanel.hidden);
+    showPanel(payoutToggle,payoutPanel,payoutPanel.hidden);
+    showPanel(artworkToggle,artwork,false);
     if(payoutPanel.hidden)return;
     try{await refreshPayouts();}catch(error){status.textContent=error.message;}
    };
