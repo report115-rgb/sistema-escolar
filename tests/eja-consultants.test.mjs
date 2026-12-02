@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {financeFixture,masterUser,financeUser} from './finance-fixture.mjs';
+import {consultantAction,consultantCatalog,enrollmentReferral,writeReferral,recordReferralPayment} from '../server/eja-consultants.mjs';
+import {contractFor,settings} from '../server/eja-policy.mjs';
+
+const consultant={uid:'consultor_a',role:'consultor',profile:{pix:'test@example.test'}};
+const other={...consultant,uid:'consultor_b'};
+const at='2026-12-02T12:00:00.000Z';
+async function setup(mode='boleto'){
+ const db=financeFixture();
+ db.data.set('se7EjaConsultants/'+consultant.uid,{name:'Consultor A',active:true,pix:'test@example.test'});
+ db.data.set('se7EjaConsultants/'+other.uid,{name:'Consultor B',active:false,email:'hidden@example.test'});
+ await db.runTransaction(async tx=>{
+  const data=await enrollmentReferral(db,tx,{enrollmentSource:'consultant',consultantId:consultant.uid},true);
+  writeReferral(tx,db,'student-a',data,'Aluno A',at,mode);
+ });
+ return db;
+}
+const call=(db,u,action,data={})=>consultantAction(db,{action:'eja-consultant-'+action,...data},u);
+const payment=(db,term,paid,mode='boleto',billingType='BOLETO',position=1)=>db.runTransaction(async tx=>{
+ const doc=await tx.get(db.collection('se7EjaReferrals').doc('student-a'));
+ recordReferralPayment(tx,doc,{term,position},paid,{billingType},mode);
+});
+
+test('catálogo público só expõe ID e nome ativo; escopo e modalidade são validados',async()=>{
+ const db=await setup();
+ assert.deepEqual(await consultantCatalog(db),[{id:consultant.uid,name:'Consultor A'}]);
+ await assert.rejects(db.runTransaction(tx=>enrollmentReferral(db,tx,{enrollmentSource:'consultant',consultantId:other.uid},true)),{status:409});
+ assert.deepEqual(await db.runTransaction(tx=>enrollmentReferral(db,tx,{enrollmentSource:'consultant',consultantId:consultant.uid},false)),{});
+ assert.deepEqual((await call(db,other,'dashboard')).rows,[]);
+ await assert.rejects(call(db,consultant,'requests'),{status:403});
+ await assert.rejects(call(db,financeUser,'list'),{status:403});
+});
+
+test('boleto libera R$ 100 por confirmação, com reserva, repetição e repasse idempotentes',async()=>{
+ const db=await setup();
+ const first={ids:['student-a'],requestId:'one',expectedCents:10000};
+ await assert.rejects(call(db,consultant,'request',first),{status:409});
+ await payment(db,1,true);
+ await payment(db,1,true);
+ assert.equal((await call(db,consultant,'dashboard')).rows[0].status,'1ª parcela paga');
+ await assert.rejects(call(db,other,'request',first),{status:403});
+ const one=await call(db,consultant,'request',first);
+ assert.equal(one.cents,10000);
+ assert.deepEqual(await call(db,consultant,'request',first),one);
+ await assert.rejects(call(db,consultant,'request',{...first,requestId:'duplicate'}),{status:409});
+ await payment(db,2,true);
+ await assert.rejects(call(db,consultant,'request',{all:true,requestId:'all',expectedCents:20000}),{status:409});
+ const two=await call(db,consultant,'request',{all:true,requestId:'all',expectedCents:10000});
+ assert.equal(two.cents,10000);
+ assert.equal((await call(db,consultant,'dashboard')).rows[0].status,'2 parcelas pagas');
+ await assert.rejects(call(db,consultant,'payout-save',{id:one.id,receipt:'ABC'}),{status:403});
+ assert.deepEqual(await call(db,financeUser,'payout-save',{id:one.id,receipt:'PIX123'}),{ok:true});
+ assert.deepEqual(await call(db,financeUser,'payout-save',{id:one.id,receipt:'PIX123'}),{ok:true});
+ await payment(db,2,false);
+ await assert.rejects(call(db,financeUser,'payout-save',{id:two.id,receipt:'PIX124'}),{status:409});
+ await call(db,masterUser,'request-cancel',{id:two.id});
+ assert.equal(db.data.get('se7EjaReferrals/student-a').allocations[2],undefined);
+});
+
+test('Pix e cartão liberam R$ 200 uma vez e taxas de reagendamento ficam fora',async()=>{
+ const cfg=settings({active:true,cashCents:100000,installmentCents:120000});
+ const contract=contractFor({paymentMode:'cash',cashPaymentType:'PIX',pricingRevision:0},cfg,new Date(at));
+ assert.equal(contract.cashPaymentType,'PIX');
+ for(const [mode,type,method] of [['pix','PIX','Pix'],['card','CREDIT_CARD','Cartão']]){
+  const db=await setup(mode);
+  await payment(db,3,true,mode,type);
+  await payment(db,1,true,mode,type,2);
+  assert.equal((await call(db,consultant,'dashboard')).rows[0].earnings[0].paid,false);
+  await payment(db,1,true,mode,type);
+  const row=(await call(db,consultant,'dashboard')).rows[0];
+  assert.equal(row.method,method);
+  assert.equal(row.status,'Pagamento confirmado');
+  assert.equal((await call(db,consultant,'request',{all:true,requestId:'all',expectedCents:20000})).cents,20000);
+ }
+});
+
+test('sincronização Asaas atualiza a comissão da matrícula vinculada na mesma transação',async()=>{
+ const {syncPayment}=await import('../server/eja-billing.mjs');
+ const db=await setup();
+ // The shared fixture's transaction set has no merge option. Model it for the billing workflow.
+ const transaction=db.runTransaction;
+ db.runTransaction=work=>transaction(tx=>work({...tx,set:(ref,value,options)=>options?.merge?tx.update(ref,value):tx.set(ref,value)}));
+ db.data.set('students/student-a',{fullname:'Aluno A',poloId:'p',consultantId:consultant.uid});
+ db.data.set('se7EjaContracts/student-a',{paymentMode:'boleto',paymentState:'pending'});
+ db.data.set('financeLogs/invoice-a',{amount:600,date:'2026-12-04'});
+ db.data.set('se7EjaPaymentLinks/pay-a',{studentId:'student-a',invoiceId:'invoice-a',term:1,position:1,customerId:'customer-a'});
+ const provider={id:'pay-a',customer:'customer-a',value:600,dueDate:'2026-12-04',billingType:'BOLETO',status:'RECEIVED'};
+ assert.equal(await syncPayment(db,'pay-a',provider,10),true);
+ assert.equal(db.data.get('financeLogs/invoice-a').status,'PAGO');
+ assert.equal((await call(db,consultant,'dashboard')).rows[0].earnings[0].paid,true);
+ await syncPayment(db,'pay-a',{...provider,status:'REFUNDED'},11);
+ await syncPayment(db,'pay-a',provider,10);
+ assert.equal((await call(db,consultant,'dashboard')).rows[0].earnings[0].paid,false);
+});

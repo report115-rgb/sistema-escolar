@@ -1,0 +1,140 @@
+(() => {
+ const $=id=>document.getElementById(id);
+ const element=(tag,value)=>{const node=document.createElement(tag);if(value!==undefined)node.textContent=value;return node;};
+ const money=cents=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(cents/100);
+ const date=iso=>new Date(iso).toLocaleString('pt-BR',{timeZone:'America/Fortaleza'});
+ const action=(label,handler)=>{
+  const button=element('button',label);button.type='button';button.className='consultant-button';
+  button.addEventListener('click',()=>void handler(button));return button;
+ };
+ function table(headers){
+  const table=element('table'),head=table.createTHead().insertRow();
+  for(const label of headers){const th=element('th',label);th.scope='col';head.append(th);}
+  return {table,body:table.createTBody()};
+ }
+ async function busy(control,status,work){
+  if(control.disabled)return;control.disabled=true;status.textContent='Aguarde…';
+  try{await work();status.textContent='';}catch(error){status.textContent=error.message;}finally{control.disabled=false;}
+ }
+ function payments(target,rows,manage,refresh,status){
+  const {table:node,body}=table(manage?['Consultor','Solicitado em','Valor','Situação','Repasse']:['Solicitado em','Valor','Situação','Pago em']);
+  for(const row of rows){
+   const tr=body.insertRow();
+   for(const value of [...(manage?[row.consultantName]:[]),date(row.at),money(row.cents),row.state==='paid'?'Pago':row.state==='cancelled'?'Cancelado':'Solicitado'])tr.insertCell().textContent=value;
+   const detail=tr.insertCell();
+   if(!manage){detail.textContent=row.paidAt?date(row.paidAt):'—';continue;}
+   const items=element('details');
+   items.append(element('summary','Ver indicações'));
+   const list=element('ul');
+   for(const item of row.items)list.append(element('li',item.name+' · '+money(item.cents)));
+   items.append(list);detail.append(items);
+   if(row.state!=='requested')continue;
+   detail.append(element('p','Pix: '+row.pix));
+   const receipt=element('input');receipt.placeholder='Referência do comprovante';receipt.maxLength=200;receipt.setAttribute('aria-label',receipt.placeholder);
+   detail.append(receipt,action('Registrar repasse feito',button=>busy(button,status,async()=>{
+    if(!receipt.value.trim())throw Error('Informe a referência do repasse Pix.');
+    if(!confirm('Confirma que este repasse Pix já foi realizado?'))return;
+    await SE7.api('eja-consultant-payout-save',{id:row.id,receipt:receipt.value});await refresh();
+   })),action('Cancelar solicitação',button=>busy(button,status,async()=>{
+    if(!confirm('Cancelar a solicitação e devolver as comissões elegíveis ao saldo?'))return;
+    await SE7.api('eja-consultant-request-cancel',{id:row.id});await refresh();
+   })));
+  }
+  target.replaceChildren(rows.length?node:element('p','Nenhuma solicitação registrada.'));
+ }
+ async function manage(root,role){
+  const status=root.querySelector('[role=status]'),payouts=root.querySelector('[data-payouts]');
+  const form=root.querySelector('form'),roster=root.querySelector('[data-roster]');
+  async function refresh(){
+   const {requests}=await SE7.api('eja-consultant-requests');
+   payments(payouts,requests,true,refresh,status);
+   if(role!=='master')return;
+   const {rows}=await SE7.api('eja-consultant-list');
+   const {table:node,body}=table(['Nome','E-mail','Situação','Ação']);
+   for(const row of rows){
+    const tr=body.insertRow();for(const value of [row.name,row.email,row.active?'Ativo':'Inativo'])tr.insertCell().textContent=value;
+    tr.insertCell().append(action(row.active?'Desativar':'Ativar',button=>busy(button,status,async()=>{
+     await SE7.api('eja-consultant-state',{id:row.id,active:!row.active});await refresh();
+    })));
+   }
+   roster.replaceChildren(rows.length?node:element('p','Nenhum consultor cadastrado.'));
+  }
+  form.hidden=role!=='master';
+  form.onsubmit=event=>{
+   event.preventDefault();const data=Object.fromEntries(new FormData(form));
+   void busy(form.querySelector('button'),status,async()=>{await SE7.api('eja-consultant-save',data);form.reset();await refresh();});
+  };
+  try{await refresh();}catch(error){status.textContent=error.message;}
+ }
+ async function dashboard(root){
+  const status=root.querySelector('[role=status]'),pix=root.querySelector('form'),list=$('consultant-referrals'),summary=$('consultant-summary'),history=$('consultant-history');
+  let currentRequest;
+  async function refresh(){
+   const result=await SE7.api('eja-consultant-dashboard');
+   pix.elements.pix.value=result.pix;
+   const balance=row=>row.earnings.reduce((total,entry)=>total+(entry.paid&&!entry.requestId?entry.cents:0),0);
+   const available=result.rows.reduce((total,row)=>total+balance(row),0);
+   summary.replaceChildren(...[['Disponível para solicitar',available],['Solicitado',result.requests.filter(r=>r.state==='requested').reduce((a,r)=>a+r.cents,0)],['Pago',result.requests.filter(r=>r.state==='paid').reduce((a,r)=>a+r.cents,0)]].map(([title,cents])=>{
+    const box=element('div');box.append(element('span',title),element('strong',money(cents)));return box;
+   }));
+   const selected=new Set();
+   const request=(ids,all=false)=>async button=>{
+    const cents=all?available:result.rows.filter(row=>ids.includes(row.id)).reduce((total,row)=>total+balance(row),0);
+    if(!cents){status.textContent='Selecione indicações com saldo disponível.';return;}
+    if(!confirm('Solicitar '+money(cents)+' para a chave Pix cadastrada?'))return;
+    await busy(button,status,async()=>{
+     const fingerprint=JSON.stringify([all,ids.slice().sort()]);
+     if(!currentRequest||currentRequest.fingerprint!==fingerprint)currentRequest={fingerprint,id:crypto.randomUUID()};
+     await SE7.api('eja-consultant-request',{ids,all,expectedCents:cents,requestId:currentRequest.id});
+     currentRequest=null;await refresh();
+    });
+   };
+   const {table:node,body}=table(['Selecionar','Aluno','Matrícula','Pagamento','Situação','Disponível','Solicitar']);
+   for(const row of result.rows){
+    const tr=body.insertRow(),check=element('input');check.type='checkbox';check.disabled=!balance(row);check.setAttribute('aria-label','Selecionar '+row.name);
+    check.onchange=()=>check.checked?selected.add(row.id):selected.delete(row.id);
+    tr.insertCell().append(check);
+    for(const value of [row.name,date(row.at),row.method,row.status,money(balance(row))])tr.insertCell().textContent=value;
+    const button=action('Por aluno',request([row.id]));button.disabled=!balance(row);tr.insertCell().append(button);
+   }
+   const all=action('Solicitar saldo total',request([],true));all.disabled=!available;
+   const some=action('Solicitar selecionados',button=>request([...selected])(button));some.disabled=!available;
+   list.replaceChildren(all,some,result.rows.length?node:element('p','Nenhuma matrícula indicada ainda.'));
+   payments(history,result.requests,false,refresh,status);
+  }
+  pix.onsubmit=event=>{
+   event.preventDefault();void busy(pix.querySelector('button'),status,async()=>{await SE7.api('eja-consultant-pix-save',{pix:pix.elements.pix.value});await refresh();});
+  };
+  $('consultant-refresh').onclick=event=>busy(event.currentTarget,status,refresh);
+  try{await refresh();}catch(error){status.textContent=error.message;}
+ }
+ let catalog;
+ function updateEnrollment(){
+  const root=$('internal-eja-referral');
+  if(!root)return;
+  const id=$('edit-student-id').value,student=typeof students==='undefined'?null:students.find(row=>row.id===id);
+  const course=typeof courses==='undefined'?null:courses.find(row=>row.id===$('input-student-course').value);
+  root.hidden=course?.ejaMode!=='prova-unica'||Boolean(student?.enrollmentRegisteredAt||student?.se7AuthUid);
+  const source=$('internal-eja-source'),select=$('internal-eja-consultant'),status=$('internal-eja-referral-status');
+  const visible=!root.hidden&&source.value==='consultant';
+  $('internal-eja-consultant-label').hidden=!visible;
+  if(root.hidden){source.value='';select.value='';}
+  if(!visible){select.value='';status.textContent='';return;}
+  if(catalog)return;
+  catalog=SE7.api('eja-consultant-catalog',{},false).then(({rows})=>{
+   select.replaceChildren(new Option('Selecione o consultor',''));
+   for(const row of rows)select.add(new Option(row.name,row.id));
+   if(!rows.length)status.textContent='Nenhum consultor ativo disponível.';
+  }).catch(error=>{catalog=null;status.textContent=error.message;});
+ }
+ function enrollmentPayload(required=false){
+  if(!$('internal-eja-referral')||$('internal-eja-referral').hidden)return {};
+  const enrollmentSource=$('internal-eja-source').value,consultantId=$('internal-eja-consultant').value;
+  if(required&&!enrollmentSource)throw Error('Informe como o aluno ficou sabendo da EJA Prova Única.');
+  if(enrollmentSource==='consultant'&&!consultantId)throw Error('Selecione o consultor que indicou o curso.');
+  return {enrollmentSource,consultantId};
+ }
+ $('internal-eja-source')?.addEventListener('change',updateEnrollment);
+ $('internal-eja-consultant')?.addEventListener('pointerdown',updateEnrollment);
+ window.SE7Consultants={manage,dashboard,updateEnrollment,enrollmentPayload};
+})();

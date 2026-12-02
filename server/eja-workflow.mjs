@@ -7,7 +7,7 @@ const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
 const sidFor=(b,u)=>{const id=u.role==='aluno'?u.studentId:b.studentId;if(typeof id!=='string'||!/^[-A-Za-z0-9_:]{1,128}$/.test(id))fail(400,'Aluno inválido.');return id;};
 async function authorized(db,sid,u){const s=await db.collection('students').doc(sid).get();if(!s.exists)fail(404,'Aluno não encontrado.');if(u.role==='aluno'){if(u.studentId!==sid||s.data().portalMustChangePassword)fail(403,'Acesso indisponível.');}else if(['master','secretaria','financeiro'].includes(u.role))assertStudent(u,s.data());else fail(403,'Acesso restrito.');return {id:sid,...s.data()};}
 export async function publicConditions(db){const s=await db.collection('config').doc('ejaBilling').get();return settings({...defaultSettings(),...s.data()});}
-export async function prepareEnrollment(db,course,data,now=new Date()){if(!isSingleExam(course))return null;const cfg=await publicConditions(db);if(!cfg.active)return null;return contractFor({paymentMode:data.ejaPaymentMode,cardInstallments:data.ejaCardInstallments,pricingRevision:data.ejaPricingRevision},cfg,now);}
+export async function prepareEnrollment(db,course,data,now=new Date()){if(!isSingleExam(course))return null;const cfg=await publicConditions(db);if(!cfg.active)return null;return contractFor({paymentMode:data.ejaPaymentMode,cashPaymentType:data.ejaCashPaymentType,cardInstallments:data.ejaCardInstallments,pricingRevision:data.ejaPricingRevision},cfg,now);}
 export {initialize};
 export async function finishAttempt(db,sid,patch={},now=new Date(),force=false){
  const ar=db.collection('se7EjaAttempts').doc(sid),cr=db.collection('se7EjaContracts').doc(sid);let result;

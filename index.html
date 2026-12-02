@@ -25,7 +25,7 @@
     <script src="/assets/vendor/firebase-app-compat.js"></script>
     <script src="/assets/vendor/firebase-firestore-compat.js"></script>
 <script src="/assets/vendor/firebase-auth-compat.js"></script>
-<script src="/assets/se7-auth.js?v=portal-negociacao-6"></script>
+<script src="/assets/se7-auth.js?v=consultores-1"></script>
 <script src="/assets/se7-drive-upload.js?v=1"></script>
 <script src="/assets/se7-portal-admin.js?v=portal-negociacao-6"></script>
 <script src="/assets/se7-portal-preview.js"></script>
@@ -183,6 +183,8 @@
 }
 </style>
 <style>.se7-status-unico::before,.se7-status-unico::after{content:none!important;display:none!important}.se7-status-unico>span[aria-hidden="true"]{flex-shrink:0}</style>
+<link rel="stylesheet" href="/assets/se7-consultants.css">
+<script src="/assets/se7-consultants.js" defer></script>
 </head>
 <body class="se7-suite se7-matriz bg-gray-100 dark:bg-slate-900 text-gray-800 dark:text-gray-100 font-sans antialiased min-h-screen flex flex-col transition-colors duration-300 pb-16">    
 
@@ -622,6 +624,19 @@
 <button class="subtab-eja-btn px-5 py-3 rounded-xl text-sm font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" role="tab" aria-controls="subeja-modular" aria-selected="false" onclick="se7GestaoEjaGrupo('modular')">EJA Modular</button></div>
 <div id="se7-eja-unique-tabs" class="flex flex-wrap gap-2 py-2" role="tablist" aria-label="Seções da Prova Única"></div>
 
+                <section id="subeja-consultores" class="subeja-content consultant-panel" style="display:none">
+                    <h3>Cadastro de consultores da EJA Prova Única</h3>
+                    <form autocomplete="off">
+                        <label>Nome<input name="name" required maxlength="120"></label>
+                        <label>E-mail de acesso<input name="email" type="email" required maxlength="200"></label>
+                        <label>Senha inicial<input name="password" type="password" autocomplete="new-password" required minlength="8"></label>
+                        <button class="consultant-button">Cadastrar consultor</button>
+                    </form>
+                    <p role="status"></p>
+                    <div data-roster class="consultant-scroll"></div>
+                    <h3>Solicitações de repasse Pix</h3>
+                    <div data-payouts class="consultant-scroll"></div>
+                </section>
                 <div id="subeja-alunos" class="subeja-content space-y-3">
                     <h4 class="font-bold text-sm text-gray-800 dark:text-white">Estudantes da Modalidade EJA</h4>
                     <div class="overflow-x-auto">
@@ -1920,6 +1935,17 @@ atualizarSituacaoDiplomaEJA();
                     </div>
                 </div>
 
+<fieldset id="internal-eja-referral" hidden class="space-y-2">
+ <label class="block text-xs font-semibold">Como ficou sabendo do curso?
+  <select id="internal-eja-source" class="block w-full p-2 rounded-lg border dark:bg-slate-900">
+   <option value="">Selecione uma opção</option><option value="social">Redes sociais</option><option value="consultant">Indicação de consultor</option>
+  </select>
+ </label>
+ <label id="internal-eja-consultant-label" hidden>Quem indicou?
+  <select id="internal-eja-consultant" class="block w-full p-2 rounded-lg border dark:bg-slate-900"></select>
+ </label>
+ <p id="internal-eja-referral-status" role="status" class="text-xs"></p>
+</fieldset>
 <div id="student-eja-modular-duration-box" hidden class="p-3 rounded-xl border border-blue-300 dark:border-blue-700 bg-blue-50 dark:bg-slate-900 space-y-2"><label for="student-eja-modular-duration" class="block text-xs font-bold text-blue-700 dark:text-blue-300">Duração do EJA Modular</label><select id="student-eja-modular-duration" class="w-full px-3 py-2 rounded-lg border dark:bg-slate-900"><option value="">Selecione a duração...</option><option value="3">3 meses</option><option value="6">6 meses</option><option value="9">9 meses</option></select><p class="text-xs">Seleção em preparação: a duração será registrada quando a matrícula modular estiver habilitada.</p></div>  <div class="p-3 rounded-xl border border-blue-300 dark:border-slate-600"><label class="block text-xs font-semibold">Data da matrícula<input id="student-enrollment-date" type="date" readonly class="block mt-1 p-2 rounded border dark:bg-slate-900"></label><p id="student-ingress-preview" class="text-xs mt-2" role="status">Selecione o curso e a turma.</p></div>
 
 <!-- ADICIONE ESTE BLOCO DENTRO DA FICHA DE MATRÍCULA (modal) -->
@@ -2223,6 +2249,7 @@ async function renderizarLogsAuditoria(mais=false){
             if (botao) {botao.disabled = true;botao.textContent = 'Verificando acesso…';}
             try {
                 const u = await SE7.staffLogin(email, senha);
+                if(u.perfil==='consultor'){sessionStorage.removeItem('usuario_logado');location.replace('/app-consultor.html');return;}
                 if(u.perfil==='preceptor'){sessionStorage.removeItem('usuario_logado');location.replace('/app-preceptor.html');return;}
                 if (!['master','secretaria','professor','financeiro'].includes(u.perfil)) {
                     await firebase.auth().signOut();
@@ -3006,7 +3033,7 @@ async function removerUsuarioSistemaFirebase(id){if(!confirm('Desativar esse fun
             redefinirFotoCadastroAluno();
             document.getElementById('edit-student-id').value = "";
             document.getElementById('modal-student-title').textContent = "Nova Matrícula";
-            document.getElementById('formFichaMatricula').reset();document.getElementById('student-legacy-profile').checked=false;SE7Polos.studentForm();
+            document.getElementById('formFichaMatricula').reset();document.getElementById('student-legacy-profile').checked=false;SE7Polos.studentForm();window.SE7Consultants?.updateEnrollment();
             document.getElementById('new-student-modal').style.display = 'flex';
             window.SE7Ingress?.preview();
         }
@@ -4177,6 +4204,7 @@ async function addSubjectToCourse() {
         function se7EjaCourseLabel(c){if(c?.ejaMode==='modular')return 'EJA Ensino Médio — Modular '+(c.modularDelivery==='presencial'?'Presencial':'Online');if(c?.ejaMode==='prova-unica')return 'EJA Ensino Médio — Prova Única';return c?.name||'Curso';}
         function filterTurmasByCourse() {
             atualizarDuracaoEjaMatriculaInterna();
+            window.SE7Consultants?.updateEnrollment();
             const courseId=document.getElementById('input-student-course').value,poloId=document.getElementById('input-student-polo')?.value,select=document.getElementById('input-student-class');if(!select)return;
             const editing=students.find(s=>s.id===document.getElementById('edit-student-id').value),previous=select.value,online=courses.some(c=>c.id===courseId&&c.ejaMode==='modular'&&c.modularDelivery!=='presencial');
             const presencial=courses.some(c=>c.id===courseId&&c.ejaMode==='modular'&&c.modularDelivery==='presencial');select.replaceChildren(new Option(online?'Vínculo automático — EJA Modular Online':presencial?'Vínculo automático — turma presencial':'Selecione a turma...',''));
@@ -4324,7 +4352,7 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
         const recalculateEntry=!studentData.legacyStudent&&!!enrollmentDate&&(dateChanged||beforeEnrollment.data().classId!==classId||previousCourseId!==courseId);
         if(recalculateEntry){const entry=await SE7.api('academic-entry-plan',{studentId:editId,...(dateChanged?{enrollmentDate}:{})});Object.assign(studentData,{enrollmentDate,academicEntry:entry});}
         if(!changeFinancialMode&&!studentData.legacyStudent&&!hadClass && studentData.classId){void SE7EnrollmentAuto.start(editId);}
-        const cadastroAindaEmPreparo=!beforeEnrollment.data()?.enrollmentRegisteredAt&&!beforeEnrollment.data()?.se7AuthUid;const escolhaRetomada=cadastroAindaEmPreparo?await window.SE7EjaAdmin?.newEnrollmentChoice(cursoObj):null;await SE7.api('prepare-student',{id:editId,...(cadastroAindaEmPreparo?{newEnrollment:true,...(escolhaRetomada?{ejaChoice:escolhaRetomada}:{})}:{})});
+        const cadastroAindaEmPreparo=!beforeEnrollment.data()?.enrollmentRegisteredAt&&!beforeEnrollment.data()?.se7AuthUid;const escolhaRetomada=cadastroAindaEmPreparo?await window.SE7EjaAdmin?.newEnrollmentChoice(cursoObj):null;await SE7.api('prepare-student',{id:editId,...(cadastroAindaEmPreparo?{newEnrollment:true,...(escolhaRetomada?{ejaChoice:escolhaRetomada}:{}),...window.SE7Consultants.enrollmentPayload()}:{})});
         if(!studentData.legacyStudent&&(cadastroAindaEmPreparo||!hadClass&&studentData.classId))await SE7Email.notify('email-enrollment',{studentId:editId});if(!changeFinancialMode&&!studentData.legacyStudent&&cadastroAindaEmPreparo){if(escolhaRetomada)void SE7EjaAdmin.process(editId,1).catch(()=>{});else void SE7EnrollmentAuto.start(editId);}
         await SE7.api('whatsapp-consent',{id:editId,optIn:document.getElementById('whatsapp-opt-in-aluno').checked});
         const alunoLocal = students.find(a => a.id === editId);
@@ -4338,6 +4366,7 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
         studentData.status = "Ativo";
         studentData.senhaAluno = Array.from(crypto.getRandomValues(new Uint8Array(24)),v=>v.toString(16).padStart(2,'0')).join('');
         studentData.documentos = {};
+        const referral=window.SE7Consultants.enrollmentPayload(true);
         const ejaChoice=await window.SE7EjaAdmin?.newEnrollmentChoice(cursoObj);
         
         // No cadastro novo, se tiver foto temporária, salva; senão, salva vazia
@@ -4346,7 +4375,7 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
         if(!presencial){const cpfNumeros=cpf.replace(/\D/g,''),cpfMascara=cpfNumeros.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/,'$1.$2.$3-$4');const existentes=await Promise.all([...new Set([cpf,cpfNumeros,cpfMascara])].map(valor=>db.collection('students').where('poloId','==',studentData.poloId).where('cpf','==',valor).limit(1).get()));if(existentes.some(s=>!s.empty))return alert('Já existe um cadastro com este CPF neste polo. Abra o aluno em Gestão de Alunos e use Editar para concluir ou corrigir a matrícula, sem criar outro cadastro.');}
         const docRef = presencial ? await salvarMatriculaEja() : await db.collection("students").add(studentData);
         document.getElementById('edit-student-id').value=docRef.id;
-        await SE7.api('prepare-student',{id:docRef.id,newEnrollment:true,...(ejaChoice?{ejaChoice}:{})});
+        await SE7.api('prepare-student',{id:docRef.id,newEnrollment:true,...referral,...(ejaChoice?{ejaChoice}:{})});
         await SE7.api('whatsapp-consent',{id:docRef.id,optIn:document.getElementById('whatsapp-opt-in-aluno').checked});
         const novoAlunoId = docRef.id;
         void SE7Email.notify('email-enrollment',{studentId:novoAlunoId});
@@ -5285,6 +5314,7 @@ function updateLogoPreview(src) {
             // Os painéis financeiros e de monitoramento são criados dinamicamente
             // por se7-eja-admin.js; manter seus handlers originais de carregamento.
             names.push(['subeja-financeiro','Condições financeiras'],['subeja-monitor','Monitoramento de avaliações']);
+            if(usuarioMasterAtivo())names.push(['subeja-consultores','Consultores EJA']);
             names.forEach(([id,label])=>{
                 const button=document.createElement('button');button.type='button';button.textContent=label;
                 button.className='px-3 py-2 rounded-lg text-xs font-semibold border border-slate-600 hover:bg-slate-700';
@@ -5320,6 +5350,7 @@ function updateLogoPreview(src) {
             evt.currentTarget.setAttribute('aria-selected','true');
             window.SE7Motion?.enter(document.getElementById(subId));
             
+            if(subId === 'subeja-consultores')void SE7Consultants.manage(document.getElementById(subId),'master');
             if(subId === 'subeja-alunos') renderizarAlunosEJAAdmin();
             if(subId === 'subeja-prova') carregarConfiguracaoProvaEJAAdmin();
             if(subId === 'subeja-validar-docs') popularSelectAlunosEJAValidacao();

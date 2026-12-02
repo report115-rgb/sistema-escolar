@@ -615,6 +615,18 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
                             <option value="">Carregando cursos disponíveis...</option>
                         </select>
                     </div>
+                    <fieldset id="mat-eja-referral" hidden class="space-y-2">
+                        <label for="mat-eja-source" class="block text-xs font-semibold">Como você ficou sabendo do curso?</label>
+                        <select id="mat-eja-source" class="w-full px-4 py-2.5 rounded-xl border dark:bg-slate-800">
+                            <option value="">Selecione uma opção</option>
+                            <option value="social">Redes sociais</option>
+                            <option value="consultant">Indicação de consultor</option>
+                        </select>
+                        <label id="mat-eja-consultant-label" hidden>Quem indicou?
+                            <select id="mat-eja-consultant" class="w-full px-4 py-2.5 rounded-xl border dark:bg-slate-800"></select>
+                        </label>
+                        <p id="mat-eja-referral-status" role="status" class="text-xs"></p>
+                    </fieldset>
                     <div id="mat-eja-modular-duration-box" hidden class="rounded-xl border border-blue-300 dark:border-blue-700 bg-blue-50 dark:bg-slate-800 p-3 space-y-2">
                         <label for="mat-eja-modular-duration" class="block text-[11px] font-bold uppercase text-blue-700 dark:text-blue-300">Duração do EJA Modular *</label>
                         <select id="mat-eja-modular-duration" class="w-full px-4 py-2.5 rounded-xl border border-blue-300 dark:border-blue-700 dark:bg-slate-900 text-sm">
@@ -1047,6 +1059,7 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
             popularSelectsDataNascimento();
 
             const authProfile=await SE7.restore('aluno');const sessao=authProfile?JSON.stringify(authProfile):null;if(!authProfile)sessionStorage.removeItem('aluno_app_logado');
+            if(!sessao&&new URLSearchParams(location.search).get('matricula')==='eja')irParaTelaMatriculaSuave();
             if(sessao) {
                 alunoLogado = JSON.parse(sessao);
                 document.getElementById('welcome-screen').style.display = 'none';
@@ -1190,8 +1203,37 @@ let cancelarIdentidadeAluno = null;
         }
 
         function atualizarDuracaoMatriculaEja(){const course=document.getElementById('mat-curso-select'),box=document.getElementById('mat-eja-modular-duration-box'),select=document.getElementById('mat-eja-modular-duration');if(!course||!box||!select)return;const modular=course.selectedOptions[0]?.dataset.ejaMode==='modular';box.hidden=!modular;select.required=modular;if(!modular)select.value='';}
+        let consultantCatalogPromise;
+        function updateEjaReferral(){
+            const course=document.getElementById('mat-curso-select');
+            const single=course.selectedOptions[0]?.dataset.ejaSingle==='true';
+            const source=document.getElementById('mat-eja-source');
+            const select=document.getElementById('mat-eja-consultant');
+            const status=document.getElementById('mat-eja-referral-status');
+            document.getElementById('mat-eja-referral').hidden=!single;
+            source.required=single;
+            if(!single)source.value='';
+            const show=single&&source.value==='consultant';
+            document.getElementById('mat-eja-consultant-label').hidden=!show;
+            select.required=show;
+            if(!show){select.value='';status.textContent='';return;}
+            if(consultantCatalogPromise)return;
+            select.replaceChildren(new Option('Carregando consultores…',''));
+            consultantCatalogPromise=SE7.api('eja-consultant-catalog',{},false).then(result=>{
+                select.replaceChildren(new Option('Selecione o consultor',''));
+                for(const row of result.rows)select.add(new Option(row.name,row.id));
+                if(!result.rows.length)status.textContent='Nenhum consultor ativo disponível.';
+            }).catch(()=>{
+                consultantCatalogPromise=null;
+                select.replaceChildren(new Option('Lista indisponível',''));
+                status.textContent='Não foi possível carregar. Clique na lista para tentar novamente.';
+            });
+        }
+        document.getElementById('mat-curso-select').addEventListener('change',updateEjaReferral);
+        document.getElementById('mat-eja-source').addEventListener('change',updateEjaReferral);
+        document.getElementById('mat-eja-consultant').addEventListener('pointerdown',updateEjaReferral);
         document.getElementById('mat-curso-select')?.addEventListener('change',atualizarDuracaoMatriculaEja);
-        async function carregarCursosNoSelect(){const el=document.getElementById('mat-curso-select');try{const d=await SE7.api('catalog',{},false);const ps=document.getElementById('mat-polo-select');ps.replaceChildren(new Option('Selecione o polo',''));for(const p of d.polos||[])ps.add(new Option(p.name+' — '+p.city+'/'+p.state,p.id));el.innerHTML='<option value="">Selecione um curso</option>';for(const c of d.courses){const o=document.createElement('option');o.value=c.id;o.textContent=c.ejaMode==='modular'?'EJA Ensino Médio — Modular '+(c.modularDelivery==='presencial'?'Presencial':'Online'):c.ejaMode==='prova-unica'?'EJA Ensino Médio — Prova Única':c.name;o.dataset.ejaMode=c.ejaMode||'';el.appendChild(o);}atualizarDuracaoMatriculaEja();}catch(e){el.innerHTML='<option value="">Não foi possível carregar</option>';}}
+        async function carregarCursosNoSelect(){const el=document.getElementById('mat-curso-select');try{const d=await SE7.api('catalog',{},false);const ps=document.getElementById('mat-polo-select');ps.replaceChildren(new Option('Selecione o polo',''));for(const p of d.polos||[])ps.add(new Option(p.name+' — '+p.city+'/'+p.state,p.id));el.innerHTML='<option value="">Selecione um curso</option>';for(const c of d.courses){const o=document.createElement('option');o.value=c.id;o.textContent=c.ejaMode==='modular'?'EJA Ensino Médio — Modular '+(c.modularDelivery==='presencial'?'Presencial':'Online'):c.ejaMode==='prova-unica'?'EJA Ensino Médio — Prova Única':c.name;o.dataset.ejaMode=c.ejaMode||'';o.dataset.ejaSingle=String(c.hasConsultantReferral===true);el.appendChild(o);}atualizarDuracaoMatriculaEja();updateEjaReferral();}catch(e){el.innerHTML='<option value="">Não foi possível carregar</option>';}}
 
         let ultimoCepPreenchido = '';
         let versaoConsultaCep = 0;
@@ -1263,6 +1305,12 @@ let cancelarIdentidadeAluno = null;
             if(!document.getElementById('mat-polo-select').value)return alert('Selecione o polo de atendimento.');if (!courseId) return alert("ATENÇÃO: Você deve obrigatoriamente escolher um Curso para realizar a matrícula.");const isModular=document.getElementById('mat-curso-select').selectedOptions[0]?.dataset.ejaMode==='modular';const ejaDurationMonths=isModular?Number(document.getElementById('mat-eja-modular-duration').value):null;if(isModular&&![3,6,9].includes(ejaDurationMonths))return alert('Selecione a duração do EJA Modular: 3, 6 ou 9 meses.');
             if (!senha || senha.length < 8) return alert("Por favor, crie uma senha de acesso com no mínimo 8 caracteres.");
 
+            const singleExam=document.getElementById('mat-curso-select').selectedOptions[0]?.dataset.ejaSingle==='true';
+            const enrollmentSource=singleExam?document.getElementById('mat-eja-source').value:'';
+            const consultantId=enrollmentSource==='consultant'?document.getElementById('mat-eja-consultant').value:'';
+            if(singleExam&&!enrollmentSource)return alert('Informe como ficou sabendo da EJA Prova Única.');
+            if(enrollmentSource==='consultant'&&!consultantId)return alert('Selecione o consultor que indicou o curso.');
+
             const nascimento = `${anoNasc}-${mesNasc}-${diaNasc}`;
 
             try {
@@ -1292,6 +1340,7 @@ let cancelarIdentidadeAluno = null;
                     state: estado,
                     poloId:document.getElementById('mat-polo-select').value,courseId: courseId,
                     ...(isModular?{ejaDurationMonths}:{}),
+                    ...(singleExam?{enrollmentSource,consultantId}:{}),
                     classId: "",
                     status: "Ativo",
                     

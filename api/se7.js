@@ -1,3 +1,4 @@
+import {consultantAction,consultantCatalog,enrollmentReferral,writeReferral} from '../server/eja-consultants.mjs';
 import {saveEjaEnrollment} from '../server/eja-enrollment.mjs';
 import {getStorage} from 'firebase-admin/storage';
 import {createHash} from 'node:crypto';
@@ -90,6 +91,11 @@ async function identity(auth,db,req){
  if(user.uid===process.env.SE7_MASTER_UID)return {...user,role:'master'};
  const staff=await db.collection('se7Staff').doc(user.uid).get();if(staff.exists&&!staff.data().disabled){const profile=staff.data();if(profile.perfil!=='totem'){const linked=profile.teacherId?await db.collection('teachers').doc(validId(profile.teacherId)).get():null;if(!linked?.exists||linked.data().active===false||profile.accessAuthorized===false)fail(403,'Acesso não autorizado no cadastro do colaborador. Contate o Master.');if(profile.perfil==='master'&&profile.masterAccess!==true)fail(403,'Acesso Master não autorizado.');}return polos.activeAccess(db,{...user,role:profile.perfil,profile});}
  const preceptorAccount=await db.collection('se7PreceptorAccounts').doc(user.uid).get();if(preceptorAccount.exists){const a=preceptorAccount.data(),p=await db.collection('se7Preceptors').doc(validId(a.preceptorId)).get();if(a.mustChangePassword&&(!a.temporaryExpiresAt||Date.parse(a.temporaryExpiresAt)<Date.now()))fail(403,'Senha temporária expirada. Solicite uma nova à instituição.');if(!p.exists||!p.data().active||p.data().authUid!==user.uid||!await hasAuthorizedPreceptor(db,p.id))fail(403,'Acesso de preceptor inativo.');return {...user,role:'preceptor',preceptorId:a.preceptorId,mustChangePassword:!!a.mustChangePassword,profile:{nome:p.data().name,email:p.data().email}};}
+ if(user.uid.startsWith('consultor_')){
+  const consultant=await db.collection('se7EjaConsultants').doc(user.uid).get();
+  if(!consultant.data()?.active)fail(403,'Acesso de consultor inativo.');
+  return {...user,role:'consultor',profile:consultant.data()};
+ }
  const sid=user.studentId;if(!sid)fail(403,'Conta sem permissão. Contate o master.');
  const doc=await db.collection('students').doc(validId(sid)).get();const s=doc.exists?doc.data():null;
  if(!s||s.se7AuthUid!==user.uid||s.portalBlocked||s.se7AuthLock||(s.portalSessionVersion||0)!==(user.portalVersion||0))fail(403,'Acesso alterado. Entre novamente ou contate a instituição.');
@@ -136,8 +142,9 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
  if(action==='financial-agreement-verify'){academicDocuments.publicLimit(req);const {verify}=await import('../server/financial-document-validation.mjs');return verify(db,b);}
  if(action==='academic-document-verify'){academicDocuments.publicLimit(req);return academicDocuments.verify(db,b);}
  if(action==='public-info')return publicInfo(db);
- if(action==='catalog'){const [snap,ps]=await Promise.all([db.collection('courses').get(),db.collection('polos').where('active','==',true).get()]);return {ejaConditions:await eja.publicConditions(db),courses:snap.docs.map(d=>({id:d.id,name:d.data().name||'Curso',isEja:isSingleExam(d.data()),ejaMode:d.data().ejaMode||null,modularDelivery:d.data().modularDelivery==='presencial'?'presencial':'online'})),polos:ps.docs.map(d=>({id:d.id,name:d.data().name,city:d.data().city,state:d.data().state}))};}
+ if(action==='catalog'){const [snap,ps]=await Promise.all([db.collection('courses').get(),db.collection('polos').where('active','==',true).get()]);return {ejaConditions:await eja.publicConditions(db),courses:snap.docs.map(d=>({id:d.id,name:d.data().name||'Curso',isEja:isSingleExam(d.data()),hasConsultantReferral:d.data().ejaMode==='prova-unica',ejaMode:d.data().ejaMode||null,modularDelivery:d.data().modularDelivery==='presencial'?'presencial':'online'})),polos:ps.docs.map(d=>({id:d.id,name:d.data().name,city:d.data().city,state:d.data().state}))};}
  if(action==='student-login')return loginStudent(auth,db,req,b);
+ if(action==='eja-consultant-catalog'){await limits(db,req,action);return {rows:await consultantCatalog(db)};}
  if(action==='signup'){
   await limits(db,req,'signup');password(b.password);const data=b.student||{};if(!validCPF(data.cpf))fail(400,'CPF inválido.');for(const k of ['fullname','birthDate','gender','rg','whatsapp','cep','street','number','neighborhood','city','state','courseId'])if(typeof data[k]!=='string'||!data[k].trim()||data[k].length>200)fail(400,`Preencha ${k}.`);
   if(typeof data.nacionalidade!=='string'||!data.nacionalidade.trim()||data.nacionalidade.length>100)fail(400,'Informe uma nacionalidade válida.');if(data.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email))fail(400,'E-mail inválido.');const polo=await polos.requirePolo(db,data.poloId);const course=await db.collection('courses').doc(validId(data.courseId)).get();if(!course.exists)fail(400,'Curso inválido.');const isModular=course.data().nivel==='Supletivo'&&course.data().ejaMode==='modular';if(isModular&&![3,6,9].includes(data.ejaDurationMonths))fail(400,'Selecione uma duração válida para o EJA Modular: 3, 6 ou 9 meses.');if(isModular&&course.data().ejaStage!=='medio')fail(409,'O EJA Modular deve estar configurado para Ensino Médio.');if(isModular){const gate=await modularEnrollmentGate(db,validId(data.courseId),course.data());if(!gate.enrollmentEnabled)fail(409,'Matrícula EJA Modular ainda indisponível: cadastre e publique ao menos uma disciplina completa, com ementa, apostila, três videoaulas e avaliação.');}const ejaContract=await eja.prepareEnrollment(db,course.data(),data);
@@ -146,10 +153,13 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
   const ref=db.collection('students').doc();const uid=studentUid(ref.id),idx=db.collection('se7CpfIndex').doc(cpfKey(s.cpf));
   await db.runTransaction(async tx=>{const d=await tx.get(idx);if(d.exists)fail(409,'Já existe um cadastro com este CPF. Solicite ajuda à instituição.');tx.set(idx,{studentId:ref.id,pending:true});});
   try{await auth.createUser({uid,email:alias(ref.id),password:b.password,displayName:s.fullname});await claims(auth,uid,{role:'aluno',studentId:ref.id,portalVersion:0});
-   const code=`MAT-${new Date().getFullYear()}-${ref.id.slice(-8).toUpperCase()}`;await ref.set({...s,poloId:polo.id,poloName:polo.name,code,dob:s.birthDate,classId:'',status:'Ativo',documentos:{},attendance:{},enrollmentDate:enrollmentToday(),enrollmentRegisteredAt:new Date().toISOString(),academicEntry:{version:1,state:'awaiting_class',startDate:'',notTaken:[],planned:[]},se7AuthUid:uid,portalSessionVersion:0,createdAt:new Date().toISOString()});await idx.set({studentId:ref.id});await authorizeEnrollmentEmail(db,ref.id);const customToken=await auth.createCustomToken(uid,{role:'aluno',studentId:ref.id,portalVersion:0});if(ejaContract)await eja.initialize(db,ref.id,{...s,poloId:polo.id},ejaContract);if(!ejaContract&&!isModular)await enrollmentAsaas.markNew(db,ref.id);try{await setConsent(db,ref.id,data.whatsappOptIn===true,{uid,role:'aluno'});await enrollmentNotifications(db,ref.id,{uid,role:'aluno'});}catch{console.warn('SE7 WhatsApp: matrícula salva; notificação não concluída.');}return {customToken,ejaEnabled:!!ejaContract,student:{id:ref.id,...s,code}};
-  }catch(e){await auth.deleteUser(uid).catch(()=>{});await ref.delete().catch(()=>{});await db.collection('se7EjaContracts').doc(ref.id).delete().catch(()=>{});await idx.delete();throw e;}
+   const code=`MAT-${new Date().getFullYear()}-${ref.id.slice(-8).toUpperCase()}`;const enrollmentAt=new Date().toISOString();await db.runTransaction(async tx=>{const source=await enrollmentReferral(db,tx,data,course.data().ejaMode==='prova-unica');tx.set(ref,{...s,...source,poloId:polo.id,poloName:polo.name,code,dob:s.birthDate,classId:'',status:'Ativo',documentos:{},attendance:{},enrollmentDate:enrollmentToday(),enrollmentRegisteredAt:enrollmentAt,academicEntry:{version:1,state:'awaiting_class',startDate:'',notTaken:[],planned:[]},se7AuthUid:uid,portalSessionVersion:0,createdAt:enrollmentAt});writeReferral(tx,db,ref.id,source,s.fullname,enrollmentAt,ejaContract?.cashPaymentType==='PIX'?'pix':ejaContract?.paymentMode);});await idx.set({studentId:ref.id});await authorizeEnrollmentEmail(db,ref.id);const customToken=await auth.createCustomToken(uid,{role:'aluno',studentId:ref.id,portalVersion:0});if(ejaContract)await eja.initialize(db,ref.id,{...s,poloId:polo.id},ejaContract);if(!ejaContract&&!isModular)await enrollmentAsaas.markNew(db,ref.id);try{await setConsent(db,ref.id,data.whatsappOptIn===true,{uid,role:'aluno'});await enrollmentNotifications(db,ref.id,{uid,role:'aluno'});}catch{console.warn('SE7 WhatsApp: matrícula salva; notificação não concluída.');}return {customToken,ejaEnabled:!!ejaContract,student:{id:ref.id,...s,code}};
+  }catch(e){await auth.deleteUser(uid).catch(()=>{});await ref.delete().catch(()=>{});await db.collection('se7EjaReferrals').doc(ref.id).delete().catch(()=>{});await db.collection('se7EjaContracts').doc(ref.id).delete().catch(()=>{});await idx.delete();throw e;}
  }
  const u=delegated||await identity(auth,db,req);req.se7AuditIdentity=u;if(u.role==='preceptor'&&action!=='session'&&!action.startsWith('internship-'))fail(403,'Acesso exclusivo ao ambiente de estágio.');await limits(db,req,'gateway:'+u.uid);
+ if(u.role==='consultor'&&action==='session')return {role:u.role,profile:{uid:u.uid,nome:u.profile.name,perfil:u.role}};
+ if(action.startsWith('eja-consultant-'))return consultantAction(db,b,u,auth);
+ if(u.role==='consultor')fail(403,'Acesso exclusivo ao painel do consultor.');
  if(action==='portal-admin'){
   if(b.operation==='open')return portalAdmin.openAccess(db,b,u);
   if(b.operation==='close')return portalAdmin.closeAccess(db,b,u);
@@ -514,7 +524,37 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
   if(action==='student-config'){const d=(await db.collection('config').doc('institution').get()).data()||{};return {...await publicInfo(db),gdriveUrl:typeof d.gdriveUrl==='string'?d.gdriveUrl:''};}
   fail(403,'Operação não permitida.');
  }
- if(action==='prepare-student'){if(!['master','secretaria'].includes(u.role))fail(403,'Acesso restrito.');const d=await db.collection('students').doc(validId(b.id)).get();if(!d.exists)fail(404,'Aluno não encontrado.');await prepareStudent(db,d);if(b.newEnrollment===true&&d.createTime?.toDate().toLocaleDateString('en-CA',{timeZone:'America/Fortaleza'})===enrollmentToday()&&!d.data().enrollmentRegisteredAt){const c=await db.collection('courses').doc(d.data().courseId).get(),contract=await eja.prepareEnrollment(db,c.data(),{ejaPaymentMode:b.ejaChoice?.paymentMode,ejaCardInstallments:b.ejaChoice?.cardInstallments,ejaPricingRevision:b.ejaChoice?.pricingRevision});if(contract)await eja.initialize(db,d.id,d.data(),contract);else await enrollmentAsaas.markNew(db,d.id);if(d.data().enrollmentDate){await academicIngress.refresh(db,d.id,u);await d.ref.update({enrollmentRegisteredAt:new Date().toISOString()});}else await academicIngress.stampNew(db,d.id);await authorizeEnrollmentEmail(db,d.id);}return {ok:true};}
+ if(action==='prepare-student'){
+  if(!['master','secretaria'].includes(u.role))fail(403,'Acesso restrito.');
+  const d=await db.collection('students').doc(validId(b.id)).get();
+  if(!d.exists)fail(404,'Aluno não encontrado.');
+  polos.assertStudent(u,d.data());
+  const isNew=b.newEnrollment===true&&d.createTime?.toDate().toLocaleDateString('en-CA',{timeZone:'America/Fortaleza'})===enrollmentToday()&&!d.data().enrollmentRegisteredAt;
+  if(!isNew){await prepareStudent(db,d);return {ok:true};}
+  const c=await db.collection('courses').doc(d.data().courseId).get();
+  const contract=await eja.prepareEnrollment(db,c.data(),{ejaPaymentMode:b.ejaChoice?.paymentMode,ejaCashPaymentType:b.ejaChoice?.cashPaymentType,ejaCardInstallments:b.ejaChoice?.cardInstallments,ejaPricingRevision:b.ejaChoice?.pricingRevision});
+  if(c.data()?.ejaMode==='prova-unica'&&b.enrollmentSource){
+   await db.runTransaction(async tx=>{
+    const fresh=await tx.get(d.ref),student=fresh.data();
+    if(!student||student.courseId!==c.id||student.enrollmentRegisteredAt)fail(409,'A matrícula foi alterada. Atualize a ficha.');
+    polos.assertStudent(u,student);
+    if(student.enrollmentSource){
+     if(student.enrollmentSource!==b.enrollmentSource||(student.consultantId||'')!==(b.consultantId||''))fail(409,'A origem da matrícula já foi registrada.');
+     return;
+    }
+    const source=await enrollmentReferral(db,tx,b,true);
+    tx.update(d.ref,source);
+    writeReferral(tx,db,d.id,source,student.fullname,d.createTime.toDate().toISOString(),contract?.cashPaymentType==='PIX'?'pix':contract?.paymentMode);
+   });
+  }
+  await prepareStudent(db,d);
+  if(contract)await eja.initialize(db,d.id,d.data(),contract);
+  else await enrollmentAsaas.markNew(db,d.id);
+  if(d.data().enrollmentDate){await academicIngress.refresh(db,d.id,u);await d.ref.update({enrollmentRegisteredAt:new Date().toISOString()});}
+  else await academicIngress.stampNew(db,d.id);
+  await authorizeEnrollmentEmail(db,d.id);
+  return {ok:true};
+ }
  if(action==='attendance'){
   if(!['totem','master'].includes(u.role))fail(403,'Acesso restrito ao Totem.');await limits(db,req,'attendance:'+u.uid);
   if(typeof b.qr!=='string'||!/^SE7:ATTENDANCE:2:[a-f0-9]{48}$/.test(b.qr))fail(400,'QR Code antigo ou inválido. Abra novamente a carteirinha no aplicativo atualizado.');

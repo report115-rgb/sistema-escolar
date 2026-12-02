@@ -1,0 +1,164 @@
+import {randomUUID} from 'node:crypto';
+import {validId,password} from './security.mjs';
+
+const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
+const profiles='se7EjaConsultants', referrals='se7EjaReferrals', requests='se7EjaCommissionRequests';
+const labels={cash:'À vista',pix:'Pix',boleto:'Boleto',card:'Cartão',PIX:'Pix',BOLETO:'Boleto',CREDIT_CARD:'Cartão'};
+const clean=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
+
+export async function consultantCatalog(db){
+ const snapshot=await db.collection(profiles).where('active','==',true).get();
+ return snapshot.docs.map(doc=>({id:doc.id,name:doc.data().name})).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+}
+
+export async function enrollmentReferral(db,tx,data,eligible){
+ if(!data.enrollmentSource||!eligible)return {};
+ if(data.enrollmentSource==='social')return {enrollmentSource:'social'};
+ if(data.enrollmentSource!=='consultant')fail(400,'Escolha como conheceu o curso.');
+ const consultantId=validId(data.consultantId);
+ const consultant=await tx.get(db.collection(profiles).doc(consultantId));
+ if(!consultant.data()?.active)fail(409,'Consultor indisponível. Atualize a lista e selecione novamente.');
+ return {enrollmentSource:'consultant',consultantId};
+}
+
+export function writeReferral(tx,db,id,source,name,at,mode){
+ if(source.consultantId)tx.create(db.collection(referrals).doc(id),{consultantId:source.consultantId,name,at,mode:mode||null,payments:{},allocations:{}});
+}
+
+export async function readReferral(db,tx,id){
+ return tx.get(db.collection(referrals).doc(id));
+}
+
+export function recordReferralPayment(tx,referral,link,paid,payment,mode){
+ if(!referral?.exists||link.position!==1||![1,2].includes(link.term))return;
+ const row=referral.data();
+ if(link.term===2&&mode!=='boleto')return;
+ tx.update(referral.ref,{mode,payments:{...row.payments,[link.term]:{paid,method:labels[payment.billingType]?payment.billingType:''}}});
+}
+
+function earnings(row){
+ const terms=row.mode==='boleto'?[1,2]:[1];
+ return terms.map(term=>({term,cents:row.mode==='boleto'?10000:20000,paid:row.payments?.[term]?.paid===true,requestId:row.allocations?.[term]||null}));
+}
+
+function referralView(doc){
+ const row=doc.data();
+ const first=row.payments?.[1],second=row.payments?.[2];
+ const status=row.mode==='boleto'?(first?.paid&&second?.paid?'2 parcelas pagas':first?.paid?'1ª parcela paga':second?.paid?'2ª parcela paga':'Aguardando pagamento'):(first?.paid?'Pagamento confirmado':'Aguardando pagamento');
+ return {id:doc.id,name:row.name,at:row.at,method:labels[row.mode==='cash'&&first?.method?first.method:row.mode]||'Não informado',status,earnings:earnings(row)};
+}
+
+export async function consultantAction(db,b,u,auth){
+ const action=b.action;
+ if(action==='eja-consultant-dashboard'||action==='eja-consultant-request'||action==='eja-consultant-pix-save'){
+  if(u.role!=='consultor')fail(403,'Acesso exclusivo do consultor.');
+  const profile=db.collection(profiles).doc(u.uid);
+  const ownRows=db.collection(referrals).where('consultantId','==',u.uid);
+  if(action==='eja-consultant-pix-save'){
+   const pix=clean(b.pix,150);
+   if(!pix||/[\x00-\x1f\s]/.test(pix))fail(400,'Informe uma chave Pix válida.');
+   await db.runTransaction(async tx=>{
+    if(!(await tx.get(profile)).data()?.active)fail(403,'Consultor inativo.');
+    tx.update(profile,{pix});
+   });
+   return {ok:true};
+  }
+  if(action==='eja-consultant-dashboard'){
+   const [rows,payouts]=await Promise.all([ownRows.get(),db.collection(requests).where('consultantId','==',u.uid).get()]);
+   return {pix:u.profile.pix||'',rows:rows.docs.map(referralView).sort((a,b)=>b.at.localeCompare(a.at)),requests:payouts.docs.map(doc=>{
+    const {at,state,cents,paidAt}=doc.data();return {id:doc.id,at,state,cents,paidAt:paidAt||null};
+   }).sort((a,b)=>b.at.localeCompare(a.at))};
+  }
+  const key=validId(b.requestId);
+  const selected=b.all===true?null:new Set(Array.isArray(b.ids)?b.ids.map(validId):[]);
+  if(selected&&!selected.size)fail(400,'Selecione ao menos uma indicação.');
+  const request=db.collection(requests).doc(u.uid+'_'+key);
+  return db.runTransaction(async tx=>{
+   const [existing,account,rows]=await Promise.all([tx.get(request),tx.get(profile),tx.get(ownRows)]);
+   if(existing.exists)return {id:request.id,cents:existing.data().cents};
+   const profileData=account.data();
+   if(!profileData?.active)fail(403,'Consultor inativo.');
+   if(!profileData.pix)fail(400,'Cadastre sua chave Pix antes de solicitar.');
+   const items=[];
+   for(const doc of rows.docs){
+    if(selected&&!selected.has(doc.id))continue;
+    const available=earnings(doc.data()).filter(term=>term.paid&&!term.requestId);
+    for(const term of available)items.push({id:doc.id,name:doc.data().name,term:term.term,cents:term.cents});
+   }
+   if(selected&&[...selected].some(id=>!items.some(item=>item.id===id)))fail(409,'Uma indicação selecionada já não está disponível. Atualize a lista.');
+   if(!items.length)fail(409,'Nenhuma comissão disponível para esta seleção.');
+   const allocations=new Map();
+   for(const item of items){
+    if(!allocations.has(item.id))allocations.set(item.id,{});
+    allocations.get(item.id)[item.term]=request.id;
+   }
+   if(allocations.size>450)fail(400,'Selecione até 450 indicações por solicitação.');
+   for(const doc of rows.docs){
+    if(allocations.has(doc.id))tx.update(doc.ref,{allocations:{...doc.data().allocations,...allocations.get(doc.id)}});
+   }
+   const cents=items.reduce((sum,item)=>sum+item.cents,0);
+   if(cents!==b.expectedCents)fail(409,'O saldo mudou. Atualize o painel antes de confirmar.');
+   tx.create(request,{consultantId:u.uid,consultantName:profileData.name,pix:profileData.pix,at:new Date().toISOString(),state:'requested',items,cents});
+   return {id:request.id,cents};
+  });
+ }
+
+ if(!['master','financeiro'].includes(u.role))fail(403,'Acesso restrito à gestão.');
+ if(action==='eja-consultant-requests'){
+  const rows=await db.collection(requests).get();
+  return {requests:rows.docs.map(doc=>({id:doc.id,...doc.data()})).sort((a,b)=>b.at.localeCompare(a.at))};
+ }
+ if(action==='eja-consultant-payout-save'||action==='eja-consultant-request-cancel'){
+  const cancel=action==='eja-consultant-request-cancel';
+  const request=db.collection(requests).doc(validId(b.id));
+  const receipt=clean(b.receipt,200);
+  if(!cancel&&!receipt)fail(400,'Informe a referência do repasse Pix.');
+  return db.runTransaction(async tx=>{
+   const row=(await tx.get(request)).data();
+   if(!row)fail(404,'Solicitação não encontrada.');
+   if(row.state===(cancel?'cancelled':'paid'))return {ok:true};
+   if(row.state!=='requested')fail(409,'Esta solicitação já foi encerrada.');
+   const ids=[...new Set(row.items.map(item=>item.id))];
+   const refs=await Promise.all(ids.map(id=>tx.get(db.collection(referrals).doc(id))));
+   if(cancel){
+    for(const doc of refs){
+     if(!doc.exists)continue;
+     const allocations=Object.fromEntries(Object.entries(doc.data().allocations||{}).filter(([,value])=>value!==request.id));
+     tx.update(doc.ref,{allocations});
+    }
+    tx.update(request,{state:'cancelled',cancelledAt:new Date().toISOString(),cancelledBy:u.uid});
+    return {ok:true};
+   }
+   const data=new Map(refs.map(doc=>[doc.id,doc.data()]));
+   if(row.items.some(item=>!data.get(item.id)?.payments?.[item.term]?.paid||data.get(item.id).allocations?.[item.term]!==request.id)){
+    fail(409,'Um pagamento do aluno mudou. Confira a solicitação antes do repasse.');
+   }
+   tx.update(request,{state:'paid',paidAt:new Date().toISOString(),paidBy:u.uid,receipt});
+   return {ok:true};
+  });
+ }
+ if(u.role!=='master')fail(403,'Cadastro exclusivo do Master.');
+ if(action==='eja-consultant-list'){
+  const rows=await db.collection(profiles).get();
+  return {rows:rows.docs.map(doc=>({id:doc.id,name:doc.data().name,email:doc.data().email,active:doc.data().active}))};
+ }
+ if(action==='eja-consultant-state'){
+  const ref=db.collection(profiles).doc(validId(b.id));
+  if(!(await ref.get()).exists)fail(404,'Consultor não encontrado.');
+  if(typeof b.active!=='boolean')fail(400,'Situação inválida.');
+  await ref.update({active:b.active});
+  return {ok:true};
+ }
+ if(action==='eja-consultant-save'){
+  const name=clean(b.name,120),email=clean(b.email,200).toLowerCase();
+  if(!name||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail(400,'Informe nome e e-mail válidos.');
+  password(b.password);
+  const uid='consultor_'+randomUUID();
+  const ref=db.collection(profiles).doc(uid);
+  await auth.createUser({uid,email,password:b.password,displayName:name});
+  try{await ref.create({name,email,active:true,createdAt:new Date().toISOString(),createdBy:u.uid});}
+  catch(error){await auth.deleteUser(uid).catch(()=>{});throw error;}
+  return {id:uid};
+ }
+ fail(400,'Operação de consultor inválida.');
+}
