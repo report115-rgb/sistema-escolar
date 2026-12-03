@@ -40,7 +40,7 @@
   for(const [month,entries] of months){
    const section=el('section');section.className='rounded-xl border dark:border-slate-700 p-3 overflow-auto';
    const heading=el('h4',monthFormat.format(new Date(month+'-01T12:00:00Z')));heading.className='font-bold capitalize mb-2';
-   const table=el('table');table.className='w-full text-xs text-left';
+   const table=el('table');table.className='w-full text-xs text-left';table.dataset.registerKind=kind;
    const head=table.createTHead().insertRow();
    const headers=kind==='attendance'?['Data prevista','Disciplina','Professor','Realização','Registro salvo em']:['Disciplina','Professor','Registrado em','Origem'];
    for(const name of headers){const th=el('th',name);th.scope='col';th.className='p-2';head.append(th);}

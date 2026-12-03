@@ -11,15 +11,29 @@ function timestamp(value){
 
 export function attendanceRegister(records,calendars){
  const rows=new Map();
+ const lessonsByDate=new Map();
+ const subjectKey=value=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+ for(const event of calendars){
+  if(event.eventType&&event.eventType!=='lesson'||typeof event.subject!=='string'||!event.subject.trim())continue;
+  for(const date of event.dates||[]){
+   if(!lessonsByDate.has(date))lessonsByDate.set(date,[]);
+   lessonsByDate.get(date).push(event);
+  }
+ }
  for(const record of records){
   const originalDate=dateOnly(record.date||record.data);
   if(!originalDate||record.proofId||record.action==='analise_coordenacao')continue;
-  const subject=record.emailSubject||record.subject||'Disciplina não informada';
+  const recorded=[record.emailSubject,record.subject,record.subjectName]
+   .find(value=>typeof value==='string'&&value.trim()&&subjectKey(value)!=='disciplina nao informada')?.trim();
+  const lessons=lessonsByDate.get(originalDate)||[];
+  const event=recorded
+   ? lessons.find(item=>subjectKey(item.subject)===subjectKey(recorded))
+   : lessons.length===1?lessons[0]:undefined;
+  const subject=event?.subject||recorded||'Disciplina não informada';
   const key=JSON.stringify([originalDate,subject]);
   const at=timestamp(record.timestamp||record.updatedAt);
   const existing=rows.get(key);
   if(existing&&existing.at>at)continue;
-  const event=calendars.find(item=>item.subject===subject&&item.dates?.includes(originalDate));
   const moved=event?.realizations?.[originalDate];
   rows.set(key,{originalDate,actualDate:dateOnly(moved?.actualDate)||originalDate,subject,
    teacher:record.teacherName||'',at,reason:moved?.detail||moved?.reason||''});

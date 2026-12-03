@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {academicRegister} from '../server/academic-registers.mjs';
+import {academicRegister,attendanceRegister} from '../server/academic-registers.mjs';
 import {financeFixture,masterUser,financeUser} from './finance-fixture.mjs';
 
 const selection={classId:'t',poloId:'p'};
@@ -40,4 +40,16 @@ test('registro de notas reúne correções por disciplina e dia sem expor notas 
   {subject:'Anatomia',at:'2026-12-01T12:30:00.000Z',source:'Correção de avaliação',teacher:'Professor A'},
   {subject:'Anatomia',at:'2026-11-30T10:00:00.000Z',source:'Lançamento manual',teacher:''}
  ]);
+});
+
+test('frequência antiga recupera a disciplina quando há uma única aula no calendário',()=>{
+ const date='2026-11-28',otherDate='2026-11-29';
+ const rows=attendanceRegister([{date,emailSubject:'Disciplina não informada'},{date:otherDate}],[
+  {subject:'Anatomia',eventType:'lesson',dates:[date,otherDate],realizations:{[date]:{actualDate:'2026-12-01'}}},
+  {subject:'Feriado',eventType:'holiday',dates:[date]},
+  {subject:'Enfermagem',eventType:'lesson',dates:[otherDate]},
+ ]);
+ assert.equal(rows[1].subject,'Anatomia');
+ assert.equal(rows[1].actualDate,'2026-12-01');
+ assert.equal(rows[0].subject,'Disciplina não informada');
 });
