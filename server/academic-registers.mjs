@@ -73,7 +73,25 @@ export async function academicRegister(db,b,u){
   if(change.type==='nota')push(String(change.subjectId),change.subjectName,change.createdAt,'Lançamento manual',change.teacherName);
  }
  for(const row of scoped(manual))recordManual(row);
- const studentIds=students.docs.filter(doc=>doc.data().poloId===poloId).map(doc=>doc.id);
+ const enrolled=students.docs.filter(doc=>doc.data().poloId===poloId);
+ const studentIds=enrolled.map(doc=>doc.id);
+ const gradeSummary=new Map();
+ for(const doc of enrolled){
+  const student=doc.data();
+  if(student.courseId&&student.courseId!==group.data().courseId)continue;
+  for(const [id,grade] of Object.entries(student.grades||{})){
+   if(!subjects.has(id)||!['atividade','avaliacao','final'].some(key=>{
+    const value=grade?.[key];
+    return (typeof value==='string'||typeof value==='number')&&/^\d+(?:[.,]\d+)?$/.test(String(value).trim());
+   }))continue;
+   const summary=gradeSummary.get(id)||{subject:subjects.get(id),count:0,at:'',teachers:new Set()};
+   summary.count++;
+   const at=[timestamp(grade.updatedAt),timestamp(grade.examCorrectedAt)].sort().at(-1);
+   if(at>summary.at)summary.at=at;
+   if(grade.teacherName)summary.teachers.add(grade.teacherName);
+   gradeSummary.set(id,summary);
+  }
+ }
  for(let i=0;i<studentIds.length;i+=30){
   const old=await db.collection('se7AcademicChanges').where('studentId','in',studentIds.slice(i,i+30)).get();
   for(const doc of old.docs){
@@ -95,5 +113,8 @@ export async function academicRegister(db,b,u){
    }
   }
  }
- return {rows:[...history.values()].sort((a,b)=>b.at.localeCompare(a.at)||a.subject.localeCompare(b.subject,'pt-BR'))};
+ const savedGrades=[...gradeSummary.values()].map(({teachers,...row})=>({
+  ...row,teacher:[...teachers].sort((a,b)=>a.localeCompare(b,'pt-BR')).join(', ')
+ })).sort((a,b)=>a.subject.localeCompare(b.subject,'pt-BR'));
+ return {savedGrades,rows:[...history.values()].sort((a,b)=>b.at.localeCompare(a.at)||a.subject.localeCompare(b.subject,'pt-BR'))};
 }

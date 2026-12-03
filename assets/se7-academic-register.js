@@ -29,14 +29,30 @@
   const parts=Object.fromEntries(localMonth.formatToParts(new Date(row.at)).map(({type,value})=>[type,value]));
   return parts.year+'-'+parts.month;
  }
- function render(rows,kind){
+ function renderSavedGrades(rows){
+  const section=el('section');section.className='rounded-xl border dark:border-slate-700 p-3';
+  const title=el('h4','Notas salvas por disciplina');title.className='font-bold mb-2';
+  section.append(title);
+  const list=el('ul');list.className='divide-y dark:divide-slate-700';
+  for(const row of rows){
+   const item=el('li');item.className='py-2 text-xs break-words';
+   const subject=el('strong',row.subject);subject.className='block text-sm';
+   item.append(subject,el('p',row.count+' '+(row.count===1?'aluno com nota':'alunos com nota')),
+    el('p',row.at?'Último lançamento identificado: '+dateTime.format(new Date(row.at)):'Data do lançamento não registrada'));
+   if(row.teacher)item.append(el('p','Professor(es): '+row.teacher));
+   list.append(item);
+  }
+  section.append(list);return section;
+ }
+ function render(rows,kind,savedGrades){
   const months=new Map();
   for(const row of rows){
    const month=monthOf(row,kind);
    if(!months.has(month))months.set(month,[]);
    months.get(month).push(row);
   }
-  const blocks=[];
+  const blocks=savedGrades.length?[renderSavedGrades(savedGrades)]:[];
+  if(savedGrades.length&&rows.length){const title=el('h4','Histórico de lançamentos');title.className='font-bold';blocks.push(title);}
   for(const [month,entries] of months){
    const section=el('section');section.className='rounded-xl border dark:border-slate-700 p-3 overflow-auto';
    const heading=el('h4',monthFormat.format(new Date(month+'-01T12:00:00Z')));heading.className='font-bold capitalize mb-2';
@@ -69,10 +85,10 @@
   if(!poloId||!classId){status.textContent='Selecione o polo e a turma.';return;}
   status.textContent='Consultando registros…';
   try{
-   const {rows}=await SE7.api('academic-register',{poloId,classId,kind});
+   const {rows,savedGrades=[]}=await SE7.api('academic-register',{poloId,classId,kind});
    if(next!==revision)return;
-   status.textContent=rows.length?'':'Nenhum registro encontrado para esta turma.';
-   render(rows,kind);
+   status.textContent=rows.length||savedGrades.length?'':'Nenhum registro encontrado para esta turma.';
+   render(rows,kind,savedGrades);
   }catch(error){if(next===revision)status.textContent=error.message;}
  }
  function open(kind){

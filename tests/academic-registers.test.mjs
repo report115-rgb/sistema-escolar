@@ -53,3 +53,16 @@ test('frequência antiga recupera a disciplina quando há uma única aula no cal
  assert.equal(rows[1].actualDate,'2026-12-01');
  assert.equal(rows[0].subject,'Disciplina não informada');
 });
+
+test('notas antigas das fichas aparecem por disciplina mesmo sem histórico', async()=>{
+ const db=financeFixture();
+ db.data.set('classes/t',{courseId:'c',poloId:'p'});
+ db.data.get('courses/c').subjects=[{id:'ana',name:'Anatomia'}];
+ db.data.set('students/one',{...selection,courseId:'c',grades:{ana:{atividade:'0',teacherName:'Docente A'}}});
+ db.data.set('students/two',{...selection,courseId:'c',grades:{ana:{atividade:'8,5',final:'9'}}});
+ db.data.set('students/blank',{...selection,courseId:'c',grades:{ana:{final:''}}});
+ db.data.set('students/other',{...selection,poloId:'q',grades:{ana:{final:10}}});
+ assert.deepEqual(await academicRegister(db,{...selection,kind:'grades'},secretary),{
+  rows:[],savedGrades:[{subject:'Anatomia',count:2,at:'',teacher:'Docente A'}],
+ });
+});
