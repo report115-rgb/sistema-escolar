@@ -144,8 +144,17 @@
    onRows?.(result.rows);
    const balance=row=>row.earnings.reduce((total,entry)=>total+(entry.paid&&!entry.requestId?entry.cents:0),0);
    const available=result.rows.reduce((total,row)=>total+balance(row),0);
-   summary.replaceChildren(...[['Disponível para solicitar',available],['Solicitado',result.requests.filter(r=>r.state==='requested').reduce((a,r)=>a+r.cents,0)],['Pago',result.requests.filter(r=>r.state==='paid').reduce((a,r)=>a+r.cents,0)]].map(([title,cents])=>{
-    const box=element('div');box.append(element('span',title),element('strong',money(cents)));return box;
+   const totals=[
+    ['Disponível para solicitar',available,'available','fa-wallet'],
+    ['Solicitado',result.requests.filter(r=>r.state==='requested').reduce((a,r)=>a+r.cents,0),'requested','fa-clock'],
+    ['Pago',result.requests.filter(r=>r.state==='paid').reduce((a,r)=>a+r.cents,0),'paid','fa-check']
+   ];
+   summary.replaceChildren(...totals.map(([title,cents,state,symbol])=>{
+    const box=element('div');box.className='consultant-kpi consultant-kpi-'+state;
+    const icon=element('i');icon.className='fa-solid '+symbol;icon.setAttribute('aria-hidden','true');
+    const label=element('span',title);label.className='consultant-kpi-label';
+    box.append(icon,label,element('strong',money(cents)));
+    return box;
    }));
    const selected=new Set();
    const request=(ids,all=false)=>async button=>{
@@ -170,7 +179,8 @@
    const all=action('Solicitar saldo total',request([],true));all.disabled=!available;
    const some=action('Solicitar selecionados',button=>request([...selected])(button));some.disabled=!available;
    mobileLabels(node);
-   list.replaceChildren(...(preview?[]:[all,some]),result.rows.length?node:element('p','Nenhuma matrícula indicada ainda.'));
+   const empty=element('p','Nenhuma matrícula indicada ainda.');empty.className='consultant-empty';
+   list.replaceChildren(...(preview?[]:[all,some]),result.rows.length?node:empty);
    payments(history,result.requests,false,refresh,status);
   }
   pix.onsubmit=event=>{

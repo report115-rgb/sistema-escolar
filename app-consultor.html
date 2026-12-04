@@ -4,17 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Consultores EJA — SE7</title>
-<link rel="stylesheet" href="/assets/se7-consultants.css?v=painel-2">
+<link rel="stylesheet" href="/assets/se7-consultants.css?v=painel-3">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <script src="/assets/vendor/firebase-app-compat.js"></script>
 <script src="/assets/vendor/firebase-auth-compat.js"></script>
 <script src="/assets/se7-auth.js"></script>
 <script src="/assets/se7-consultant-artwork.js?v=consulta-master-1"></script>
-<script src="/assets/se7-consultants.js?v=painel-2"></script>
+<script src="/assets/se7-consultants.js?v=painel-3"></script>
 </head>
 <body class="consultant-page">
 <aside id="consultant-sidebar" class="consultant-sidebar" hidden>
- <img class="consultant-sidebar-icon" src="/assets/se7-brand-icon.svg" alt="SE7">
+ <img class="consultant-sidebar-icon" src="/assets/se7-brand-symbol.svg" alt="SE7">
  <nav aria-label="Menu do consultor">
   <button type="button" data-consultant-section="consultant-indications" aria-current="page"><i class="fa-solid fa-users" aria-hidden="true"></i> Minhas indicações</button>
   <button type="button" data-consultant-section="consultant-artwork"><i class="fa-solid fa-images" aria-hidden="true"></i> Peças de divulgação</button>
@@ -28,7 +28,6 @@
   <button id="consultant-menu-toggle" class="consultant-icon-button" type="button" aria-label="Abrir menu" aria-controls="consultant-sidebar" aria-expanded="false" hidden><i class="fa-solid fa-bars" aria-hidden="true"></i></button>
   <strong>Bem-vindo ao Sistema SE7!</strong>
   <div class="consultant-topbar-actions">
-   <button id="consultant-back-master" type="button" class="consultant-button" hidden>Voltar ao Master</button>
    <button id="se7-master-alert-trigger" class="consultant-icon-button consultant-bell" type="button" aria-label="Notificações de matrícula" aria-expanded="false" aria-controls="consultant-notifications" hidden><i class="fa-solid fa-bell" aria-hidden="true"></i><span id="consultant-alert-count" hidden></span></button>
    <button id="consultant-account-toggle" class="consultant-icon-button consultant-avatar" type="button" aria-label="Abrir menu da conta" aria-expanded="false" aria-controls="consultant-account-menu" hidden><i class="fa-solid fa-user" aria-hidden="true"></i><img alt="" hidden></button>
   </div>
@@ -48,22 +47,27 @@
  </header>
  <main class="consultant-panel">
  <h1 id="consultant-title">Consultores EJA Prova Única</h1>
- <p id="consultant-preview-status" role="status" hidden>Modo de consulta · Você está visualizando como Master.</p>
+ <div class="consultant-preview-banner">
+  <p id="consultant-preview-status" role="status" hidden>Modo de consulta · Você está visualizando como Master.</p>
+  <button id="consultant-back-master" type="button" class="consultant-button" hidden>Voltar ao Master</button>
+ </div>
  <p id="consultant-login-status" role="status">Verificando sessão…</p>
  <a id="consultant-login-link" href="/" hidden>Entrar no Sistema SE7</a>
  <div id="consultant-dashboard-status" role="status"></div>
  <section id="consultant-dashboard" hidden>
   <section id="consultant-indications" class="consultant-content-card">
+  <div class="consultant-summary" id="consultant-summary" aria-label="Resumo de comissões"></div>
   <div class="consultant-share">
    <button id="consultant-copy-enrollment" class="consultant-button" type="button">Copiar link de matrícula</button>
    <a id="consultant-enrollment-url" href="/app-aluno.html?matricula=eja" target="_blank" rel="noopener">Abrir matrícula EJA</a>
    <input id="consultant-copy-fallback" aria-label="Link de matrícula" readonly hidden>
    <p id="consultant-copy-status" role="status"></p>
   </div>
-  <div class="consultant-summary" id="consultant-summary"></div>
   <form><label>Chave Pix para receber<input name="pix" required maxlength="150"></label><button class="consultant-button">Salvar chave Pix</button></form>
-  <h2>Minhas indicações</h2>
-  <button id="consultant-refresh" class="consultant-button" type="button">Atualizar</button>
+  <div class="consultant-section-toolbar">
+   <h2>Minhas indicações</h2>
+   <button id="consultant-refresh" class="consultant-button" type="button"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Atualizar</button>
+  </div>
   <div id="consultant-referrals" class="consultant-scroll"></div>
   </section>
   <section id="consultant-artwork" class="consultant-content-card" hidden>
