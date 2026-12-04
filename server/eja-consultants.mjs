@@ -85,10 +85,12 @@ function referralView(doc){
  return {id:doc.id,name:row.name,at:row.at,method:labels[row.mode==='cash'&&first?.method?first.method:row.mode]||'Não informado',status,earnings:earnings(row)};
 }
 
+const pixTypes=new Set(['cpf','cnpj','email','phone','random']);
+
 function personalProfile(profile){
  const {name,email,cpf,birthDate,address,addressDetails}=profile;
  return {name,email,cpf:cpf||'',birthDate:birthDate||'',address:address||'',addressDetails:addressDetails||null,
-  phone:profile.phone||''};
+  phone:profile.phone||'',pix:profile.pix||'',pixType:pixTypes.has(profile.pixType)?profile.pixType:''};
 }
 
 async function personalProfileAction(db,b,user){
@@ -100,12 +102,24 @@ async function personalProfileAction(db,b,user){
   return personalProfile(profile);
  }
  const {name,phone}=validateProfile({name:b.name,phone:b.phone});
- const data={name,phone,...consultantPersonalData(b)};
  return db.runTransaction(async tx=>{
   const profile=(await tx.get(ref)).data();
   if(!profile?.active)fail(403,'Consultor inativo.');
-  tx.update(ref,data);
-  return personalProfile({...profile,...data});
+  const changedPersonalData=(b.cpf||'')!==(profile.cpf||'')||
+   (b.birthDate||'')!==(profile.birthDate||'')||
+   ['cep','street','number','district','city','state'].some(key=>(b.address?.[key]||'')!==(profile.addressDetails?.[key]||''));
+  const changes={name,phone,...(changedPersonalData?consultantPersonalData(b):{})};
+  if(Object.hasOwn(b,'pix')||Object.hasOwn(b,'pixType')){
+   const pix=typeof b.pix==='string'?b.pix.trim():'';
+   const pixType=b.pixType||'';
+   if(pix.length>150||/[\x00-\x1f\s]/.test(pix)||pixType&&!pixTypes.has(pixType)||pixType&&!pix){
+    fail(400,'Informe uma chave Pix e um tipo válidos.');
+   }
+   if(pix&&!pixType&&(pix!==profile.pix||profile.pixType))fail(400,'Selecione o tipo de chave Pix.');
+   Object.assign(changes,{pix,pixType});
+  }
+  tx.update(ref,changes);
+  return personalProfile({...profile,...changes});
  });
 }
 
@@ -161,8 +175,9 @@ export async function consultantAction(db,b,u){
    const pix=clean(b.pix,150);
    if(!pix||/[\x00-\x1f\s]/.test(pix))fail(400,'Informe uma chave Pix válida.');
    await db.runTransaction(async tx=>{
-    if(!(await tx.get(profile)).data()?.active)fail(403,'Consultor inativo.');
-    tx.update(profile,{pix});
+    const current=(await tx.get(profile)).data();
+    if(!current?.active)fail(403,'Consultor inativo.');
+    tx.update(profile,{pix,...(pix!==current.pix?{pixType:''}:{})});
    });
    return {ok:true};
   }
@@ -181,7 +196,7 @@ export async function consultantAction(db,b,u){
    if(existing.exists)return {id:request.id,cents:existing.data().cents};
    const profileData=account.data();
    if(!profileData?.active)fail(403,'Consultor inativo.');
-   if(!profileData.pix)fail(400,'Cadastre sua chave Pix antes de solicitar.');
+   if(!profileData.pix)fail(400,'Cadastre sua chave Pix em Dados pessoais antes de solicitar.');
    const items=[];
    for(const doc of rows.docs){
     if(selected&&!selected.has(doc.id))continue;

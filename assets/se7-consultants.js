@@ -133,12 +133,11 @@
   try{await refreshPayouts();}catch(error){status.textContent=error.message;}
  }
  async function dashboard(root,{preview,load,onRows,consultantName,operation=(name,data)=>SE7.api('eja-consultant-'+name,data)}={}){
-  const status=$('consultant-dashboard-status'),pix=root.querySelector('form'),list=$('consultant-referrals'),summary=$('consultant-summary'),history=$('consultant-history');
+  const status=$('consultant-dashboard-status'),list=$('consultant-referrals'),summary=$('consultant-summary'),history=$('consultant-history');
   void window.SE7ConsultantArtwork.dashboard(preview,consultantName);
   let currentRequest;
   async function refresh(){
    const result=load?await load():await SE7.api('eja-consultant-dashboard');
-   pix.elements.pix.value=result.pix;
    onRows?.(result.rows);
    const balance=row=>row.earnings.reduce((total,entry)=>total+(entry.paid&&!entry.requestId?entry.cents:0),0);
    const available=result.rows.reduce((total,row)=>total+balance(row),0);
@@ -181,9 +180,6 @@
    list.replaceChildren(all,some,result.rows.length?node:empty);
    payments(history,result.requests,false,refresh,status);
   }
-  pix.onsubmit=event=>{
-   event.preventDefault();void busy(pix.querySelector('button'),status,async()=>{await operation('pix-save',{pix:pix.elements.pix.value});await refresh();});
-  };
   $('consultant-refresh').onclick=event=>busy(event.currentTarget,status,refresh);
   try{await refresh();}catch(error){status.textContent=error.message;}
  }

@@ -1,26 +1,51 @@
 (() => {
  const $=id=>document.getElementById(id);
- const addressFields=['cep','street','number','district','city','state'];
+ const addressFields=[
+  ['cep','CEP'],['street','Rua'],['number','Número'],
+  ['district','Bairro'],['city','Cidade'],['state','Estado (UF)']
+ ];
+ const pixTypes={cpf:'CPF',cnpj:'CNPJ',email:'E-mail',phone:'Telefone',random:'Chave aleatória'};
+ const element=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;return node;};
 
  function start(operation,onSaved){
   const form=$('consultant-personal-form'),status=$('consultant-personal-status');
+  const dialog=$('consultant-personal-dialog'),cards=$('consultant-personal-cards');
+  const modalStatus=$('consultant-personal-edit-status');
   const retry=$('consultant-personal-retry'),edit=$('consultant-personal-edit'),cancel=$('consultant-personal-cancel');
   const legacy=$('consultant-personal-legacy-address'),save=form.querySelector('button[type=submit]');
   const fieldsets=[...form.querySelectorAll('fieldset')];
   const field=name=>form.elements.namedItem(name);
   let profile,loading=false,saving=false;
 
-  function display(){
-   for(const name of ['name','email','cpf','birthDate','phone'])field(name).value=profile[name]||'';
-   for(const name of addressFields)field(name).value=profile.addressDetails?.[name]||'';
-   legacy.textContent=profile.addressDetails?'':profile.address||'';
-   legacy.hidden=!legacy.textContent;
+  function card(title,rows){
+   const section=element('section','');
+   section.className='consultant-personal-card';
+   const details=element('dl','');
+   for(const [label,value] of rows){
+    const item=element('div','');
+    item.append(element('dt',label),element('dd',value||'Não informado'));
+    details.append(item);
+   }
+   section.append(element('h3',title),details);
+   return section;
   }
 
-  function editing(active){
-   for(const fieldset of fieldsets)fieldset.disabled=!active;
-   edit.hidden=active;
-   save.hidden=cancel.hidden=!active;
+  function display(){
+   const cpf=profile.cpf?.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/,'$1.$2.$3-$4');
+   const birth=profile.birthDate?.replace(/^(\d{4})-(\d{2})-(\d{2})$/,'$3/$2/$1');
+   const address=profile.addressDetails?addressFields.map(([key,label])=>[label,profile.addressDetails[key]]):[['Endereço cadastrado',profile.address]];
+   cards.replaceChildren(
+    card('Identificação e contato',[
+     ['Nome completo',profile.name],['CPF',cpf],['Data de nascimento',birth],
+     ['E-mail de acesso',profile.email],['Telefone / WhatsApp',profile.phone]
+    ]),
+    card('Endereço',address),
+    card('Chave Pix para pagamento de comissões',[
+     ['Tipo de chave Pix',Object.hasOwn(pixTypes,profile.pixType)?pixTypes[profile.pixType]:''],
+     ['Chave Pix',profile.pix]
+    ])
+   );
+   edit.hidden=false;
   }
 
   async function open(){
@@ -31,7 +56,6 @@
    try{
     profile=await operation('personal-get');
     display();
-    form.hidden=false;
     status.textContent='';
    }catch(error){
     status.textContent=error.message;
@@ -41,36 +65,38 @@
 
   retry.onclick=open;
   edit.onclick=()=>{
-   editing(true);
-   status.textContent='';
-   field('name').focus();
+   for(const name of ['name','email','cpf','birthDate','phone','pix','pixType'])field(name).value=profile[name]||'';
+   for(const [name] of addressFields)field(name).value=profile.addressDetails?.[name]||'';
+   for(const name of ['cpf','birthDate','cep','street','number','city','state'])field(name).required=Boolean(field(name).value);
+   legacy.textContent=profile.addressDetails?'':profile.address||'';
+   legacy.hidden=!legacy.textContent;
+   modalStatus.textContent='';
+   dialog.showModal();
   };
-  cancel.onclick=()=>{
-   if(saving)return;
-   display();
-   editing(false);
-   status.textContent='';
-  };
+  cancel.onclick=()=>{if(!saving)dialog.close();};
+  dialog.addEventListener('cancel',event=>{if(saving)event.preventDefault();});
   form.onsubmit=async event=>{
    event.preventDefault();
-   if(saving||save.hidden)return;
+   if(saving)return;
    const data={
     name:field('name').value,cpf:field('cpf').value,birthDate:field('birthDate').value,
-    phone:field('phone').value,
-    address:Object.fromEntries(addressFields.map(name=>[name,field(name).value]))
+    phone:field('phone').value,pix:field('pix').value,pixType:field('pixType').value,
+    address:Object.fromEntries(addressFields.map(([name])=>[name,field(name).value]))
    };
    saving=save.disabled=cancel.disabled=true;
    for(const fieldset of fieldsets)fieldset.disabled=true;
    try{
     profile=await operation('personal-save',data);
     display();
-    editing(false);
     onSaved(profile.name);
     status.textContent='Dados pessoais atualizados.';
+    dialog.close();
    }catch(error){
-    editing(true);
-    status.textContent=error.message;
-   }finally{saving=save.disabled=cancel.disabled=false;}
+    modalStatus.textContent=error.message;
+   }finally{
+    saving=save.disabled=cancel.disabled=false;
+    for(const fieldset of fieldsets)fieldset.disabled=false;
+   }
   };
   return open;
  }

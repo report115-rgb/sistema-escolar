@@ -227,3 +227,21 @@ test('dados pessoais podem ser atualizados pelo titular ou Master sem alterar e-
  assert.equal(updated.email,'original@example.test');
  assert.equal((await call(db,consultant,'personal-get')).name,'Consultora Revisada');
 });
+
+test('Dados pessoais recupera Pix antigo e guarda seu tipo sem alterar repasses já criados',async()=>{
+ const db=await setup();
+ const operate=(operation,data={})=>consultantPreview(db,{...data,operation,consultantId:consultant.uid},masterUser);
+ const initial=await operate('personal-get');
+ assert.equal(initial.pix,'test@example.test');
+ assert.equal(initial.pixType,'');
+ const data={name:initial.name,phone:'',cpf:'',birthDate:'',address:{},pix:initial.pix};
+ await assert.rejects(operate('personal-save',{...data,pix:'nova@example.test',pixType:''}),{status:400});
+ await assert.rejects(operate('personal-save',{...data,pixType:'unknown'}),{status:400});
+ await payment(db,1,true);
+ const previous=await call(db,consultant,'request',{all:true,expectedCents:10000,requestId:'before-typed-pix'});
+ const updated=await operate('personal-save',{...data,pix:'nova@example.test',pixType:'email'});
+ assert.equal(updated.pix,'nova@example.test');
+ assert.equal(updated.pixType,'email');
+ assert.equal(db.data.get('se7EjaCommissionRequests/'+previous.id).pix,initial.pix);
+ assert.equal((await call(db,consultant,'personal-get')).pixType,'email');
+});
