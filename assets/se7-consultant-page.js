@@ -45,11 +45,39 @@ const firebaseConfig = {
   };
  }
 
+ async function restoreSession(){
+  await SE7.ready();
+  const auth=firebase.auth(),user=auth.currentUser;
+  if(!user)return null;
+  let delay=1000;
+  while(auth.currentUser?.uid===user.uid){
+   try{
+    const session=await SE7.api('session');
+    return auth.currentUser?.uid===user.uid?session:null;
+   }catch(error){
+    const temporary=error.name==='TypeError'||error.name==='TimeoutError'||
+     ['auth/network-request-failed','auth/internal-error','auth/too-many-requests'].includes(error.code)||
+     [408,425,429].includes(error.httpStatus)||error.httpStatus>=500;
+    if(!temporary)throw error;
+    status.textContent='Reconectando ao painel do consultor…';
+    await new Promise(resolve=>setTimeout(resolve,delay));
+    delay=Math.min(delay*2,10000);
+   }
+  }
+  return null;
+ }
+
  try{
-  const {role,profile}=await SE7.api('session');
+  const session=await restoreSession();
+  if(!session){status.textContent='Entre no Sistema SE7 para acessar o painel.';link.hidden=false;return;}
+  const {role,profile}=session;
   const preview=new URLSearchParams(location.search).get('visualizar');
+  if(preview&&role!=='master')throw Error('Visualização exclusiva do Master.');
+  if(['master','consultor','financeiro'].includes(role)){
+   // Preserve a sessão Firebase se o navegador descartar a aba do painel.
+   await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>{});
+  }
   if(preview){
-   if(role!=='master')throw Error('Visualização exclusiva do Master.');
    const back=$('consultant-back-master');back.hidden=false;
    back.onclick=()=>{
     const path=sessionStorage.getItem('se7_consultant_return');
@@ -90,5 +118,9 @@ const firebaseConfig = {
    toggle.hidden=false;toggle.onclick=()=>{menu.hidden=!menu.hidden;toggle.setAttribute('aria-expanded',String(!menu.hidden));};
    status.textContent='';await SE7Consultants.manage(panel,'financeiro');
   }else throw Error('Esta conta não tem acesso ao ambiente de consultores.');
- }catch(error){status.textContent=error.message;link.hidden=false;}
+ }catch(error){
+  status.textContent=error.message;
+  link.hidden=Boolean(firebase.auth().currentUser)&&error.httpStatus!==401&&
+   !['auth/user-token-expired','auth/invalid-user-token','auth/user-disabled'].includes(error.code);
+ }
 })();
