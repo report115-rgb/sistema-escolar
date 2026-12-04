@@ -491,3 +491,52 @@ body.consultant-page {font-family:Arial,Helvetica,sans-serif}
  #consultant-bonus-fill {transition:none}
  #consultant-bonus-fill::after {animation:none}
 }
+
+@media (prefers-reduced-motion:no-preference) {
+ .consultant-page {--consultant-motion:180ms cubic-bezier(.2,.65,.3,1)}
+ .consultant-page .consultant-button,
+ .consultant-page .consultant-icon-button,
+ .consultant-page .consultant-share-close {
+  transition:background-color var(--consultant-motion),border-color var(--consultant-motion),
+   color var(--consultant-motion),transform var(--consultant-motion);
+ }
+ .consultant-page .consultant-button:active:not(:disabled),
+ .consultant-page .consultant-icon-button:active:not(:disabled),
+ .consultant-page .consultant-share-close:active {transform:translateY(1px)}
+ .consultant-page #consultant-dashboard:not([hidden]) > .consultant-content-card:not([hidden]),
+ .consultant-page .consultant-header-panel:not([hidden]),
+ .consultant-page .consultant-bonus-celebration:not([hidden]),
+ .consultant-page dialog[open] {
+  animation:consultant-enter var(--consultant-motion) both;
+ }
+ .consultant-page dialog[open]::backdrop,
+ .consultant-page.consultant-nav-open .consultant-menu-backdrop:not([hidden]) {
+  animation:consultant-fade-in var(--consultant-motion) both;
+ }
+ @media (max-width:760px) {
+  .consultant-page .consultant-sidebar {
+   transition:transform var(--consultant-motion),visibility 0s linear 180ms;
+  }
+  .consultant-page.consultant-nav-open .consultant-sidebar {transition-delay:0s}
+ }
+ @supports (transition-behavior:allow-discrete) {
+  .consultant-page dialog {
+   opacity:0;transform:translateY(.375rem);
+   transition:opacity var(--consultant-motion),transform var(--consultant-motion),
+    display var(--consultant-motion) allow-discrete,overlay var(--consultant-motion) allow-discrete;
+  }
+  .consultant-page dialog[open] {animation:none;opacity:1;transform:none}
+  .consultant-page dialog::backdrop {
+   opacity:0;
+   transition:opacity var(--consultant-motion),display var(--consultant-motion) allow-discrete,
+    overlay var(--consultant-motion) allow-discrete;
+  }
+  .consultant-page dialog[open]::backdrop {animation:none;opacity:1}
+  @starting-style {
+   .consultant-page dialog[open] {opacity:0;transform:translateY(.375rem)}
+   .consultant-page dialog[open]::backdrop {opacity:0}
+  }
+ }
+}
+@keyframes consultant-enter {from {opacity:0;transform:translateY(.375rem)} to {opacity:1;transform:none}}
+@keyframes consultant-fade-in {from {opacity:0} to {opacity:1}}

@@ -156,6 +156,18 @@
   const link=$('consultant-enrollment-url'),status=$('consultant-copy-status'),fallback=$('consultant-copy-fallback');
   const dialog=$('consultant-share-dialog');
   const whatsapp=$('consultant-share-whatsapp');
+  const onBackdrop=event=>{
+   if(event.target!==dialog)return false;
+   const bounds=dialog.getBoundingClientRect();
+   return event.clientX<bounds.left||event.clientX>=bounds.right||
+    event.clientY<bounds.top||event.clientY>=bounds.bottom;
+  };
+  let startedOutside=false;
+  dialog.onpointerdown=event=>{startedOutside=onBackdrop(event);};
+  dialog.onclick=event=>{
+   if(startedOutside&&onBackdrop(event))dialog.close();
+   startedOutside=false;
+  };
   $('consultant-copy-enrollment').onclick=()=>{
    status.textContent='';
    fallback.hidden=true;
