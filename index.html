@@ -2103,13 +2103,16 @@ atualizarSituacaoDiplomaEJA();
         }
 
         // ==========================================
-        // SISTEMA DE INATIVIDADE ATIVO (10 MINUTOS)
+        // BLOQUEIO POR INATIVIDADE FORA DO NAVEGADOR MÓVEL
         // ==========================================
-        let tempoInatividadeMinutos = 10;
+        const tempoInatividadeMinutos = 10;
         let temporizadorInatividade;
 
         function resetarTemporizadorInatividade() {
             clearTimeout(temporizadorInatividade);
+            const navegadorMovel = matchMedia('(display-mode: browser) and (any-pointer: coarse)').matches
+                && navigator.standalone !== true;
+            if (navegadorMovel) return;
             const sessao = sessionStorage.getItem('usuario_logado');
             if (sessao) {
                 temporizadorInatividade = setTimeout(() => {
