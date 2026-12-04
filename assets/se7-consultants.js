@@ -165,19 +165,36 @@
      currentRequest=null;await refresh();
     });
    };
-   const {table:node,body}=table(['Selecionar','Aluno','Matrícula','Pagamento','Situação','Disponível','Solicitar']);
+   const columns=['Aluno','Matrícula','Pagamento','Situação','Disponível'];
+   const indications=table(columns);
+   const eligible=table(['Selecionar',...columns,'Solicitar']);
    for(const row of result.rows){
-    const tr=body.insertRow(),check=element('input');check.type='checkbox';check.disabled=!balance(row);check.setAttribute('aria-label','Selecionar '+row.name);
-    check.onchange=()=>check.checked?selected.add(row.id):selected.delete(row.id);
+    const amount=balance(row);
+    const values=[row.name,date(row.at),row.method,row.status,money(amount)];
+    const indication=indications.body.insertRow();
+    for(const value of values)indication.insertCell().textContent=value;
+    if(!amount)continue;
+
+    const tr=eligible.body.insertRow(),check=element('input');check.type='checkbox';
+    check.setAttribute('aria-label','Selecionar '+row.name);
+    check.onchange=()=>{
+     if(check.checked)selected.add(row.id);
+     else selected.delete(row.id);
+     some.disabled=!selected.size;
+    };
     tr.insertCell().append(check);
-    for(const value of [row.name,date(row.at),row.method,row.status,money(balance(row))])tr.insertCell().textContent=value;
-    const button=action('Por aluno',request([row.id]));button.disabled=!balance(row);tr.insertCell().append(button);
+    for(const value of values)tr.insertCell().textContent=value;
+    tr.insertCell().append(action('Por aluno',request([row.id])));
    }
    const all=action('Solicitar saldo total',request([],true));all.disabled=!available;
-   const some=action('Solicitar selecionados',button=>request([...selected])(button));some.disabled=!available;
-   mobileLabels(node);
+   const some=action('Solicitar selecionados',button=>request([...selected])(button));some.disabled=true;
+   mobileLabels(indications.table);
+   mobileLabels(eligible.table);
    const empty=element('p','Nenhuma matrícula indicada ainda.');empty.className='consultant-empty';
-   list.replaceChildren(all,some,result.rows.length?node:empty);
+   const noBalance=element('p','Nenhuma comissão disponível para solicitar.');noBalance.className='consultant-empty';
+   list.replaceChildren(result.rows.length?indications.table:empty);
+   $('consultant-payout-actions').replaceChildren(all,some);
+   $('consultant-payout-referrals').replaceChildren(available?eligible.table:noBalance);
    payments(history,result.requests,false,refresh,status);
   }
   $('consultant-refresh').onclick=event=>busy(event.currentTarget,status,refresh);
