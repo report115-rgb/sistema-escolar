@@ -11,6 +11,28 @@ const firebaseConfig = {
  const $=id=>document.getElementById(id),status=$('consultant-login-status'),link=$('consultant-login-link');
  try{
   const {role,profile}=await SE7.api('session');
+  const preview=new URLSearchParams(location.search).get('visualizar');
+  if(preview){
+   if(role!=='master')throw Error('Visualização exclusiva do Master.');
+   const back=$('consultant-back-master');back.hidden=false;
+   back.onclick=()=>{
+    const path=sessionStorage.getItem('se7_consultant_return');
+    sessionStorage.removeItem('se7_consultant_return');
+    location.replace(path==='/matriz-se7-index.html'?path:'/index.html');
+   };
+   const getDashboard=()=>SE7.api('eja-consultant-preview',{consultantId:preview,operation:'dashboard'});
+   const first=await getDashboard();
+   $('consultant-title').textContent='Painel do consultor · '+first.name;
+   $('consultant-preview-status').hidden=false;
+   const panel=$('consultant-dashboard');panel.hidden=false;
+   status.textContent='';
+   let initial=first;
+   await SE7Consultants.dashboard(panel,{preview,load:()=>{
+    if(!initial)return getDashboard();
+    const result=initial;initial=null;return result;
+   }});
+   return;
+  }
   const logout=$('consultant-logout');logout.hidden=false;
   logout.onclick=async()=>{await firebase.auth().signOut();location.replace('/');};
   if(role==='consultor'){

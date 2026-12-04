@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {financeFixture,masterUser,financeUser} from './finance-fixture.mjs';
-import {consultantAction,consultantCatalog,enrollmentReferral,writeReferral,recordReferralPayment,requestConsultantAccess} from '../server/eja-consultants.mjs';
+import {consultantAction,consultantPreview,consultantCatalog,enrollmentReferral,writeReferral,recordReferralPayment,requestConsultantAccess} from '../server/eja-consultants.mjs';
 import {contractFor,settings} from '../server/eja-policy.mjs';
 
 const consultant={uid:'consultor_a',role:'consultor',profile:{pix:'test@example.test'}};
@@ -155,4 +155,20 @@ test('lista do Master inclui dados dos consultores ativos e inativos',async()=>{
  assert.deepEqual(await consultantCatalog(db),[]);
  await call(db,masterUser,'state',{id:uid,active:true});
  assert.deepEqual((await call(db,masterUser,'list')).rows,[row]);
+});
+
+test('somente o Master consulta o painel de um consultor ativo e somente em leitura',async()=>{
+ const db=await setup();
+ const preview=(user,operation='dashboard',consultantId=consultant.uid)=>
+  consultantPreview(db,{operation,consultantId},user);
+ await assert.rejects(preview(financeUser),{status:403});
+ await assert.rejects(preview(consultant),{status:403});
+ await assert.rejects(preview(masterUser,'dashboard',other.uid),{status:404});
+ await assert.rejects(preview(masterUser,'pix-save'),{status:400});
+ const own=await call(db,consultant,'dashboard');
+ assert.deepEqual(await preview(masterUser),{...own,name:'Consultor A'});
+ db.data.set('se7EjaConsultantArtwork/published',{title:'Publicado',published:true,createdAt:at});
+ db.data.set('se7EjaConsultantArtwork/draft',{title:'Rascunho',published:false,createdAt:at});
+ assert.deepEqual((await preview(masterUser,'artwork-list')).rows.map(row=>row.id),['published']);
+ await assert.rejects(consultantPreview(db,{operation:'artwork-get',consultantId:consultant.uid,id:'draft'},masterUser),{status:404});
 });

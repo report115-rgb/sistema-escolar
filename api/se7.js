@@ -2,7 +2,7 @@ import {matrizPushAction,publishMatrizPush} from '../server/matriz-push.mjs';
 import {academicRegister} from '../server/academic-registers.mjs';
 import {consultantArtworkAction} from '../server/eja-consultant-artwork.mjs';
 import {needsEnrollmentPolo,enrollmentPoloIds,publicEnrollmentPolo} from '../server/public-enrollment-polo.mjs';
-import {consultantAction,consultantCatalog,requestConsultantAccess,enrollmentReferral,writeReferral} from '../server/eja-consultants.mjs';
+import {consultantAction,consultantPreview,consultantCatalog,requestConsultantAccess,enrollmentReferral,writeReferral} from '../server/eja-consultants.mjs';
 import {saveEjaEnrollment} from '../server/eja-enrollment.mjs';
 import {getStorage} from 'firebase-admin/storage';
 import {createHash} from 'node:crypto';
@@ -186,6 +186,7 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
  }
  if(action.startsWith('matriz-push-'))return matrizPushAction(db,b,u);
  if(u.role==='consultor'&&action==='session')return {role:u.role,profile:{uid:u.uid,nome:u.profile.name,perfil:u.role}};
+ if(action==='eja-consultant-preview')return consultantPreview(db,b,u);
  if(action.startsWith('eja-consultant-artwork-'))return consultantArtworkAction(db,b,u);
  if(action.startsWith('eja-consultant-'))return consultantAction(db,b,u);
  if(u.role==='consultor')fail(403,'Acesso exclusivo ao painel do consultor.');

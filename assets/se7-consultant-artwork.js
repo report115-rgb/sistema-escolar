@@ -164,13 +164,15 @@
    }
   };
  }
- async function dashboard(){
+ async function dashboard(preview){
+  const artwork=(operation,id)=>preview?SE7.api('eja-consultant-preview',{consultantId:preview,operation:'artwork-'+operation,id}):
+   SE7.api('eja-consultant-artwork-'+operation,{id});
   copyEnrollmentLink();
   const root=$('consultant-artwork'),phone=root.querySelector('[name=artwork-phone]');
   const list=root.querySelector('[data-artwork-list]'),status=root.querySelector('[role=status]');
   const dialog=$('consultant-artwork-preview'),previewStatus=dialog.querySelector('[role=status]');
   try{
-   const {rows}=await SE7.api('eja-consultant-artwork-list');
+   const {rows}=await artwork('list');
    if(!rows.length){list.textContent='Nenhuma peça disponível no momento.';return;}
    const groups=new Map();
    for(const piece of rows){
@@ -186,7 +188,7 @@
      control.disabled=true;status.textContent='';
      try{
       const number=brazilianWhatsApp(phone.value);
-      const {image}=await SE7.api('eja-consultant-artwork-get',{id:piece.id});
+      const {image}=await artwork('get',piece.id);
       const original=await loadImage('data:image/jpeg;base64,'+image);
       const canvas=dialog.querySelector('canvas');
       drawPersonalized(canvas,original,number);

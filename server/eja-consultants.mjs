@@ -1,3 +1,4 @@
+import {consultantArtworkAction} from './eja-consultant-artwork.mjs';
 import {randomUUID} from 'node:crypto';
 import {validId,password,validCPF} from './security.mjs';
 
@@ -81,6 +82,21 @@ function referralView(doc){
  const first=row.payments?.[1],second=row.payments?.[2];
  const status=row.mode==='boleto'?(first?.paid&&second?.paid?'2 parcelas pagas':first?.paid?'1ª parcela paga':second?.paid?'2ª parcela paga':'Aguardando pagamento'):(first?.paid?'Pagamento confirmado':'Aguardando pagamento');
  return {id:doc.id,name:row.name,at:row.at,method:labels[row.mode==='cash'&&first?.method?first.method:row.mode]||'Não informado',status,earnings:earnings(row)};
+}
+
+export async function consultantPreview(db,b,actor){
+ if(actor.role!=='master')fail(403,'Visualização exclusiva do Master.');
+ const uid=validId(b.consultantId);
+ const profile=(await db.collection(profiles).doc(uid).get()).data();
+ if(!profile?.active)fail(404,'Consultor indisponível para visualização.');
+ const viewer={uid,role:'consultor',profile};
+ if(b.operation==='dashboard'){
+  const dashboard=await consultantAction(db,{action:'eja-consultant-dashboard'},viewer);
+  return {...dashboard,name:profile.name};
+ }
+ if(b.operation==='artwork-list')return consultantArtworkAction(db,{action:'eja-consultant-artwork-list'},viewer);
+ if(b.operation==='artwork-get')return consultantArtworkAction(db,{action:'eja-consultant-artwork-get',id:b.id},viewer);
+ fail(400,'Operação de consulta inválida.');
 }
 
 export async function consultantAction(db,b,u){

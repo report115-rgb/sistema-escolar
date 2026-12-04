@@ -119,12 +119,14 @@
   }
   try{await refreshPayouts();}catch(error){status.textContent=error.message;}
  }
- async function dashboard(root){
+ async function dashboard(root,{preview,load}={}){
   const status=$('consultant-dashboard-status'),pix=root.querySelector('form'),list=$('consultant-referrals'),summary=$('consultant-summary'),history=$('consultant-history');
-  void window.SE7ConsultantArtwork.dashboard();
+  void window.SE7ConsultantArtwork.dashboard(preview);
+  pix.elements.pix.readOnly=Boolean(preview);
+  pix.querySelector('button').hidden=Boolean(preview);
   let currentRequest;
   async function refresh(){
-   const result=await SE7.api('eja-consultant-dashboard');
+   const result=load?await load():await SE7.api('eja-consultant-dashboard');
    pix.elements.pix.value=result.pix;
    const balance=row=>row.earnings.reduce((total,entry)=>total+(entry.paid&&!entry.requestId?entry.cents:0),0);
    const available=result.rows.reduce((total,row)=>total+balance(row),0);
@@ -143,21 +145,21 @@
      currentRequest=null;await refresh();
     });
    };
-   const {table:node,body}=table(['Selecionar','Aluno','Matrícula','Pagamento','Situação','Disponível','Solicitar']);
+   const {table:node,body}=table([...(preview?[]:['Selecionar']),'Aluno','Matrícula','Pagamento','Situação','Disponível',...(preview?[]:['Solicitar'])]);
    for(const row of result.rows){
     const tr=body.insertRow(),check=element('input');check.type='checkbox';check.disabled=!balance(row);check.setAttribute('aria-label','Selecionar '+row.name);
     check.onchange=()=>check.checked?selected.add(row.id):selected.delete(row.id);
-    tr.insertCell().append(check);
+    if(!preview)tr.insertCell().append(check);
     for(const value of [row.name,date(row.at),row.method,row.status,money(balance(row))])tr.insertCell().textContent=value;
-    const button=action('Por aluno',request([row.id]));button.disabled=!balance(row);tr.insertCell().append(button);
+    const button=action('Por aluno',request([row.id]));button.disabled=!balance(row);if(!preview)tr.insertCell().append(button);
    }
    const all=action('Solicitar saldo total',request([],true));all.disabled=!available;
    const some=action('Solicitar selecionados',button=>request([...selected])(button));some.disabled=!available;
-   list.replaceChildren(all,some,result.rows.length?node:element('p','Nenhuma matrícula indicada ainda.'));
+   list.replaceChildren(...(preview?[]:[all,some]),result.rows.length?node:element('p','Nenhuma matrícula indicada ainda.'));
    payments(history,result.requests,false,refresh,status);
   }
   pix.onsubmit=event=>{
-   event.preventDefault();void busy(pix.querySelector('button'),status,async()=>{await SE7.api('eja-consultant-pix-save',{pix:pix.elements.pix.value});await refresh();});
+   event.preventDefault();if(preview)return;void busy(pix.querySelector('button'),status,async()=>{await SE7.api('eja-consultant-pix-save',{pix:pix.elements.pix.value});await refresh();});
   };
   $('consultant-refresh').onclick=event=>busy(event.currentTarget,status,refresh);
   try{await refresh();}catch(error){status.textContent=error.message;}

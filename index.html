@@ -2871,11 +2871,15 @@ async function rejeitarSolicitacaoFirebase(id) {
             list.textContent = 'Carregando usuários…';
             document.getElementById('switch-user-modal').style.display = 'flex';
             try {
-                const resultado = await SE7.api('staff-list');
+                const [resultado,consultores] = await Promise.all([
+                    SE7.api('staff-list'),SE7.api('eja-consultant-list')
+                ]);
                 list.replaceChildren();
                 const usuarios = resultado.users.filter(u => !u.disabled && ['secretaria','professor','financeiro','master'].includes(u.perfil));
                 const masterId = firebase.auth().currentUser.uid;
                 if (sessaoRealMatriz && !usuarios.some(u => u.id === masterId)) usuarios.unshift({...sessaoRealMatriz, id:masterId});
+                usuarios.push(...consultores.rows.filter(row=>row.active)
+                    .map(row=>({id:row.id,nome:row.name,perfil:'Consultor EJA',consultor:true})));
                 for (const usuario of usuarios) {
                     const li = document.createElement('li');
                     li.className = 'p-3 flex gap-3 justify-between items-center text-xs';
@@ -2884,7 +2888,15 @@ async function rejeitarSolicitacaoFirebase(id) {
                     const botao = document.createElement('button');
                     botao.type = 'button'; botao.textContent = 'Visualizar';
                     botao.className = 'px-3 py-2 bg-blue-600 text-white rounded-lg';
-                    botao.onclick = () => alternarParaUsuarioDados(usuario.id);
+                    botao.onclick = async () => {
+                        if(!usuario.consultor){await alternarParaUsuarioDados(usuario.id);return;}
+                        if(!masterAutenticadoMatriz())return;
+                        botao.disabled = true;
+                        sessionStorage.removeItem('se7_matriz_perfil_visualizado');
+                        sessionStorage.setItem('se7_consultant_return',location.pathname);
+                        await registrarLogAuditoria('Visualizou o painel de '+usuario.nome+' (Consultor EJA)','Autenticação');
+                        location.assign('/app-consultor.html?visualizar='+encodeURIComponent(usuario.id));
+                    };
                     li.append(nome, botao); list.append(li);
                 }
                 if (!usuarios.length) list.textContent = 'Nenhum colaborador disponível para visualização.';
