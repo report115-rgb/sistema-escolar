@@ -166,9 +166,25 @@ test('somente o Master consulta o painel de um consultor ativo e somente em leit
  await assert.rejects(preview(masterUser,'dashboard',other.uid),{status:404});
  await assert.rejects(preview(masterUser,'pix-save'),{status:400});
  const own=await call(db,consultant,'dashboard');
- assert.deepEqual(await preview(masterUser),{...own,name:'Consultor A'});
+ assert.deepEqual(await preview(masterUser),{...own,name:'Consultor A',photo:''});
  db.data.set('se7EjaConsultantArtwork/published',{title:'Publicado',published:true,createdAt:at});
  db.data.set('se7EjaConsultantArtwork/draft',{title:'Rascunho',published:false,createdAt:at});
  assert.deepEqual((await preview(masterUser,'artwork-list')).rows.map(row=>row.id),['published']);
  await assert.rejects(consultantPreview(db,{operation:'artwork-get',consultantId:consultant.uid,id:'draft'},masterUser),{status:404});
+});
+
+test('avisos mostram só matrículas indicadas pelo próprio consultor e foto só pode ser editada pelo titular',async()=>{
+ const db=await setup();
+ db.data.set('se7EjaReferrals/student-b',{consultantId:other.uid,at,name:'Aluno B'});
+ assert.deepEqual(await call(db,consultant,'alerts'),{rows:[{id:'student-a',name:'Aluno A',at}]});
+ await assert.rejects(call(db,masterUser,'alerts'),{status:403});
+ await assert.rejects(call(db,masterUser,'photo-save',{photo:''}),{status:403});
+ await assert.rejects(call(db,consultant,'photo-save',{photo:'invalid'}),{status:400});
+ await assert.rejects(call(db,other,'photo-save',{photo:''}),{status:403});
+ const photo='data:image/jpeg;base64,'+Buffer.from([255,216,255,217]).toString('base64');
+ await call(db,consultant,'photo-save',{photo,uid:other.uid});
+ assert.equal(db.data.get('se7EjaConsultants/'+consultant.uid).photo,photo);
+ assert.equal(db.data.get('se7EjaConsultants/'+other.uid).photo,undefined);
+ await call(db,consultant,'photo-save',{photo:''});
+ assert.equal(db.data.get('se7EjaConsultants/'+consultant.uid).photo,'');
 });

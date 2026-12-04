@@ -5,7 +5,8 @@
  if(!button||!status||!bell)return;
  const workers=navigator.serviceWorker;
  const supported=workers&&'PushManager' in window&&'Notification' in window;
- const master=()=>typeof usuarioMasterAtivo==='function'&&usuarioMasterAtivo();
+ const consultant=button.hasAttribute('data-consultant-push');
+ const allowed=()=>consultant?!button.hidden:typeof usuarioMasterAtivo==='function'&&usuarioMasterAtivo();
  const registration=()=>workers.register('/matriz-sw.js',{scope:location.pathname});
  let enabled=false;
  let busy=false;
@@ -17,7 +18,7 @@
  }
 
  async function refresh(){
-  if(!master()||!supported||busy)return;
+  if(!allowed()||!supported||busy)return;
   try{
    const reg=await workers.getRegistration(location.pathname);
    const subscription=await reg?.pushManager.getSubscription();
@@ -36,7 +37,7 @@
  }
 
  button.addEventListener('click',async()=>{
-  if(!master()||busy)return;
+  if(!allowed()||busy)return;
   busy=true;
   render();
   try{
@@ -58,13 +59,13 @@
   finally{busy=false;button.disabled=!supported||(Notification.permission==='denied'&&!enabled);}
  });
 
- if(!supported){render('Neste aparelho, use um navegador compatível. No iPhone, abra o Matriz pelo ícone da tela inicial.');return;}
+ if(!supported){render('Neste aparelho, use um navegador compatível. No iPhone, abra o sistema pelo ícone da tela inicial.');return;}
  window.SE7MatrizPush={disable};
  bell.addEventListener('click',refresh);
 
  let pending=new URLSearchParams(location.hash.slice(1)).get('aviso');
  function openPending(){
-  if(!pending||!master())return;
+  if(!pending||!allowed())return;
   const category=pending;pending=null;
   if(location.hash.startsWith('#aviso='))history.replaceState(null,'',location.pathname+location.search);
   window.dispatchEvent(new CustomEvent('se7:matriz-push-open',{detail:{category}}));

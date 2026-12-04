@@ -12,6 +12,18 @@
   for(const label of headers){const th=element('th',label);th.scope='col';head.append(th);}
   return {table,body:table.createTBody()};
  }
+ function mobileLabels(node){
+  const header=node.tHead.rows[0];
+  node.classList.add('consultant-responsive-table');
+  for(const row of node.tBodies[0].rows){
+   for(const [index,cell] of Array.from(row.cells).entries()){
+    const label=element('span',header.cells[index].textContent);
+    label.className='consultant-cell-label';
+    label.setAttribute('aria-hidden','true');
+    cell.prepend(label);
+   }
+  }
+ }
  async function busy(control,status,work){
   if(control.disabled)return;control.disabled=true;status.textContent='Aguarde…';
   try{await work();status.textContent='';}catch(error){status.textContent=error.message;}finally{control.disabled=false;}
@@ -40,6 +52,7 @@
     await SE7.api('eja-consultant-request-cancel',{id:row.id});await refresh();
    })));
   }
+  if(!manage)mobileLabels(node);
   target.replaceChildren(rows.length?node:element('p','Nenhuma solicitação registrada.'));
  }
  async function manage(root,role){
@@ -119,7 +132,7 @@
   }
   try{await refreshPayouts();}catch(error){status.textContent=error.message;}
  }
- async function dashboard(root,{preview,load}={}){
+ async function dashboard(root,{preview,load,onRows}={}){
   const status=$('consultant-dashboard-status'),pix=root.querySelector('form'),list=$('consultant-referrals'),summary=$('consultant-summary'),history=$('consultant-history');
   void window.SE7ConsultantArtwork.dashboard(preview);
   pix.elements.pix.readOnly=Boolean(preview);
@@ -128,6 +141,7 @@
   async function refresh(){
    const result=load?await load():await SE7.api('eja-consultant-dashboard');
    pix.elements.pix.value=result.pix;
+   onRows?.(result.rows);
    const balance=row=>row.earnings.reduce((total,entry)=>total+(entry.paid&&!entry.requestId?entry.cents:0),0);
    const available=result.rows.reduce((total,row)=>total+balance(row),0);
    summary.replaceChildren(...[['Disponível para solicitar',available],['Solicitado',result.requests.filter(r=>r.state==='requested').reduce((a,r)=>a+r.cents,0)],['Pago',result.requests.filter(r=>r.state==='paid').reduce((a,r)=>a+r.cents,0)]].map(([title,cents])=>{
@@ -155,6 +169,7 @@
    }
    const all=action('Solicitar saldo total',request([],true));all.disabled=!available;
    const some=action('Solicitar selecionados',button=>request([...selected])(button));some.disabled=!available;
+   mobileLabels(node);
    list.replaceChildren(...(preview?[]:[all,some]),result.rows.length?node:element('p','Nenhuma matrícula indicada ainda.'));
    payments(history,result.requests,false,refresh,status);
   }

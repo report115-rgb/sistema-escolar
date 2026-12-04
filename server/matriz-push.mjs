@@ -1,6 +1,8 @@
 import {createHash} from 'node:crypto';
 
 const subscriptions = 'se7MatrizPushSubscriptions';
+const consultantSubscriptions = 'se7ConsultantPushSubscriptions';
+const consultantPath = '/app-consultor.html';
 const events = 'se7MatrizPushEvents';
 const categories = {
  course: ['Novo curso cadastrado', true],
@@ -9,7 +11,8 @@ const categories = {
  document: ['Novo documento aguardando análise', false],
  justification: ['Nova justificativa de falta', false],
  payment: ['Pagamento confirmado', false],
- eja: ['Nova atualização da EJA', false]
+ eja: ['Nova atualização da EJA', false],
+ 'consultant-enrollment': ['Nova matrícula pela sua indicação', false]
 };
 const hash = text => createHash('sha256').update(text).digest('hex');
 const reject = (status, message) => { throw Object.assign(new Error(message), {status}); };
@@ -40,8 +43,10 @@ async function keys(db, webPush) {
 }
 
 export async function matrizPushAction(db, b, user) {
- if (user.role !== 'master') reject(403, 'Notificações restritas ao Master.');
+ const consultant = user.role === 'consultor';
+ if (user.role !== 'master' && !consultant) reject(403,'Notificações indisponíveis para este perfil.');
  if (b.action === 'matriz-push-feed') {
+  if (consultant) reject(403,'Central exclusiva do Master.');
   const snapshot = await db.collection(events).orderBy('at','desc').limit(40).get();
   return {rows:snapshot.docs.map(doc => ({id:doc.id,...doc.data()}))
    .map(({id,at,category,title}) => ({id,at,category,title}))};
@@ -49,7 +54,7 @@ export async function matrizPushAction(db, b, user) {
  if (b.action === 'matriz-push-key') return {publicKey:(await keys(db, await loadWebPush())).publicKey};
  if (!['matriz-push-subscribe','matriz-push-unsubscribe','matriz-push-status'].includes(b.action)) reject(400,'Operação desconhecida.');
  const endpoint = endpointOf(b.subscription?.endpoint || b.endpoint);
- const ref = db.collection(subscriptions).doc(hash(endpoint));
+ const ref = db.collection(consultant ? consultantSubscriptions : subscriptions).doc(hash(endpoint));
  if (b.action === 'matriz-push-status') return {enabled:(await ref.get()).data()?.uid === user.uid};
  if (b.action === 'matriz-push-unsubscribe') {
   await db.runTransaction(async tx => {
@@ -61,17 +66,18 @@ export async function matrizPushAction(db, b, user) {
  if (!/^[A-Za-z0-9_-]{87}$/.test(p256dh || '') || !/^[A-Za-z0-9_-]{22}$/.test(auth || '')) {
   reject(400, 'Chaves de notificações inválidas.');
  }
- const path = b.path === '/matriz-se7-index.html' ? b.path : '/index.html';
+ const path = consultant ? consultantPath : b.path === '/matriz-se7-index.html' ? b.path : '/index.html';
  await ref.set({uid:user.uid, endpoint, keys:{p256dh,auth}, path, updatedAt:new Date().toISOString()});
  return {enabled:true};
 }
 
-async function canReceive(db, auth, uid) {
+async function canReceive(db, auth, uid, consultant) {
  const account = await auth.getUser(uid).catch(error => {
   if (error.code === 'auth/user-not-found') return null;
   throw error;
  });
  if (!account || account.disabled) return false;
+ if (consultant) return (await db.collection('se7EjaConsultants').doc(uid).get()).data()?.active === true;
  if (uid === process.env.SE7_MASTER_UID) return true;
  const staff = (await db.collection('se7Staff').doc(uid).get()).data();
  if (staff?.perfil !== 'master' || staff.disabled || staff.masterAccess !== true ||
@@ -80,8 +86,9 @@ async function canReceive(db, auth, uid) {
  return teacher.exists && teacher.data().active !== false;
 }
 
-export async function publishMatrizPush(db, auth, category, sourceId, title) {
- if (!sourceId || !Object.hasOwn(categories,category)) return;
+export async function publishMatrizPush(db, auth, category, sourceId, title, recipient) {
+ const consultant = category === 'consultant-enrollment';
+ if (!sourceId || !Object.hasOwn(categories,category) || consultant !== Boolean(recipient)) return;
  const [message,feed] = categories[category];
  const id = hash(category + ':' + sourceId);
  try {
@@ -93,7 +100,8 @@ export async function publishMatrizPush(db, auth, category, sourceId, title) {
    if (error.code === 6) return;
    throw error;
   }
-  const devices = await db.collection(subscriptions).get();
+  const collection = db.collection(consultant ? consultantSubscriptions : subscriptions);
+  const devices = await (consultant ? collection.where('uid','==',recipient) : collection).get();
   if (devices.empty) return;
   const webPush = await loadWebPush();
   const vapid = await keys(db,webPush);
@@ -102,7 +110,7 @@ export async function publishMatrizPush(db, auth, category, sourceId, title) {
    await Promise.allSettled(devices.docs.slice(offset,offset+10).map(async doc => {
     const device = doc.data();
     try {
-     if (!permissions.has(device.uid)) permissions.set(device.uid,canReceive(db,auth,device.uid));
+     if (!permissions.has(device.uid)) permissions.set(device.uid,canReceive(db,auth,device.uid,consultant));
      if (!await permissions.get(device.uid)) return;
      await webPush.sendNotification({endpoint:endpointOf(device.endpoint),keys:device.keys},
       JSON.stringify({id,category,message,path:device.path}), {
@@ -120,5 +128,17 @@ export async function publishMatrizPush(db, auth, category, sourceId, title) {
  } catch (error) {
   // A falha de uma notificação não deve reverter a operação acadêmica.
   console.warn('SE7 Matriz Web Push: aviso indisponível.',error.code || 'internal');
+ }
+}
+
+export async function publishConsultantEnrollment(db,auth,studentId) {
+ if (!studentId) return;
+ try {
+  const referral = (await db.collection('se7EjaReferrals').doc(studentId).get()).data();
+  if (referral?.consultantId) {
+   await publishMatrizPush(db,auth,'consultant-enrollment',studentId,undefined,referral.consultantId);
+  }
+ } catch(error) {
+  console.warn('SE7: não foi possível emitir o aviso de indicação.',error.code || 'internal');
  }
 }

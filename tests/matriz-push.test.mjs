@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import webPush from 'web-push';
-import {matrizPushAction,publishMatrizPush} from '../server/matriz-push.mjs';
+import {matrizPushAction,publishMatrizPush,publishConsultantEnrollment} from '../server/matriz-push.mjs';
 
 function fixture() {
  const rows = new Map();
+ const queries = [];
  const snapshot = key => ({exists:rows.has(key),data:()=>rows.get(key)});
  const db = {
   collection(name) {
@@ -17,6 +18,10 @@ function fixture() {
        rows.set(key,data);
       }};
     },
+    where(field,operator,value){
+     queries.push({name,field,operator,value});
+     return {get:async()=>({empty:true})};
+    },
     get:async()=>({empty:![...rows.keys()].some(key=>key.startsWith(name+'/'))})
    };
   },
@@ -24,7 +29,7 @@ function fixture() {
    get:ref=>ref.get(),create:(ref,data)=>rows.set(ref.key,data),delete:ref=>rows.delete(ref.key)
   })
  };
- return {db,rows};
+ return {db,rows,queries};
 }
 
 test('Web Push guarda a inscrição por dispositivo e expõe apenas a chave pública ao Master',async()=>{
@@ -54,4 +59,28 @@ test('aviso de curso aparece uma vez na central, inclusive sem dispositivo inscr
  const feed=[...rows.entries()].filter(([key])=>key.startsWith('se7MatrizPushEvents/'));
  assert.equal(feed.length,1);
  assert.equal(feed[0][1].title,'Novo curso cadastrado · Curso A');
+});
+
+test('inscrições do consultor usam um escopo separado e não dão acesso à central do Master',async()=>{
+ const {db,rows}=fixture();
+ const consultant={role:'consultor',uid:'consultor_a'},master={role:'master',uid:'master'};
+ const {publicKey}=webPush.generateVAPIDKeys();
+ const subscription={endpoint:'https://fcm.googleapis.com/fcm/send/example',keys:{p256dh:publicKey,auth:'A'.repeat(22)}};
+ await matrizPushAction(db,{action:'matriz-push-subscribe',subscription,path:'/index.html'},consultant);
+ const [path,data]=[...rows.entries()][0];
+ assert.ok(path.startsWith('se7ConsultantPushSubscriptions/'));
+ assert.equal(data.uid,consultant.uid);
+ assert.equal(data.path,'/app-consultor.html');
+ assert.deepEqual(await matrizPushAction(db,{action:'matriz-push-status',endpoint:subscription.endpoint},master),{enabled:false});
+ await assert.rejects(matrizPushAction(db,{action:'matriz-push-feed'},consultant),{status:403});
+});
+
+test('push de matrícula usa somente o destinatário do vínculo gravado',async()=>{
+ const {db,rows,queries}=fixture();
+ rows.set('se7EjaReferrals/matricula-1',{consultantId:'consultor_a'});
+ await publishConsultantEnrollment(db,{},'sem_indicacao');
+ await publishConsultantEnrollment(db,{},'matricula-1');
+ await publishConsultantEnrollment(db,{},'matricula-1');
+ assert.deepEqual(queries,[{name:'se7ConsultantPushSubscriptions',field:'uid',operator:'==',value:'consultor_a'}]);
+ assert.equal([...rows.keys()].filter(key=>key.startsWith('se7MatrizPushEvents/')).length,0);
 });

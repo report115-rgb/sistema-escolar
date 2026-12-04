@@ -1,3 +1,4 @@
+import {validateProfile} from './user-profile.mjs';
 import {consultantArtworkAction} from './eja-consultant-artwork.mjs';
 import {randomUUID} from 'node:crypto';
 import {validId,password,validCPF} from './security.mjs';
@@ -92,7 +93,7 @@ export async function consultantPreview(db,b,actor){
  const viewer={uid,role:'consultor',profile};
  if(b.operation==='dashboard'){
   const dashboard=await consultantAction(db,{action:'eja-consultant-dashboard'},viewer);
-  return {...dashboard,name:profile.name};
+  return {...dashboard,name:profile.name,photo:profile.photo||''};
  }
  if(b.operation==='artwork-list')return consultantArtworkAction(db,{action:'eja-consultant-artwork-list'},viewer);
  if(b.operation==='artwork-get')return consultantArtworkAction(db,{action:'eja-consultant-artwork-get',id:b.id},viewer);
@@ -101,6 +102,25 @@ export async function consultantPreview(db,b,actor){
 
 export async function consultantAction(db,b,u){
  const action=b.action;
+ if(action==='eja-consultant-alerts'){
+  if(u.role!=='consultor')fail(403,'Acesso exclusivo do consultor.');
+  const referrals=await db.collection('se7EjaReferrals').where('consultantId','==',u.uid).get();
+  return {rows:referrals.docs.map(doc=>{
+   const {name,at}=doc.data();
+   return {id:doc.id,name,at};
+  }).filter(row=>typeof row.at==='string').sort((a,b)=>b.at.localeCompare(a.at)).slice(0,25)};
+ }
+ if(action==='eja-consultant-photo-save'){
+  if(u.role!=='consultor')fail(403,'Somente o consultor pode alterar a própria foto.');
+  if(typeof b.photo!=='string')fail(400,'Escolha uma foto válida.');
+  const {photo}=validateProfile({name:'Consultor EJA',photo:b.photo});
+  const ref=db.collection(profiles).doc(u.uid);
+  await db.runTransaction(async tx=>{
+   if(!(await tx.get(ref)).data()?.active)fail(403,'Consultor inativo.');
+   tx.update(ref,{photo});
+  });
+  return {photo};
+ }
  if(action==='eja-consultant-dashboard'||action==='eja-consultant-request'||action==='eja-consultant-pix-save'){
   if(u.role!=='consultor')fail(403,'Acesso exclusivo do consultor.');
   const profile=db.collection(profiles).doc(u.uid);

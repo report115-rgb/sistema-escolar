@@ -27,14 +27,15 @@ const firebaseConfig = {
    const panel=$('consultant-dashboard');panel.hidden=false;
    status.textContent='';
    let initial=first;
-   await SE7Consultants.dashboard(panel,{preview,load:()=>{
+   const onRows=SE7ConsultantShell.start({name:first.name,photo:first.photo,uid:preview,preview:true});
+   await SE7Consultants.dashboard(panel,{preview,onRows,load:()=>{
     if(!initial)return getDashboard();
     const result=initial;initial=null;return result;
    }});
    return;
   }
   const logout=$('consultant-logout');logout.hidden=false;
-  logout.onclick=async()=>{await firebase.auth().signOut();location.replace('/');};
+  logout.onclick=async()=>{await window.SE7MatrizPush?.disable().catch(()=>{});await firebase.auth().signOut();location.replace('/');};
   if(role==='consultor'){
    const changePassword=$('consultant-change-password');changePassword.hidden=false;
    changePassword.onclick=async()=>{
@@ -47,9 +48,14 @@ const firebaseConfig = {
    };
    const panel=$('consultant-dashboard');panel.hidden=false;
    $('consultant-title').textContent='Minhas indicações · '+profile.nome;
-   status.textContent='';await SE7Consultants.dashboard(panel);
+   status.textContent='';
+   const onRows=SE7ConsultantShell.start({name:profile.nome,photo:profile.photo,uid:profile.uid});
+   await SE7Consultants.dashboard(panel,{onRows});
   }else if(role==='financeiro'||role==='master'){
    const panel=$('consultant-management');panel.hidden=false;
+   const toggle=$('consultant-account-toggle'),menu=$('consultant-account-menu');
+   $('consultant-account-name').textContent=profile.nome||'Minha conta';
+   toggle.hidden=false;toggle.onclick=()=>{menu.hidden=!menu.hidden;toggle.setAttribute('aria-expanded',String(!menu.hidden));};
    status.textContent='';await SE7Consultants.manage(panel,'financeiro');
   }else throw Error('Esta conta não tem acesso ao ambiente de consultores.');
  }catch(error){status.textContent=error.message;link.hidden=false;}

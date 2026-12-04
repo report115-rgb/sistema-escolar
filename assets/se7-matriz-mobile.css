@@ -609,3 +609,20 @@
  }
  .se7-matriz #app-header #se7-master-alert-clear { flex-shrink: 0; white-space: nowrap; }
 }
+
+/* Keep the account on the first line when the polo is visible. */
+@media (max-width:950px) {
+ .se7-matriz #app-header:has(> #se7-polo-header) {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+ }
+ .se7-matriz #app-header:has(> #se7-polo-header) > .se7-header-welcome {grid-area:1 / 1;min-width:0}
+ .se7-matriz #app-header:has(> #se7-polo-header) > .se7-account-header {grid-area:1 / 2;justify-self:end}
+ .se7-matriz #app-header > #se7-polo-header {grid-area:2 / 1 / 3 / -1}
+ .se7-matriz #app-header:has(> #se7-polo-header) > #aviso-perfil-matriz {grid-area:3 / 1 / 4 / -1}
+}
+@media (min-width:951px) {
+ .se7-matriz #app-header > #se7-polo-header {order:1}
+ .se7-matriz #app-header:has(> #se7-polo-header) > .se7-account-header {order:2;margin-inline-start:auto}
+ .se7-matriz #app-header:has(> #se7-polo-header) > #aviso-perfil-matriz {order:3}
+}
