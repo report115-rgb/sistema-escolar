@@ -184,7 +184,6 @@
     const icon=element('i');icon.className='fa-solid '+symbol;icon.setAttribute('aria-hidden','true');
     const label=element('span',title);label.className='consultant-kpi-label';
     box.append(icon,label,element('strong',state==='referrals'?String(cents):money(cents)));
-    if(state==='referrals'&&bonus)box.append(element('small',bonus.fullyPaid+' com pagamento integral'));
     if(state==='available'&&bonus?.availableCents)box.append(element('small','Inclui '+money(bonus.availableCents)+' de bônus'));
     return box;
    }));
