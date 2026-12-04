@@ -36,7 +36,7 @@ export async function requestConsultantAccess(db,auth,b){
  const uid='consultor_'+randomUUID(),ref=db.collection(profiles).doc(uid);
  try{await auth.createUser({uid,email,password:b.password,displayName:name});}
  catch(error){if(error.code==='auth/email-already-exists')fail(409,'Já existe uma conta ou solicitação para este e-mail.');throw error;}
- try{await db.runTransaction(tx=>{tx.create(ref,{name,email,...personal,active:false,accessState:'pending',createdAt:new Date().toISOString()});});}
+ try{await db.runTransaction(async tx=>{tx.create(ref,{name,email,...personal,active:false,accessState:'pending',createdAt:new Date().toISOString()});});}
  catch(error){await auth.deleteUser(uid).catch(()=>{});throw error;}
  return {ok:true};
 }

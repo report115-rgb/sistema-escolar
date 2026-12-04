@@ -97,6 +97,12 @@ test('sincronização Asaas atualiza a comissão da matrícula vinculada na mesm
 
 test('primeiro acesso só expõe o consultor depois da aprovação do Master',async()=>{
  const db=financeFixture();
+ const runTransaction=db.runTransaction;
+ db.runTransaction=work=>runTransaction(tx=>{
+  const result=work(tx);
+  assert.ok(result instanceof Promise,'O callback da transação deve retornar uma Promise');
+  return result;
+ });
  let uid;
  const auth={async createUser(account){uid=account.uid;assert.equal(account.email,'consultor@example.test');}};
  const input={role:'consultor',name:'Consultor Exemplo',email:'Consultor@example.test',password:'senha-teste',cpf:'529.982.247-25',birthDate:'1990-06-15',address:{cep:'68780-000',street:'Rua Exemplo',number:'15',city:'Vigia',state:'PA'}};
