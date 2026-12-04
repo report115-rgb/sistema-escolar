@@ -63,14 +63,32 @@
   }
   async function refreshRoster(){
    const {rows}=await SE7.api('eja-consultant-list');
-   const {table:node,body}=table(['Nome','E-mail','CPF','Nascimento','Endereço','Situação','Ação']);
+   const cards=element('div');cards.className='consultant-roster-grid';
    for(const row of rows){
-    const tr=body.insertRow();for(const value of [row.name,row.email,row.cpf||'—',row.birthDate?row.birthDate.split('-').reverse().join('/'):'—',row.address||'—',row.active?'Ativo':'Inativo'])tr.insertCell().textContent=value;
-    tr.insertCell().append(action(row.active?'Desativar':'Ativar',button=>busy(button,status,async()=>{
+    const card=element('article');card.className='consultant-roster-card';
+    const header=element('header');
+    const state=element('span',row.active?'Ativo':'Inativo');
+    state.className='consultant-roster-state';
+    state.dataset.active=String(row.active);
+    header.append(element('h3',row.name),state);
+
+    const details=element('dl');
+    const cpf=(row.cpf||'').replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/,'$1.$2.$3-$4');
+    const birthDate=row.birthDate?.replace(/^(\d{4})-(\d{2})-(\d{2})$/,'$3/$2/$1');
+    for(const [label,value,wide] of [['E-mail',row.email,true],['CPF',cpf],
+      ['Data de nascimento',birthDate],['Endereço',row.address,true]]){
+     const field=element('div');
+     if(wide)field.className='consultant-roster-wide';
+     field.append(element('dt',label),element('dd',value||'Não informado'));
+     details.append(field);
+    }
+    const toggle=action(row.active?'Desativar':'Ativar',button=>busy(button,status,async()=>{
      await SE7.api('eja-consultant-state',{id:row.id,active:!row.active});await refreshRoster();
-    })));
+    }));
+    card.append(header,details,toggle);
+    cards.append(card);
    }
-   roster.replaceChildren(rows.length?node:element('p','Nenhum consultor cadastrado.'));
+   roster.replaceChildren(rows.length?cards:element('p','Nenhum consultor cadastrado.'));
   }
   if(role==='master'){
    const rosterToggle=$('consultant-roster-open');
