@@ -2336,7 +2336,14 @@ async function renderizarLogsAuditoria(mais=false){
         function mostrarBoasVindasMatriz(usuario) {
             const tela = document.getElementById('se7-welcome');
             if (!tela) return Promise.resolve();
-            const perfis = {master:'Master',secretaria:'Secretaria',professor:'Professor',financeiro:'Financeiro'};
+            const perfis = {master:'Master',secretaria:'Secretaria',professor:'Professor',financeiro:'Financeiro',consultor:'Consultoria EJA'};
+            const consultor = usuario.perfil === 'consultor';
+            tela.querySelector('.welcome-kicker').textContent = consultor ? 'Painel do Consultor EJA' : 'Sistema Matriz';
+            tela.querySelector('.welcome-greeting').textContent = consultor ? 'Boas-vindas,' : 'Bem-vindo novamente,';
+            tela.querySelector('.welcome-tagline').textContent = consultor
+                ? 'Acompanhe suas indicações, comissões e bônus.'
+                : 'Sua gestão acadêmica em um só lugar.';
+            tela.querySelector('.welcome-footer').lastChild.textContent = consultor ? ' • Consultores EJA' : ' • Sistema Matriz';
             document.getElementById('welcome-user-name').textContent = usuario.nome || 'Usuário';
             document.getElementById('welcome-user-role').textContent = perfis[usuario.perfil] || 'Usuário';
             const estados = [...document.body.children].filter(el => el !== tela).map(el => [el, el.inert]);
@@ -2374,7 +2381,13 @@ async function renderizarLogsAuditoria(mais=false){
             if (botao) {botao.disabled = true;botao.textContent = 'Verificando acesso…';}
             try {
                 const u = await SE7.staffLogin(email, senha);
-                if(u.perfil==='consultor'){sessionStorage.removeItem('usuario_logado');location.replace('/app-consultor.html');return;}
+                if (u.perfil === 'consultor') {
+                    sessionStorage.removeItem('usuario_logado');
+                    document.getElementById('login-pass').value = '';
+                    await mostrarBoasVindasMatriz(u);
+                    location.replace('/app-consultor.html');
+                    return;
+                }
                 if(u.perfil==='preceptor'){sessionStorage.removeItem('usuario_logado');location.replace('/app-preceptor.html');return;}
                 if (!['master','secretaria','professor','financeiro'].includes(u.perfil)) {
                     await firebase.auth().signOut();
