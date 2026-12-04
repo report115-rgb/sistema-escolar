@@ -34,11 +34,16 @@
    const tr=body.insertRow();
    for(const value of [...(manage?[row.consultantName]:[]),date(row.at),money(row.cents),row.state==='paid'?'Pago':row.state==='cancelled'?'Cancelado':'Solicitado'])tr.insertCell().textContent=value;
    const detail=tr.insertCell();
-   if(!manage){detail.textContent=row.paidAt?date(row.paidAt):'—';continue;}
+   if(!manage){
+    detail.textContent=row.paidAt?date(row.paidAt):'—';
+    if(row.bonusCents)detail.append(element('p','Bônus incluído: '+money(row.bonusCents)));
+    continue;
+   }
    const items=element('details');
-   items.append(element('summary','Ver indicações'));
+   items.append(element('summary',row.bonusCents?'Ver composição do repasse':'Ver indicações'));
    const list=element('ul');
    for(const item of row.items)list.append(element('li',item.name+' · '+money(item.cents)));
+   if(row.bonusCents)list.append(element('li','Bônus de indicações · '+money(row.bonusCents)));
    items.append(list);detail.append(items);
    if(row.state!=='requested')continue;
    detail.append(element('p','Pix: '+row.pix));
@@ -140,9 +145,12 @@
    const result=load?await load():await SE7.api('eja-consultant-dashboard');
    onRows?.(result.rows);
    const balance=row=>row.earnings.reduce((total,entry)=>total+(entry.paid&&!entry.requestId?entry.cents:0),0);
-   const available=result.rows.reduce((total,row)=>total+balance(row),0);
+   const commission=result.rows.reduce((total,row)=>total+balance(row),0);
+   const bonus=result.bonus;
+   const available=commission+(bonus?.availableCents||0);
    const totals=[
     ['Disponível para solicitar',available,'available','fa-wallet'],
+    ['Indicações',result.rows.length,'referrals','fa-users'],
     ['Solicitado',result.requests.filter(r=>r.state==='requested').reduce((a,r)=>a+r.cents,0),'requested','fa-clock'],
     ['Pago',result.requests.filter(r=>r.state==='paid').reduce((a,r)=>a+r.cents,0),'paid','fa-check']
    ];
@@ -150,9 +158,15 @@
     const box=element('div');box.className='consultant-kpi consultant-kpi-'+state;
     const icon=element('i');icon.className='fa-solid '+symbol;icon.setAttribute('aria-hidden','true');
     const label=element('span',title);label.className='consultant-kpi-label';
-    box.append(icon,label,element('strong',money(cents)));
+    box.append(icon,label,element('strong',state==='referrals'?String(cents):money(cents)));
+    if(state==='referrals'&&bonus)box.append(element('small',bonus.fullyPaid+' com pagamento integral'));
+    if(state==='available'&&bonus?.availableCents)box.append(element('small','Inclui '+money(bonus.availableCents)+' de bônus'));
     return box;
    }));
+   const bonusStatus=$('consultant-bonus-status');
+   bonusStatus.textContent=bonus?'Bônus de '+money(bonus.groupCents)+' a cada '+bonus.groupSize+' indicações pagas integralmente. Progresso para o próximo bônus: '+bonus.progress+'/'+bonus.groupSize+'.':'';
+   const payoutBonus=$('consultant-payout-bonus');
+   payoutBonus.textContent=bonus?.availableCents?'Bônus disponível: '+money(bonus.availableCents)+'. Incluído em Solicitar saldo total.':'';
    const selected=new Set();
    const request=(ids,all=false)=>async button=>{
     const cents=all?available:result.rows.filter(row=>ids.includes(row.id)).reduce((total,row)=>total+balance(row),0);
@@ -191,10 +205,10 @@
    mobileLabels(indications.table);
    mobileLabels(eligible.table);
    const empty=element('p','Nenhuma matrícula indicada ainda.');empty.className='consultant-empty';
-   const noBalance=element('p','Nenhuma comissão disponível para solicitar.');noBalance.className='consultant-empty';
+   const noBalance=element('p',available?'Nenhuma comissão por aluno disponível para seleção.':'Nenhuma comissão disponível para solicitar.');noBalance.className='consultant-empty';
    list.replaceChildren(result.rows.length?indications.table:empty);
    $('consultant-payout-actions').replaceChildren(all,some);
-   $('consultant-payout-referrals').replaceChildren(available?eligible.table:noBalance);
+   $('consultant-payout-referrals').replaceChildren(commission?eligible.table:noBalance);
    payments(history,result.requests,false,refresh,status);
   }
   $('consultant-refresh').onclick=event=>busy(event.currentTarget,status,refresh);

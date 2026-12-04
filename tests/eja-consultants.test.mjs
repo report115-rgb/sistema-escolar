@@ -245,3 +245,65 @@ test('Dados pessoais recupera Pix antigo e guarda seu tipo sem alterar repasses 
  assert.equal(db.data.get('se7EjaCommissionRequests/'+previous.id).pix,initial.pix);
  assert.equal((await call(db,consultant,'personal-get')).pixType,'email');
 });
+
+test('bônus conta grupos de dez pagamentos integrais e entra no saldo total uma vez',async()=>{
+ const db=await setup();
+ const dashboard=()=>call(db,consultant,'dashboard');
+ const referralKey=id=>'se7EjaReferrals/'+id;
+ const put=(id,mode,payments,allocations={})=>db.data.set(referralKey(id),{consultantId:consultant.uid,name:id,mode,payments,allocations,at});
+ const paid={paid:true},notPaid={paid:false};
+ for(let i=0;i<9;i++)put('pix-'+i,'pix',{1:paid},{1:'already-paid'});
+ put('student-a','boleto',{1:paid,2:notPaid},{1:'already-paid',2:'already-paid'});
+ assert.equal((await dashboard()).bonus.fullyPaid,9);
+ assert.equal((await dashboard()).bonus.availableCents,0);
+ put('student-a','boleto',{1:paid,2:paid},{1:'already-paid',2:'already-paid'});
+ assert.equal((await dashboard()).bonus.availableCents,50000);
+ const args={all:true,expectedCents:50000,requestId:'first-bonus'};
+ const request=await call(db,consultant,'request',args);
+ assert.equal(request.cents,50000);
+ assert.equal(db.data.get('se7EjaCommissionRequests/'+request.id).bonusGroups,1);
+ assert.deepEqual(await call(db,consultant,'request',args),request);
+ assert.equal((await dashboard()).bonus.availableCents,0);
+ await assert.rejects(call(db,consultant,'request',{...args,requestId:'duplicate-bonus'}),{status:409});
+
+ put('student-a','boleto',{1:paid,2:notPaid},{1:'already-paid',2:'already-paid'});
+ await assert.rejects(call(db,financeUser,'payout-save',{id:request.id,receipt:'TEST'}),{status:409});
+ await call(db,financeUser,'request-cancel',{id:request.id});
+ put('student-a','boleto',{1:paid,2:paid},{1:'already-paid',2:'already-paid'});
+ assert.equal((await dashboard()).bonus.availableCents,50000);
+ const replacement=await call(db,consultant,'request',{...args,requestId:'replacement-bonus'});
+ await call(db,financeUser,'payout-save',{id:replacement.id,receipt:'TEST'});
+ assert.equal((await dashboard()).bonus.availableCents,0);
+ for(let i=9;i<19;i++)put('pix-'+i,'pix',{1:paid},{1:'already-paid'});
+ assert.equal((await dashboard()).bonus.fullyPaid,20);
+ assert.equal((await dashboard()).bonus.availableCents,50000);
+});
+
+test('bônus de cartão parcelado só conta depois da segunda parcela confirmada',async()=>{
+ const db=await setup('card');
+ await payment(db,1,true,'card','CREDIT_CARD');
+ db.data.set('se7EjaContracts/student-a',{cardInstallments:2});
+ const counts=async()=> (await call(db,consultant,'dashboard')).bonus.fullyPaid;
+ assert.equal(await counts(),0);
+ const key='financeLogs/eja_student-a_1_card_2';
+ db.data.set(key,{status:'PAGO'});
+ assert.equal(await counts(),1);
+ db.data.set(key,{status:'PAGO',ejaPaymentConfirmed:false});
+ assert.equal(await counts(),0);
+ db.data.set('se7EjaContracts/student-a',{cardInstallments:1});
+ assert.equal(await counts(),1);
+});
+
+test('dez matrículas pagas rendem R$ 2.000 em comissões mais R$ 500 no repasse total',async()=>{
+ const db=await setup();
+ db.data.delete('se7EjaReferrals/student-a');
+ for(let i=0;i<10;i++){
+  const id='enrollment-'+i;
+  db.data.set('se7EjaReferrals/'+id,{consultantId:consultant.uid,name:id,at,mode:'pix',payments:{1:{paid:true}},allocations:{}});
+ }
+ const selected={ids:['enrollment-0'],requestId:'selected',expectedCents:20000};
+ await assert.rejects(call(db,consultant,'request',{...selected,expectedCents:70000}),{status:409});
+ const request=await call(db,consultant,'request',{all:true,requestId:'total',expectedCents:250000});
+ assert.equal(request.cents,250000);
+ assert.equal(db.data.get('se7EjaCommissionRequests/'+request.id).bonusCents,50000);
+});

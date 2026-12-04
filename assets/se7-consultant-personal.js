@@ -21,8 +21,9 @@
    const section=element('section','');
    section.className='consultant-personal-card';
    const details=element('dl','');
-   for(const [label,value] of rows){
+   for(const [label,value,wide] of rows){
     const item=element('div','');
+    if(wide)item.className='consultant-personal-wide';
     item.append(element('dt',label),element('dd',value||'Não informado'));
     details.append(item);
    }
@@ -33,16 +34,21 @@
   function display(){
    const cpf=profile.cpf?.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/,'$1.$2.$3-$4');
    const birth=profile.birthDate?.replace(/^(\d{4})-(\d{2})-(\d{2})$/,'$3/$2/$1');
-   const address=profile.addressDetails?addressFields.map(([key,label])=>[label,profile.addressDetails[key]]):[['Endereço cadastrado',profile.address]];
+   const address=profile.addressDetails;
+   const addressRows=address?[
+    ['CEP',address.cep?.replace(/^(\d{5})(\d{3})$/,'$1-$2')],['Estado (UF)',address.state],
+    ['Rua',address.street,true],['Número',address.number],['Bairro',address.district],
+    ['Cidade',address.city,true]
+   ]:[['Endereço cadastrado',profile.address,true]];
    cards.replaceChildren(
     card('Identificação e contato',[
-     ['Nome completo',profile.name],['CPF',cpf],['Data de nascimento',birth],
-     ['E-mail de acesso',profile.email],['Telefone / WhatsApp',profile.phone]
+     ['Nome completo',profile.name,true],['CPF',cpf],['Data de nascimento',birth],
+     ['E-mail de acesso',profile.email,true],['Telefone / WhatsApp',profile.phone,true]
     ]),
-    card('Endereço',address),
+    card('Endereço',addressRows),
     card('Chave Pix para pagamento de comissões',[
      ['Tipo de chave Pix',Object.hasOwn(pixTypes,profile.pixType)?pixTypes[profile.pixType]:''],
-     ['Chave Pix',profile.pix]
+     ['Chave Pix',profile.pix,true]
     ])
    );
    edit.hidden=false;

@@ -78,6 +78,31 @@ function earnings(row){
  return terms.map(term=>({term,cents:row.mode==='boleto'?10000:20000,paid:row.payments?.[term]?.paid===true,requestId:row.allocations?.[term]||null}));
 }
 
+const bonusGroupSize=10;
+const bonusGroupCents=50000;
+
+async function referralBonus(db,rows,payouts,read=ref=>ref.get()){
+ const paidRows=await Promise.all(rows.docs.map(async doc=>{
+  const row=doc.data();
+  if(!earnings(row).every(entry=>entry.paid))return false;
+  if(row.mode!=='card')return true;
+  const contract=(await read(db.collection('se7EjaContracts').doc(doc.id))).data();
+  if(contract?.cardInstallments===1)return true;
+  if(contract?.cardInstallments!==2)return false;
+  const second=(await read(db.collection('financeLogs').doc('eja_'+doc.id+'_1_card_2'))).data();
+  return second?.ejaPaymentConfirmed??(second?.status==='PAGO'&&!second.asaasReview);
+ }));
+ const fullyPaid=paidRows.filter(Boolean).length;
+ const earnedGroups=Math.floor(fullyPaid/bonusGroupSize);
+ const reservedGroups=payouts.docs.reduce((total,doc)=>{
+  const row=doc.data();
+  return ['paid','requested'].includes(row.state)?total+(row.bonusGroups||0):total;
+ },0);
+ const availableGroups=Math.max(0,earnedGroups-reservedGroups);
+ return {fullyPaid,earnedGroups,reservedGroups,availableGroups,availableCents:availableGroups*bonusGroupCents,
+  progress:fullyPaid%bonusGroupSize,groupSize:bonusGroupSize,groupCents:bonusGroupCents};
+}
+
 function referralView(doc){
  const row=doc.data();
  const first=row.payments?.[1],second=row.payments?.[2];
@@ -171,6 +196,7 @@ export async function consultantAction(db,b,u){
   if(u.role!=='consultor')fail(403,'Acesso exclusivo do consultor.');
   const profile=db.collection(profiles).doc(u.uid);
   const ownRows=db.collection(referrals).where('consultantId','==',u.uid);
+  const ownRequests=db.collection(requests).where('consultantId','==',u.uid);
   if(action==='eja-consultant-pix-save'){
    const pix=clean(b.pix,150);
    if(!pix||/[\x00-\x1f\s]/.test(pix))fail(400,'Informe uma chave Pix válida.');
@@ -182,9 +208,9 @@ export async function consultantAction(db,b,u){
    return {ok:true};
   }
   if(action==='eja-consultant-dashboard'){
-   const [rows,payouts]=await Promise.all([ownRows.get(),db.collection(requests).where('consultantId','==',u.uid).get()]);
-   return {pix:u.profile.pix||'',rows:rows.docs.map(referralView).sort((a,b)=>b.at.localeCompare(a.at)),requests:payouts.docs.map(doc=>{
-    const {at,state,cents,paidAt}=doc.data();return {id:doc.id,at,state,cents,paidAt:paidAt||null};
+   const [rows,payouts]=await Promise.all([ownRows.get(),ownRequests.get()]);
+   return {pix:u.profile.pix||'',bonus:await referralBonus(db,rows,payouts),rows:rows.docs.map(referralView).sort((a,b)=>b.at.localeCompare(a.at)),requests:payouts.docs.map(doc=>{
+    const {at,state,cents,paidAt,bonusGroups,bonusCents}=doc.data();return {id:doc.id,at,state,cents,paidAt:paidAt||null,...(bonusGroups?{bonusGroups,bonusCents}: {})};
    }).sort((a,b)=>b.at.localeCompare(a.at))};
   }
   const key=validId(b.requestId);
@@ -204,7 +230,10 @@ export async function consultantAction(db,b,u){
     for(const term of available)items.push({id:doc.id,name:doc.data().name,term:term.term,cents:term.cents});
    }
    if(selected&&[...selected].some(id=>!items.some(item=>item.id===id)))fail(409,'Uma indicação selecionada já não está disponível. Atualize a lista.');
-   if(!items.length)fail(409,'Nenhuma comissão disponível para esta seleção.');
+   const bonus=selected?null:await referralBonus(db,rows,await tx.get(ownRequests),ref=>tx.get(ref));
+   const bonusGroups=bonus?.availableGroups||0;
+   const bonusCents=bonus?.availableCents||0;
+   if(!items.length&&!bonusGroups)fail(409,'Nenhuma comissão disponível para esta seleção.');
    const allocations=new Map();
    for(const item of items){
     if(!allocations.has(item.id))allocations.set(item.id,{});
@@ -214,9 +243,11 @@ export async function consultantAction(db,b,u){
    for(const doc of rows.docs){
     if(allocations.has(doc.id))tx.update(doc.ref,{allocations:{...doc.data().allocations,...allocations.get(doc.id)}});
    }
-   const cents=items.reduce((sum,item)=>sum+item.cents,0);
+   const cents=items.reduce((sum,item)=>sum+item.cents,bonusCents);
    if(cents!==b.expectedCents)fail(409,'O saldo mudou. Atualize o painel antes de confirmar.');
-   tx.create(request,{consultantId:u.uid,...(u.requestedBy?{requestedBy:u.requestedBy}:{}),consultantName:profileData.name,pix:profileData.pix,at:new Date().toISOString(),state:'requested',items,cents});
+   // Serialize bonus reservations even when two requests have no commission rows to reserve.
+   if(bonusGroups)tx.update(profile,{bonusRevision:(profileData.bonusRevision||0)+1});
+   tx.create(request,{consultantId:u.uid,...(bonusGroups?{bonusGroups,bonusCents}:{}),...(u.requestedBy?{requestedBy:u.requestedBy}:{}),consultantName:profileData.name,pix:profileData.pix,at:new Date().toISOString(),state:'requested',items,cents});
    return {id:request.id,cents};
   });
  }
@@ -250,6 +281,14 @@ export async function consultantAction(db,b,u){
    const data=new Map(refs.map(doc=>[doc.id,doc.data()]));
    if(row.items.some(item=>!data.get(item.id)?.payments?.[item.term]?.paid||data.get(item.id).allocations?.[item.term]!==request.id)){
     fail(409,'Um pagamento do aluno mudou. Confira a solicitação antes do repasse.');
+   }
+   if(row.bonusGroups){
+    const [referralsSnapshot,requestsSnapshot]=await Promise.all([
+     tx.get(db.collection(referrals).where('consultantId','==',row.consultantId)),
+     tx.get(db.collection(requests).where('consultantId','==',row.consultantId))
+    ]);
+    const bonus=await referralBonus(db,referralsSnapshot,requestsSnapshot,ref=>tx.get(ref));
+    if(bonus.reservedGroups>bonus.earnedGroups)fail(409,'Um pagamento mudou e o bônus disponível foi reduzido. Confira a solicitação antes do repasse.');
    }
    tx.update(request,{state:'paid',paidAt:new Date().toISOString(),paidBy:u.uid,receipt});
    return {ok:true};
