@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Consultores EJA — SE7</title>
-<link rel="stylesheet" href="/assets/se7-consultants.css?v=painel-compacto-1">
+<link rel="stylesheet" href="/assets/se7-consultants.css?v=progresso-bonus-1">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <script src="/assets/vendor/firebase-app-compat.js"></script>
 <script src="/assets/vendor/firebase-auth-compat.js"></script>
 <script src="/assets/se7-auth.js"></script>
 <script src="/assets/se7-consultant-artwork.js?v=galeria-previa-1"></script>
-<script src="/assets/se7-consultants.js?v=bonus-1"></script>
+<script src="/assets/se7-consultants.js?v=progresso-bonus-1"></script>
 </head>
 <body class="consultant-page">
 <aside id="consultant-sidebar" class="consultant-sidebar" hidden>
@@ -58,7 +58,16 @@
  <section id="consultant-dashboard" hidden>
   <section id="consultant-indications" class="consultant-content-card">
   <div class="consultant-summary" id="consultant-summary" aria-label="Resumo de comissões"></div>
-  <p id="consultant-bonus-status" class="consultant-bonus-note"></p>
+  <section id="consultant-bonus-progress" class="consultant-bonus-progress" hidden>
+   <div class="consultant-bonus-heading">
+    <strong>Próximo bônus de <span id="consultant-bonus-amount"></span></strong>
+    <span id="consultant-bonus-count"></span>
+   </div>
+   <div id="consultant-bonus-track" class="consultant-bonus-track" role="progressbar" aria-label="Matrículas pagas integralmente para o próximo bônus" aria-valuemin="0">
+    <span id="consultant-bonus-fill"></span>
+   </div>
+   <p class="consultant-bonus-note">Matrículas pagas integralmente</p>
+  </section>
   <div class="consultant-share">
    <a id="consultant-enrollment-url" class="consultant-button" href="/app-aluno.html?matricula=eja" target="_blank" rel="noopener"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Nova matrícula</a>
    <button id="consultant-copy-enrollment" class="consultant-button" type="button" aria-haspopup="dialog" aria-controls="consultant-share-dialog">Enviar link de matrícula</button>
@@ -109,6 +118,14 @@
  </section>
  </main>
 </div>
+<aside id="consultant-bonus-celebration" class="consultant-bonus-celebration" aria-label="Meta de bônus alcançada" hidden>
+ <div role="status">
+  <strong>Parabéns!</strong>
+  <p id="consultant-bonus-earned"></p>
+  <p id="consultant-bonus-next-step"></p>
+ </div>
+ <button id="consultant-bonus-dismiss" class="consultant-button" type="button">Fechar</button>
+</aside>
 <dialog id="consultant-personal-dialog" class="consultant-artwork-dialog consultant-personal-dialog" aria-labelledby="consultant-personal-title">
  <h2 id="consultant-personal-title">Editar dados pessoais</h2>
    <form id="consultant-personal-form" class="consultant-personal-form">

@@ -141,6 +141,31 @@
   const status=$('consultant-dashboard-status'),list=$('consultant-referrals'),summary=$('consultant-summary'),history=$('consultant-history');
   void window.SE7ConsultantArtwork.dashboard(preview,consultantName);
   let currentRequest;
+  const celebration=$('consultant-bonus-celebration');
+  const uid=firebase.auth().currentUser?.uid;
+  const milestoneKey='se7-consultant-bonus:'+uid+(preview?':preview:'+preview:'');
+  let seenMilestone=0,celebratedGroup=0,latestBonus;
+  try{seenMilestone=Number(localStorage.getItem(milestoneKey))||0;}catch{}
+  $('consultant-bonus-dismiss').onclick=()=>{
+   celebration.hidden=true;
+   celebratedGroup=0;
+   renderBonusProgress(latestBonus);
+  };
+
+  function renderBonusProgress(bonus){
+   const panel=$('consultant-bonus-progress');
+   panel.hidden=!bonus;
+   if(!bonus)return;
+   const count=celebratedGroup===bonus.earnedGroups&&!bonus.progress&&celebratedGroup
+    ?bonus.groupSize:bonus.progress;
+   $('consultant-bonus-amount').textContent=money(bonus.groupCents);
+   $('consultant-bonus-count').textContent=count+'/'+bonus.groupSize;
+   const track=$('consultant-bonus-track');
+   track.setAttribute('aria-valuenow',count);
+   track.setAttribute('aria-valuemax',bonus.groupSize);
+   $('consultant-bonus-fill').style.width=(100*count/bonus.groupSize)+'%';
+  }
+
   async function refresh(){
    const result=load?await load():await SE7.api('eja-consultant-dashboard');
    onRows?.(result.rows);
@@ -163,8 +188,18 @@
     if(state==='available'&&bonus?.availableCents)box.append(element('small','Inclui '+money(bonus.availableCents)+' de bônus'));
     return box;
    }));
-   const bonusStatus=$('consultant-bonus-status');
-   bonusStatus.textContent=bonus?'Bônus de '+money(bonus.groupCents)+' a cada '+bonus.groupSize+' indicações pagas integralmente. Progresso para o próximo bônus: '+bonus.progress+'/'+bonus.groupSize+'.':'';
+   latestBonus=bonus;
+   if(bonus?.earnedGroups>seenMilestone){
+    seenMilestone=celebratedGroup=bonus.earnedGroups;
+    try{localStorage.setItem(milestoneKey,String(seenMilestone));}catch{}
+    celebration.hidden=false;
+    $('consultant-bonus-earned').textContent='Você ganhou um bônus de '+money(bonus.groupCents)+
+     ' por mais '+bonus.groupSize+' matrículas indicadas e pagas integralmente.';
+    $('consultant-bonus-next-step').textContent=bonus.availableCents
+     ?'O bônus já pode ser solicitado em Repasses, na opção Solicitar saldo total.'
+     :'Confira o andamento do bônus em Repasses.';
+   }
+   renderBonusProgress(bonus);
    const payoutBonus=$('consultant-payout-bonus');
    payoutBonus.textContent=bonus?.availableCents?'Bônus disponível: '+money(bonus.availableCents)+'. Incluído em Solicitar saldo total.':'';
    const selected=new Set();
