@@ -132,9 +132,9 @@
   }
   try{await refreshPayouts();}catch(error){status.textContent=error.message;}
  }
- async function dashboard(root,{preview,load,onRows}={}){
+ async function dashboard(root,{preview,load,onRows,consultantName}={}){
   const status=$('consultant-dashboard-status'),pix=root.querySelector('form'),list=$('consultant-referrals'),summary=$('consultant-summary'),history=$('consultant-history');
-  void window.SE7ConsultantArtwork.dashboard(preview);
+  void window.SE7ConsultantArtwork.dashboard(preview,consultantName);
   pix.elements.pix.readOnly=Boolean(preview);
   pix.querySelector('button').hidden=Boolean(preview);
   let currentRequest;

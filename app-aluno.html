@@ -659,10 +659,14 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
         <section class="mx-auto mt-6 max-w-md rounded-2xl border border-blue-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 space-y-3">
             <h2 class="font-bold text-lg">Matrícula realizada com sucesso</h2>
             <p>O cadastro foi vinculado à sua conta de consultor.</p>
-            <p>Matrícula <strong id="mat-consultor-codigo"></strong></p>
-            <p>Senha temporária <strong id="mat-consultor-senha" class="font-mono break-all"></strong></p>
-            <p>Entregue a senha temporária diretamente ao aluno. Ele tem até 24 horas para entrar com o próprio CPF e definir a senha definitiva.</p>
-            <a class="text-blue-600 dark:text-blue-300 underline" href="/app-aluno.html" target="_blank" rel="noopener">Abrir o Portal do Aluno</a>
+            <dl class="grid gap-2 rounded-xl bg-slate-100 dark:bg-slate-800 p-3 text-sm">
+                <div><dt class="font-semibold">Número da matrícula</dt><dd id="mat-consultor-codigo"></dd></div>
+                <div><dt class="font-semibold">Usuário (CPF)</dt><dd id="mat-consultor-usuario"></dd></div>
+                <div><dt class="font-semibold">Senha temporária</dt><dd id="mat-consultor-senha" class="font-mono break-all"></dd></div>
+            </dl>
+            <p>O aluno deve abrir o Portal do Aluno, entrar com o CPF e a senha temporária e criar a senha definitiva. A senha temporária vale por 24 horas.</p>
+            <a id="mat-consultor-portal" class="block text-blue-600 dark:text-blue-300 underline" href="/app-aluno.html" target="_blank" rel="noopener noreferrer">Abrir o Portal do Aluno</a>
+            <a id="mat-consultor-enviar" class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-center font-semibold text-white" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Enviar ao aluno</a>
         </section>
     </div>
 
@@ -1353,6 +1357,33 @@ let cancelarIdentidadeAluno = null;
             }
         }
 
+        function mostrarMatriculaAssistida({student,temporaryPassword},cpf,whatsapp) {
+            const id=nome=>document.getElementById('mat-consultor-'+nome);
+            const usuario=cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/,'$1.$2.$3-$4');
+            id('codigo').textContent=student.code;
+            id('usuario').textContent=usuario;
+            id('senha').textContent=temporaryPassword;
+
+            const digits=whatsapp.replace(/\D/g,'');
+            const phone=/^[1-9]\d{9,10}$/.test(digits)?'55'+digits:/^55[1-9]\d{9,10}$/.test(digits)?digits:'';
+            const mensagem=[
+                'Sua matrícula na EJA Prova Única do SE7 foi realizada com sucesso!',
+                '',
+                'Número da matrícula: '+student.code,
+                'Usuário (CPF): '+usuario,
+                'Senha temporária: '+temporaryPassword,
+                '',
+                'Acesse o Portal do Aluno: '+id('portal').href,
+                'Entre com seu CPF e a senha temporária. O portal vai pedir que você crie sua senha definitiva.',
+                'A senha temporária vale por 24 horas.'
+            ].join('\n');
+            const link=new URL('https://wa.me/'+phone);
+            link.searchParams.set('text',mensagem);
+            id('enviar').href=link.href;
+            document.getElementById('matricula-screen').style.display='none';
+            document.getElementById('mat-sucesso-consultor').hidden=false;
+        }
+
         async function efetivarMatriculaOnline() {
             const nome = document.getElementById('mat-nome').value.trim();
             const diaNasc = document.getElementById('mat-nasc-dia').value;
@@ -1440,10 +1471,7 @@ let cancelarIdentidadeAluno = null;
 
                 if(matriculaAssistida){
                     const criado=await SE7.api('eja-consultant-enroll',{student:novoAlunoData});
-                    document.getElementById('mat-consultor-codigo').textContent=criado.student.code;
-                    document.getElementById('mat-consultor-senha').textContent=criado.temporaryPassword;
-                    document.getElementById('matricula-screen').style.display='none';
-                    document.getElementById('mat-sucesso-consultor').hidden=false;
+                    mostrarMatriculaAssistida(criado,cpf,whatsapp);
                     window.parent.postMessage({type:'se7-consultant-enrollment-saved'},location.origin);
                     return;
                 }

@@ -54,7 +54,7 @@ const firebaseConfig = {
    let initial=first;
    enrollment(true);
    const onRows=SE7ConsultantShell.start({name:first.name,photo:first.photo,uid:preview,preview:true});
-   await SE7Consultants.dashboard(panel,{preview,onRows,load:()=>{
+   await SE7Consultants.dashboard(panel,{preview,onRows,consultantName:first.name,load:()=>{
     if(!initial)return getDashboard();
     const result=initial;initial=null;return result;
    }});
@@ -77,7 +77,7 @@ const firebaseConfig = {
    status.textContent='';
    enrollment(false);
    const onRows=SE7ConsultantShell.start({name:profile.nome,photo:profile.photo,uid:profile.uid});
-   await SE7Consultants.dashboard(panel,{onRows});
+   await SE7Consultants.dashboard(panel,{onRows,consultantName:profile.nome});
   }else if(role==='financeiro'||role==='master'){
    const panel=$('consultant-management');panel.hidden=false;
    const toggle=$('consultant-account-toggle'),menu=$('consultant-account-menu');

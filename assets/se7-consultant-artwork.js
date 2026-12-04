@@ -149,14 +149,26 @@
   ctx.font='bold '+Math.max(1,Math.round(footer*.45))+'px Arial';
   ctx.fillText('WhatsApp '+number,canvas.width/2,canvas.height-footer/2,canvas.width*.92);
  }
- function shareEnrollmentLink(){
+ function shareEnrollmentLink(consultantName){
   const link=$('consultant-enrollment-url'),status=$('consultant-copy-status'),fallback=$('consultant-copy-fallback');
   const dialog=$('consultant-share-dialog');
   const whatsapp=$('consultant-share-whatsapp');
   $('consultant-copy-enrollment').onclick=()=>{
    status.textContent='';
    fallback.hidden=true;
-   whatsapp.href='https://wa.me/?text='+encodeURIComponent('Matrícula EJA · SE7\n'+link.href);
+   const name=consultantName?.trim();
+   const message=[
+    name?'Olá! Meu nome é '+name+' e faço parte da equipe de consultores da SE7.':'Olá! Aqui é da equipe de consultores da SE7.',
+    '',
+    'Para efetivar sua matrícula na EJA Prova Única, preencha a ficha neste link:',
+    link.href,
+    '',
+    'Na pergunta “Como você ficou sabendo do curso?”, selecione “Indicação de consultor”.',
+    name?'No campo “Quem indicou?”, procure e selecione meu nome: '+name+'.':'No campo “Quem indicou?”, selecione o nome do consultor que indicou o curso.',
+    '',
+    'Se precisar de ajuda para preencher a ficha, pode falar comigo.'
+   ].join('\n');
+   whatsapp.href='https://wa.me/?text='+encodeURIComponent(message);
    dialog.showModal();
   };
   $('consultant-copy-link').onclick=async()=>{
@@ -172,10 +184,10 @@
    }
   };
  }
- async function dashboard(preview){
+ async function dashboard(preview,consultantName){
   const artwork=(operation,id)=>preview?SE7.api('eja-consultant-preview',{consultantId:preview,operation:'artwork-'+operation,id}):
    SE7.api('eja-consultant-artwork-'+operation,{id});
-  shareEnrollmentLink();
+  shareEnrollmentLink(consultantName);
   const root=$('consultant-artwork'),phone=root.querySelector('[name=artwork-phone]');
   const list=root.querySelector('[data-artwork-list]'),status=root.querySelector('[role=status]');
   const dialog=$('consultant-artwork-preview'),previewStatus=dialog.querySelector('[role=status]');
