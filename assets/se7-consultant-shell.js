@@ -23,6 +23,34 @@
   }
  }
 
+ async function offerNotifications(uid,openNotifications) {
+  if(!navigator.serviceWorker||!('PushManager' in window)||!('Notification' in window)||
+     Notification.permission==='denied')return;
+  const key='se7-consultant-push-welcome:'+uid;
+  try{if(localStorage.getItem(key))return;}catch{}
+  const remember=()=>{try{localStorage.setItem(key,'1');}catch{}};
+  try{
+   const registration=await navigator.serviceWorker.getRegistration(location.pathname);
+   const subscription=await registration?.pushManager.getSubscription();
+   if(subscription&&(await SE7.api('matriz-push-status',{endpoint:subscription.endpoint})).enabled){
+    remember();
+    return;
+   }
+  }catch{
+   // The activation button can retry the subscription when the user taps it.
+  }
+  const dialog=$('consultant-push-welcome');
+  dialog.addEventListener('close',remember,{once:true});
+  $('consultant-push-welcome-activate').onclick=event=>{
+   event.stopPropagation();
+   remember();
+   dialog.close();
+   openNotifications();
+   $('se7-matriz-push-toggle').click();
+  };
+  dialog.showModal();
+ }
+
  function start({name,photo,uid,preview=false}) {
   const sidebar=$('consultant-sidebar'),menu=$('consultant-menu-toggle'),backdrop=$('consultant-menu-backdrop');
   const tabs=[...sidebar.querySelectorAll('[data-consultant-section]')];
@@ -127,6 +155,7 @@
   if(!preview){
    edit.hidden=false;
    $('se7-matriz-push-toggle').hidden=false;
+   void offerNotifications(uid,()=>panel(bell,notice,true));
    mark.onclick=()=>{
     lastRead=alerts[0]?.at||lastRead;
     try{localStorage.setItem(storageKey,lastRead);}catch{}
