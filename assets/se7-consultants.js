@@ -132,11 +132,9 @@
   }
   try{await refreshPayouts();}catch(error){status.textContent=error.message;}
  }
- async function dashboard(root,{preview,load,onRows,consultantName}={}){
+ async function dashboard(root,{preview,load,onRows,consultantName,operation=(name,data)=>SE7.api('eja-consultant-'+name,data)}={}){
   const status=$('consultant-dashboard-status'),pix=root.querySelector('form'),list=$('consultant-referrals'),summary=$('consultant-summary'),history=$('consultant-history');
   void window.SE7ConsultantArtwork.dashboard(preview,consultantName);
-  pix.elements.pix.readOnly=Boolean(preview);
-  pix.querySelector('button').hidden=Boolean(preview);
   let currentRequest;
   async function refresh(){
    const result=load?await load():await SE7.api('eja-consultant-dashboard');
@@ -164,27 +162,27 @@
     await busy(button,status,async()=>{
      const fingerprint=JSON.stringify([all,ids.slice().sort()]);
      if(!currentRequest||currentRequest.fingerprint!==fingerprint)currentRequest={fingerprint,id:crypto.randomUUID()};
-     await SE7.api('eja-consultant-request',{ids,all,expectedCents:cents,requestId:currentRequest.id});
+     await operation('request',{ids,all,expectedCents:cents,requestId:currentRequest.id});
      currentRequest=null;await refresh();
     });
    };
-   const {table:node,body}=table([...(preview?[]:['Selecionar']),'Aluno','Matrícula','Pagamento','Situação','Disponível',...(preview?[]:['Solicitar'])]);
+   const {table:node,body}=table(['Selecionar','Aluno','Matrícula','Pagamento','Situação','Disponível','Solicitar']);
    for(const row of result.rows){
     const tr=body.insertRow(),check=element('input');check.type='checkbox';check.disabled=!balance(row);check.setAttribute('aria-label','Selecionar '+row.name);
     check.onchange=()=>check.checked?selected.add(row.id):selected.delete(row.id);
-    if(!preview)tr.insertCell().append(check);
+    tr.insertCell().append(check);
     for(const value of [row.name,date(row.at),row.method,row.status,money(balance(row))])tr.insertCell().textContent=value;
-    const button=action('Por aluno',request([row.id]));button.disabled=!balance(row);if(!preview)tr.insertCell().append(button);
+    const button=action('Por aluno',request([row.id]));button.disabled=!balance(row);tr.insertCell().append(button);
    }
    const all=action('Solicitar saldo total',request([],true));all.disabled=!available;
    const some=action('Solicitar selecionados',button=>request([...selected])(button));some.disabled=!available;
    mobileLabels(node);
    const empty=element('p','Nenhuma matrícula indicada ainda.');empty.className='consultant-empty';
-   list.replaceChildren(...(preview?[]:[all,some]),result.rows.length?node:empty);
+   list.replaceChildren(all,some,result.rows.length?node:empty);
    payments(history,result.requests,false,refresh,status);
   }
   pix.onsubmit=event=>{
-   event.preventDefault();if(preview)return;void busy(pix.querySelector('button'),status,async()=>{await SE7.api('eja-consultant-pix-save',{pix:pix.elements.pix.value});await refresh();});
+   event.preventDefault();void busy(pix.querySelector('button'),status,async()=>{await operation('pix-save',{pix:pix.elements.pix.value});await refresh();});
   };
   $('consultant-refresh').onclick=event=>busy(event.currentTarget,status,refresh);
   try{await refresh();}catch(error){status.textContent=error.message;}

@@ -157,16 +157,16 @@ test('lista do Master inclui dados dos consultores ativos e inativos',async()=>{
  assert.deepEqual((await call(db,masterUser,'list')).rows,[row]);
 });
 
-test('somente o Master consulta o painel de um consultor ativo e somente em leitura',async()=>{
+test('somente o Master opera funções permitidas de um consultor ativo',async()=>{
  const db=await setup();
  const preview=(user,operation='dashboard',consultantId=consultant.uid)=>
   consultantPreview(db,{operation,consultantId},user);
  await assert.rejects(preview(financeUser),{status:403});
  await assert.rejects(preview(consultant),{status:403});
  await assert.rejects(preview(masterUser,'dashboard',other.uid),{status:404});
- await assert.rejects(preview(masterUser,'pix-save'),{status:400});
+ await assert.rejects(preview(masterUser,'payout-save'),{status:400});
  const own=await call(db,consultant,'dashboard');
- assert.deepEqual(await preview(masterUser),{...own,name:'Consultor A',photo:''});
+ assert.deepEqual(await preview(masterUser),{...own,name:'Consultor A',photo:'',email:''});
  db.data.set('se7EjaConsultantArtwork/published',{title:'Publicado',published:true,createdAt:at});
  db.data.set('se7EjaConsultantArtwork/draft',{title:'Rascunho',published:false,createdAt:at});
  assert.deepEqual((await preview(masterUser,'artwork-list')).rows.map(row=>row.id),['published']);
@@ -187,4 +187,24 @@ test('avisos mostram só matrículas indicadas pelo próprio consultor e foto s�
  assert.equal(db.data.get('se7EjaConsultants/'+other.uid).photo,undefined);
  await call(db,consultant,'photo-save',{photo:''});
  assert.equal(db.data.get('se7EjaConsultants/'+consultant.uid).photo,'');
+});
+
+test('Master altera foto e Pix, e solicita repasse em nome do consultor com autoria preservada',async()=>{
+ const db=await setup();
+ const operate=(operation,data={})=>consultantPreview(db,{...data,operation,consultantId:consultant.uid},masterUser);
+ const photo='data:image/jpeg;base64,'+Buffer.from([255,216,255,217]).toString('base64');
+ await operate('photo-save',{photo});
+ await operate('pix-save',{pix:'nova@example.test'});
+ assert.equal((await operate('dashboard')).photo,photo);
+ assert.equal((await operate('dashboard')).pix,'nova@example.test');
+ assert.equal(db.data.get('se7EjaConsultants/'+other.uid).pix,undefined);
+ await payment(db,1,true);
+ const req=await operate('request',{ids:['student-a'],expectedCents:10000,requestId:'master-request'});
+ const saved=db.data.get('se7EjaCommissionRequests/'+req.id);
+ assert.equal(saved.consultantId,consultant.uid);
+ assert.equal(saved.requestedBy,masterUser.uid);
+ assert.equal(saved.state,'requested');
+ assert.equal(saved.pix,'nova@example.test');
+ assert.deepEqual((await call(db,consultant,'dashboard')).requests.map(row=>row.id),[req.id]);
+ await assert.rejects(operate('request',{ids:['student-a'],expectedCents:10000,requestId:'duplicate'}),{status:409});
 });

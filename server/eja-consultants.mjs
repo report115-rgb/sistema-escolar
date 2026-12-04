@@ -93,11 +93,17 @@ export async function consultantPreview(db,b,actor){
  const viewer={uid,role:'consultor',profile};
  if(b.operation==='dashboard'){
   const dashboard=await consultantAction(db,{action:'eja-consultant-dashboard'},viewer);
-  return {...dashboard,name:profile.name,photo:profile.photo||''};
+  return {...dashboard,name:profile.name,photo:profile.photo||'',email:profile.email||''};
  }
  if(b.operation==='artwork-list')return consultantArtworkAction(db,{action:'eja-consultant-artwork-list'},viewer);
  if(b.operation==='artwork-get')return consultantArtworkAction(db,{action:'eja-consultant-artwork-get',id:b.id},viewer);
- fail(400,'Operação de consulta inválida.');
+ if(b.operation==='alerts')return consultantAction(db,{action:'eja-consultant-alerts'},viewer);
+ if(b.operation==='pix-save')return consultantAction(db,{action:'eja-consultant-pix-save',pix:b.pix},viewer);
+ if(b.operation==='photo-save')return consultantAction(db,{action:'eja-consultant-photo-save',photo:b.photo},viewer);
+ if(b.operation==='request')return consultantAction(db,{
+  action:'eja-consultant-request',ids:b.ids,all:b.all,expectedCents:b.expectedCents,requestId:b.requestId
+ },{...viewer,requestedBy:actor.uid});
+ fail(400,'Operação do consultor inválida.');
 }
 
 export async function consultantAction(db,b,u){
@@ -169,7 +175,7 @@ export async function consultantAction(db,b,u){
    }
    const cents=items.reduce((sum,item)=>sum+item.cents,0);
    if(cents!==b.expectedCents)fail(409,'O saldo mudou. Atualize o painel antes de confirmar.');
-   tx.create(request,{consultantId:u.uid,consultantName:profileData.name,pix:profileData.pix,at:new Date().toISOString(),state:'requested',items,cents});
+   tx.create(request,{consultantId:u.uid,...(u.requestedBy?{requestedBy:u.requestedBy}:{}),consultantName:profileData.name,pix:profileData.pix,at:new Date().toISOString(),state:'requested',items,cents});
    return {id:request.id,cents};
   });
  }

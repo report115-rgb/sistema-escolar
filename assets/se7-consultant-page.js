@@ -31,6 +31,20 @@ const firebaseConfig = {
   });
  }
 
+ function passwordRecovery(email,forConsultant=false){
+  const button=$('consultant-change-password');
+  button.hidden=!email;
+  button.onclick=async()=>{
+   if(button.disabled)return;
+   if(forConsultant&&!confirm('Enviar o link de troca de senha ao e-mail do consultor?'))return;
+   button.disabled=true;
+   try{
+    await SE7.recover(email);
+    status.textContent='Enviamos um link para alterar a senha no e-mail cadastrado.';
+   }catch(error){status.textContent=error.message;}finally{button.disabled=false;}
+  };
+ }
+
  try{
   const {role,profile}=await SE7.api('session');
   const preview=new URLSearchParams(location.search).get('visualizar');
@@ -42,7 +56,8 @@ const firebaseConfig = {
     sessionStorage.removeItem('se7_consultant_return');
     location.replace(path==='/matriz-se7-index.html'?path:'/index.html');
    };
-   const getDashboard=()=>SE7.api('eja-consultant-preview',{consultantId:preview,operation:'dashboard'});
+   const operation=(name,data={})=>SE7.api('eja-consultant-preview',{...data,consultantId:preview,operation:name});
+   const getDashboard=()=>operation('dashboard');
    const first=await getDashboard();
    $('consultant-title').textContent='Painel do consultor · '+first.name;
    $('consultant-preview-status').hidden=false;
@@ -50,8 +65,9 @@ const firebaseConfig = {
    status.textContent='';
    let initial=first;
    enrollment(preview);
-   const onRows=SE7ConsultantShell.start({name:first.name,photo:first.photo,uid:preview,preview:true});
-   await SE7Consultants.dashboard(panel,{preview,onRows,consultantName:first.name,load:()=>{
+   passwordRecovery(first.email,true);
+   const onRows=SE7ConsultantShell.start({name:first.name,photo:first.photo,uid:preview,preview:true,operation});
+   await SE7Consultants.dashboard(panel,{preview,onRows,operation,consultantName:first.name,load:()=>{
     if(!initial)return getDashboard();
     const result=initial;initial=null;return result;
    }});
@@ -60,15 +76,7 @@ const firebaseConfig = {
   const logout=$('consultant-logout');logout.hidden=false;
   logout.onclick=async()=>{await window.SE7MatrizPush?.disable().catch(()=>{});await firebase.auth().signOut();location.replace('/');};
   if(role==='consultor'){
-   const changePassword=$('consultant-change-password');changePassword.hidden=false;
-   changePassword.onclick=async()=>{
-    if(changePassword.disabled)return;
-    changePassword.disabled=true;
-    try{
-     await SE7.recover(firebase.auth().currentUser?.email);
-     status.textContent='Enviamos um link para alterar sua senha no e-mail cadastrado.';
-    }catch(error){status.textContent=error.message;}finally{changePassword.disabled=false;}
-   };
+   passwordRecovery(firebase.auth().currentUser?.email);
    const panel=$('consultant-dashboard');panel.hidden=false;
    $('consultant-title').textContent='Minhas indicações · '+profile.nome;
    status.textContent='';
