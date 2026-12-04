@@ -38,7 +38,7 @@
 <script src="/assets/se7-whatsapp.js"></script>
     <!-- EmailJS SDK para Disparo de E-mails -->
     
-    <link rel="stylesheet" href="/assets/se7-matriz.css">
+    <link rel="stylesheet" href="/assets/se7-matriz.css?v=consultor-acesso-1">
     <script>try { document.documentElement.classList.toggle('dark', localStorage.getItem('se7-matriz-theme') !== 'light'); } catch {}</script>
     <style>
         ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -1739,12 +1739,13 @@ atualizarSituacaoDiplomaEJA();
         </div>
     </dialog>
 
-    <section class="mt-4 space-y-2">
-        <div class="flex flex-wrap gap-2 items-center justify-between">
+    <section class="se7-consultant-requests mt-4 space-y-2">
+        <div class="se7-consultant-request-header">
             <h4 class="font-bold text-sm">Solicitações de primeiro acesso · Consultores EJA</h4>
             <button type="button" class="consultant-button" onclick="carregarPrimeirosAcessosConsultores()">Atualizar</button>
         </div>
-        <div id="consultant-access-pending" class="text-xs space-y-2" role="status"></div>
+        <p id="consultant-access-status" role="status"></p>
+        <div id="consultant-access-pending"></div>
     </section>
 
     <div class="mt-4">
@@ -2693,25 +2694,53 @@ async function alternarBloqueioPortal(id){if(!usuarioMasterAtivo())return;const 
         async function carregarPrimeirosAcessosConsultores(){
             if(!usuarioMasterAtivo())return;
             const list=document.getElementById('consultant-access-pending');
-            list.textContent='Consultando solicitações…';
+            const status=document.getElementById('consultant-access-status');
+            status.textContent='Consultando solicitações…';
             try{
                 const {rows}=await SE7.api('eja-consultant-access-pending');
+                if(!usuarioMasterAtivo())return;
                 list.replaceChildren();
-                if(!rows.length){list.textContent='Nenhuma solicitação de consultor pendente.';return;}
+                status.textContent=rows.length?'':'Nenhuma solicitação de consultor pendente.';
+                const field=(label,value,wide=false)=>{
+                    const item=document.createElement('div');
+                    if(wide)item.className='se7-consultant-request-wide';
+                    const term=document.createElement('dt'),description=document.createElement('dd');
+                    term.textContent=label;
+                    description.textContent=value||'Não informado';
+                    item.append(term,description);
+                    return item;
+                };
                 for(const row of rows){
-                    const card=document.createElement('div');
-                    card.className='border rounded-lg p-3 flex flex-wrap gap-2 items-center justify-between';
-                    const info=document.createElement('span');
-                    const submitted=new Date(row.createdAt).toLocaleString('pt-BR',{timeZone:'America/Fortaleza'});
-                    info.textContent=row.name+' · '+row.email+' · '+submitted;
-                    const details=document.createElement('details'),heading=document.createElement('summary'),data=document.createElement('p');
+                    const card=document.createElement('article');
+                    card.className='se7-consultant-request-card';
+                    const name=document.createElement('h5');
+                    name.textContent=row.name;
+                    const info=document.createElement('dl');
+                    const date=new Date(row.createdAt);
+                    const submitted=Number.isFinite(+date)?date.toLocaleString('pt-BR',{timeZone:'America/Fortaleza'}):'';
+                    info.append(field('E-mail',row.email,true),field('Enviada em',submitted,true));
+                    const details=document.createElement('details'),heading=document.createElement('summary');
                     heading.textContent='Conferir dados cadastrais';
-                    data.textContent='CPF: '+(row.cpf||'Não informado')+' · Nascimento: '+(row.birthDate?row.birthDate.split('-').reverse().join('/'):'Não informado')+' · Endereço: '+(row.address||'Não informado');
+                    const data=document.createElement('dl');
+                    const cpf=(row.cpf||'').replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/,'$1.$2.$3-$4');
+                    const birthDate=row.birthDate?.replace(/^(\d{4})-(\d{2})-(\d{2})$/,'$3/$2/$1');
+                    data.append(field('CPF',cpf),field('Data de nascimento',birthDate));
+                    const address=row.addressDetails;
+                    if(address){
+                        const cep=address.cep?.replace(/^(\d{5})(\d{3})$/,'$1-$2');
+                        data.append(field('Rua',address.street,true),field('Número',address.number),
+                            field('Bairro',address.district),field('Cidade',address.city),
+                            field('Estado',address.state),field('CEP',cep));
+                    }else{
+                        data.append(field('Endereço',row.address,true));
+                    }
                     details.append(heading,data);
-                    card.append(info,details);
+                    const actions=document.createElement('div');
+                    actions.className='se7-consultant-request-actions';
+                    card.append(name,info,details,actions);
                     for(const [decision,label] of [['approve','Aprovar'],['reject','Rejeitar']]){
                         const button=document.createElement('button');
-                        button.type='button';button.className='consultant-button';button.textContent=label;
+                        button.type='button';button.className='consultant-button se7-consultant-request-'+decision;button.textContent=label;
                         button.onclick=async()=>{
                             if(!confirm(label+' a solicitação de '+row.name+'?'))return;
                             for(const control of card.querySelectorAll('button'))control.disabled=true;
@@ -2723,11 +2752,11 @@ async function alternarBloqueioPortal(id){if(!usuarioMasterAtivo())return;const 
                                 for(const control of card.querySelectorAll('button'))control.disabled=false;
                             }
                         };
-                        card.append(button);
+                        actions.append(button);
                     }
                     list.append(card);
                 }
-            }catch(error){list.textContent=error.message;}
+            }catch(error){status.textContent=error.message;}
         }
 
 // --- FUNÇÃO DE WHATSAPP PARA O PRIMEIRO ACESSO ---
