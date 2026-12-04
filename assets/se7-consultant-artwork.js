@@ -134,20 +134,23 @@
   if(!/^[1-9]{2}(?:9\d{8}|[2-5]\d{7})$/.test(digits))throw Error('Informe um WhatsApp válido com DDD.');
   return '('+digits.slice(0,2)+') '+digits.slice(2,-4)+'-'+digits.slice(-4);
  }
- function drawPersonalized(canvas,image,number){
+ function drawPersonalized(canvas,image,number='',consultantName=''){
   const width=image.naturalWidth,height=image.naturalHeight;
   const scale=Math.min(1,1920/Math.max(width,height));
-  canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale);
+  const artHeight=Math.round(height*scale);
+  canvas.width=Math.round(width*scale);
+  const footer=number?Math.max(34,Math.round(canvas.width*.14)):0;
+  canvas.height=artHeight+footer;
   const ctx=canvas.getContext('2d');
-  const footer=Math.min(canvas.height*.25,canvas.width*.115);
-  const artScale=(canvas.height-footer)/height;
-  const artWidth=width*artScale;
-  ctx.fillStyle='#07162a';ctx.fillRect(0,0,canvas.width,canvas.height);
-  ctx.drawImage(image,(canvas.width-artWidth)/2,0,artWidth,canvas.height-footer);
-  ctx.fillStyle='#0c3655';ctx.fillRect(0,canvas.height-footer,canvas.width,footer);
+  ctx.drawImage(image,0,0,canvas.width,artHeight);
+  if(!footer)return;
+  ctx.fillStyle='#0c3655';ctx.fillRect(0,artHeight,canvas.width,footer);
   ctx.fillStyle='#e8faff';ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.font='bold '+Math.max(1,Math.round(footer*.45))+'px Arial';
-  ctx.fillText('WhatsApp '+number,canvas.width/2,canvas.height-footer/2,canvas.width*.92);
+  const name=consultantName?'Consultor: '+consultantName:'Consultor EJA';
+  ctx.font='bold '+Math.round(footer*.24)+'px Arial';
+  ctx.fillText(name,canvas.width/2,artHeight+footer*.33,canvas.width*.92);
+  ctx.font='bold '+Math.round(footer*.29)+'px Arial';
+  ctx.fillText('WhatsApp '+number,canvas.width/2,artHeight+footer*.69,canvas.width*.92);
  }
  function shareEnrollmentLink(consultantName){
   const link=$('consultant-enrollment-url'),status=$('consultant-copy-status'),fallback=$('consultant-copy-fallback');
@@ -188,9 +191,70 @@
   const artwork=(operation,id)=>preview?SE7.api('eja-consultant-preview',{consultantId:preview,operation:'artwork-'+operation,id}):
    SE7.api('eja-consultant-artwork-'+operation,{id});
   shareEnrollmentLink(consultantName);
-  const root=$('consultant-artwork'),phone=root.querySelector('[name=artwork-phone]');
+  const root=$('consultant-artwork');
   const list=root.querySelector('[data-artwork-list]'),status=root.querySelector('[role=status]');
   const dialog=$('consultant-artwork-preview'),previewStatus=dialog.querySelector('[role=status]');
+  const phone=dialog.querySelector('[name=artwork-phone]'),canvas=dialog.querySelector('canvas');
+  const download=$('consultant-artwork-download');
+  let current,sequence=0;
+  const currentName=()=>$('consultant-account-name')?.textContent.trim()||consultantName?.trim()||'';
+  function refreshPreview(){
+   if(!current?.image)return;
+   let number='';
+   previewStatus.textContent='';
+   if(phone.value.trim()){
+    try{number=brazilianWhatsApp(phone.value);}
+    catch(error){previewStatus.textContent=error.message;}
+   }
+   drawPersonalized(canvas,current.image,number,currentName());
+   download.disabled=!number;
+  }
+  phone.oninput=refreshPreview;
+  dialog.addEventListener('close',()=>{
+   if(dialog.open)return;
+   sequence++;
+   current=null;
+   canvas.width=canvas.height=0;
+   canvas.hidden=true;
+  });
+  download.onclick=()=>{
+   if(download.disabled||!current?.image)return;
+   const {piece}=current;
+   refreshPreview();
+   if(download.disabled)return;
+   canvas.toBlob(blob=>{
+    if(!blob){previewStatus.textContent='Não foi possível baixar a imagem.';return;}
+    const url=URL.createObjectURL(blob),link=node('a');
+    link.href=url;
+    const file=piece.title.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'')||'peca-SE7';
+    link.download=file+(piece.carousel?'-card-'+piece.carousel.position:'')+'.png';
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+   },'image/png');
+  };
+
+  async function openPiece(piece){
+   const id=++sequence;
+   current={piece};
+   phone.value='';
+   phone.disabled=download.disabled=true;
+   canvas.hidden=true;
+   $('consultant-artwork-title').textContent=piece.title+(piece.carousel?' · Card '+piece.carousel.position:'');
+   previewStatus.textContent='Carregando imagem…';
+   if(!dialog.open)dialog.showModal();
+   try{
+    const {image}=await artwork('get',piece.id);
+    const original=await loadImage('data:image/jpeg;base64,'+image);
+    if(id!==sequence||!dialog.open)return;
+    current.image=original;
+    canvas.hidden=false;
+    phone.disabled=false;
+    refreshPreview();
+   }catch(error){
+    if(id===sequence&&dialog.open)previewStatus.textContent=error.message;
+   }
+  }
+
   try{
    const {rows}=await artwork('list');
    if(!rows.length){list.textContent='Nenhuma peça disponível no momento.';return;}
@@ -204,29 +268,10 @@
      if(key)groups.set(key,entry);
      list.append(entry);
     }
-    entry.append(button(key?'Personalizar e baixar card '+piece.carousel.position:'Personalizar e baixar',async control=>{
-     control.disabled=true;status.textContent='';
-     try{
-      const number=brazilianWhatsApp(phone.value);
-      const {image}=await artwork('get',piece.id);
-      const original=await loadImage('data:image/jpeg;base64,'+image);
-      const canvas=dialog.querySelector('canvas');
-      drawPersonalized(canvas,original,number);
-      $('consultant-artwork-title').textContent=piece.title;
-      previewStatus.textContent='';
-      $('consultant-artwork-download').onclick=()=>{
-       canvas.toBlob(blob=>{
-        if(!blob){previewStatus.textContent='Não foi possível baixar a imagem.';return;}
-        const url=URL.createObjectURL(blob),link=node('a');
-        link.href=url;
-        link.download=(piece.title.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'')||'peca-SE7')+(key?'-card-'+piece.carousel.position:'')+'.png';
-        link.click();
-        setTimeout(()=>URL.revokeObjectURL(url),60000);
-       },'image/png');
-      };
-      if(!dialog.open)dialog.showModal();
-     }catch(error){status.textContent=error.message;}finally{control.disabled=false;}
-    }));
+    const view=button(key?'Ver card '+piece.carousel.position:'Ver imagem',()=>openPiece(piece));
+    view.setAttribute('aria-haspopup','dialog');
+    view.setAttribute('aria-controls','consultant-artwork-preview');
+    entry.append(view);
    }
   }catch(error){status.textContent=error.message;}
  }
