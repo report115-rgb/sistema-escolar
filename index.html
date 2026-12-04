@@ -1741,7 +1741,7 @@ atualizarSituacaoDiplomaEJA();
 
     <section class="se7-consultant-requests mt-4 space-y-2">
         <div class="se7-consultant-request-header">
-            <h4 class="font-bold text-sm">Solicitações de primeiro acesso · Consultores EJA</h4>
+            <h4 class="font-bold text-sm">Solicitações para aprovação</h4>
             <button type="button" class="consultant-button" onclick="carregarPrimeirosAcessosConsultores()">Atualizar</button>
         </div>
         <p id="consultant-access-status" role="status"></p>
@@ -2700,7 +2700,7 @@ async function alternarBloqueioPortal(id){if(!usuarioMasterAtivo())return;const 
                 const {rows}=await SE7.api('eja-consultant-access-pending');
                 if(!usuarioMasterAtivo())return;
                 list.replaceChildren();
-                status.textContent=rows.length?'':'Nenhuma solicitação de consultor pendente.';
+                status.textContent=rows.length?'':'Nenhuma solicitação para aprovação.';
                 const field=(label,value,wide=false)=>{
                     const item=document.createElement('div');
                     if(wide)item.className='se7-consultant-request-wide';
@@ -2718,7 +2718,8 @@ async function alternarBloqueioPortal(id){if(!usuarioMasterAtivo())return;const 
                     const info=document.createElement('dl');
                     const date=new Date(row.createdAt);
                     const submitted=Number.isFinite(+date)?date.toLocaleString('pt-BR',{timeZone:'America/Fortaleza'}):'';
-                    info.append(field('E-mail',row.email,true),field('Enviada em',submitted,true));
+                    info.append(field('Acesso solicitado',row.accessLabel,true),field('E-mail',row.email,true),
+                        field('Enviada em',submitted,true));
                     const details=document.createElement('details'),heading=document.createElement('summary');
                     heading.textContent='Conferir dados cadastrais';
                     const data=document.createElement('dl');

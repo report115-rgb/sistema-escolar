@@ -177,7 +177,7 @@ export async function consultantAction(db,b,u){
   const rows=await db.collection(profiles).where('accessState','==','pending').get();
   return {rows:rows.docs.map(doc=>{
    const {name,email,cpf,address,addressDetails,birthDate,createdAt}=doc.data();
-   return {id:doc.id,name,email,cpf:cpf||'',address:address||'',addressDetails:addressDetails||null,birthDate:birthDate||'',createdAt};
+   return {id:doc.id,name,email,accessLabel:'Consultor EJA',cpf:cpf||'',address:address||'',addressDetails:addressDetails||null,birthDate:birthDate||'',createdAt};
   }).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))};
  }
  if(action==='eja-consultant-access-approve'||action==='eja-consultant-access-reject'){
