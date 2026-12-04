@@ -149,9 +149,17 @@
   ctx.font='bold '+Math.max(1,Math.round(footer*.45))+'px Arial';
   ctx.fillText('WhatsApp '+number,canvas.width/2,canvas.height-footer/2,canvas.width*.92);
  }
- function copyEnrollmentLink(){
+ function shareEnrollmentLink(){
   const link=$('consultant-enrollment-url'),status=$('consultant-copy-status'),fallback=$('consultant-copy-fallback');
-  $('consultant-copy-enrollment').onclick=async()=>{
+  const dialog=$('consultant-share-dialog');
+  const whatsapp=$('consultant-share-whatsapp');
+  $('consultant-copy-enrollment').onclick=()=>{
+   status.textContent='';
+   fallback.hidden=true;
+   whatsapp.href='https://wa.me/?text='+encodeURIComponent('Matrícula EJA · SE7\n'+link.href);
+   dialog.showModal();
+  };
+  $('consultant-copy-link').onclick=async()=>{
    try{
     await navigator.clipboard.writeText(link.href);
     fallback.hidden=true;
@@ -167,7 +175,7 @@
  async function dashboard(preview){
   const artwork=(operation,id)=>preview?SE7.api('eja-consultant-preview',{consultantId:preview,operation:'artwork-'+operation,id}):
    SE7.api('eja-consultant-artwork-'+operation,{id});
-  copyEnrollmentLink();
+  shareEnrollmentLink();
   const root=$('consultant-artwork'),phone=root.querySelector('[name=artwork-phone]');
   const list=root.querySelector('[data-artwork-list]'),status=root.querySelector('[role=status]');
   const dialog=$('consultant-artwork-preview'),previewStatus=dialog.querySelector('[role=status]');
