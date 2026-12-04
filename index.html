@@ -218,6 +218,7 @@
 <script src="/assets/se7-consultants.js?v=cep-nascimento-1" defer></script>
     <link rel="stylesheet" href="/assets/se7-matriz-mobile.css?v=sino-1">
     <script src="/assets/se7-matriz-mobile.js?v=matriz-se7-1" defer></script>
+    <script src="/assets/se7-matriz-push.js?v=1" defer></script>
 </head>
 <body class="se7-suite se7-matriz bg-gray-100 dark:bg-slate-900 text-gray-800 dark:text-gray-100 font-sans antialiased min-h-screen flex flex-col transition-colors duration-300 pb-16">    
 
@@ -502,7 +503,7 @@
             </div>
 
             <div class="se7-account-header">
-                <div id="header-live-clock" class="se7-account-clock">Carregando relógio...</div><div class="se7-master-alerts" id="se7-master-alerts" hidden><button type="button" id="se7-master-alert-trigger" aria-label="Central de notificações Master" aria-expanded="false" aria-controls="se7-master-alert-panel"><i class="fa-solid fa-bell"></i><span id="se7-master-alert-count" hidden></span></button><div id="se7-master-alert-panel" hidden role="region" aria-label="Pendências do Master"><div class="flex items-center justify-between gap-3 mb-2"><strong>Notificações e pendências</strong><button type="button" id="se7-master-alert-clear" class="text-xs font-semibold px-2 py-1 rounded-lg bg-slate-700 text-slate-100 hover:bg-slate-600">Limpar todas</button></div><div id="se7-master-alert-list">Nenhum aviso pendente.</div></div></div><span id="header-user-display" hidden></span><span id="se7-header-role" hidden></span>
+                <div id="header-live-clock" class="se7-account-clock">Carregando relógio...</div><div class="se7-master-alerts" id="se7-master-alerts" hidden><button type="button" id="se7-master-alert-trigger" aria-label="Central de notificações Master" aria-expanded="false" aria-controls="se7-master-alert-panel"><i class="fa-solid fa-bell"></i><span id="se7-master-alert-count" hidden></span></button><div id="se7-master-alert-panel" hidden role="region" aria-label="Pendências do Master"><div class="flex items-center justify-between gap-3 mb-2"><strong>Notificações e pendências</strong><button type="button" id="se7-master-alert-clear" class="text-xs font-semibold px-2 py-1 rounded-lg bg-slate-700 text-slate-100 hover:bg-slate-600">Limpar todas</button></div><div id="se7-master-alert-list">Nenhum aviso pendente.</div><button type="button" id="se7-matriz-push-toggle" class="mt-3 w-full px-3 py-2 rounded-lg bg-slate-700 text-slate-100 text-sm">Ativar notificações neste dispositivo</button><p id="se7-matriz-push-status" role="status"></p></div></div><span id="header-user-display" hidden></span><span id="se7-header-role" hidden></span>
                 <div class="se7-account-anchor"><button type="button" id="se7-account-trigger" aria-label="Abrir menu da minha conta" aria-expanded="false" aria-controls="se7-account-menu"><i class="fa-solid fa-user" aria-hidden="true"></i></button>
                 <div id="se7-account-menu" hidden><div id="se7-account-identity"></div>
                 <button type="button" data-account-action="profile"><i class="fa-solid fa-user-pen"></i> Editar cadastro</button>
@@ -2131,6 +2132,7 @@ atualizarSituacaoDiplomaEJA();
  const legacyPayments='se7-master-pagamentos-vistos',legacyEja='se7-master-eja-dispensados';
  const readSet=key=>{try{return new Set(JSON.parse(localStorage.getItem(key)||'[]'));}catch{return new Set();}};
  const storeSet=(key,set)=>{try{localStorage.setItem(key,JSON.stringify([...set]));}catch(e){console.warn('Não foi possível memorizar notificações.',e);}};
+ let pushRows=[],pushFeedChecked=0,pushFeedBusy=false;
  let ejaNotifications=[],payments=[],cleared={},stateRef,stateUnsubscribe,paymentsUnsubscribe,uid='',loaded=false,saving=false,paymentsDay='';
  const paymentDay=value=>{
   const raw=String(value||''),br=raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
@@ -2148,7 +2150,7 @@ atualizarSituacaoDiplomaEJA();
   }
   stateUnsubscribe?.();stateUnsubscribe=null;
   paymentsUnsubscribe?.();paymentsUnsubscribe=null;paymentsDay='';payments=[];
-  uid=current;cleared={};loaded=false;stateRef=null;
+  uid=current;pushRows=[];pushFeedChecked=0;cleared={};loaded=false;stateRef=null;
   if(!uid)return;
   watchPayments();
   stateRef=db.collection('config').doc('masterAlertState_'+uid);
@@ -2182,10 +2184,38 @@ atualizarSituacaoDiplomaEJA();
  ];
  function isAlert(el){if(!el||el.hidden||el.style.display==='none')return false;if(el.id==='se7-review-justifications')return el.dataset.se7ReviewAlert==='pending';const v=getComputedStyle(el);return v.display!=='none'&&v.visibility!=='hidden'&&v.opacity!=='0';}
  function navigate(item){if(!accessible())return;const tabButton=document.querySelector('#main-tabs-nav button[onclick*="'+item.tab+'"]');if(tabButton&&typeof openTab==='function')openTab({currentTarget:tabButton},item.tab);if(item.sub&&typeof openSubTab==='function'){const subButton=document.querySelector('button[onclick*="'+item.sub+'"]');if(subButton)openSubTab({currentTarget:subButton},item.sub);}if(item.action==='justification')document.getElementById(item.id)?.click();panel.hidden=true;button.setAttribute('aria-expanded','false');}
+ const routes={
+  course:{tab:'tab-settings',sub:'subtab-courses'},
+  consultant:{tab:'tab-settings',sub:'subtab-teachers'},
+  missing:{tab:'tab-gestion-students'},document:entries[0],justification:entries[1],
+  payment:{tab:'tab-student-finance'},
+  eja:{tab:'tab-gestao-eja'}
+ };
+ function openPush(category){
+  if(Object.hasOwn(routes,category)){
+   navigate(routes[category]);
+   if(category==='consultant'){
+    carregarPrimeirosAcessosConsultores();
+    document.getElementById('consultant-access-pending')?.scrollIntoView({block:'nearest'});
+   }
+   return;
+  }
+  panel.hidden=false;button.setAttribute('aria-expanded','true');update();
+ }
+ window.addEventListener('se7:matriz-push-open',event=>openPush(event.detail.category));
+ function refreshPushFeed(){
+  if(!uid||pushFeedBusy||Date.now()-pushFeedChecked<60000)return;
+  const owner=uid;pushFeedBusy=true;pushFeedChecked=Date.now();
+  SE7.api('matriz-push-feed').then(({rows})=>{
+   if(uid!==owner)return;
+   pushRows=rows;update();
+  }).catch(()=>{}).finally(()=>{pushFeedBusy=false;});
+ }
  function update(){
   watchClearState();
   const allowed=accessible();root.hidden=!allowed;
   if(!allowed){panel.hidden=true;button.setAttribute('aria-expanded','false');list.replaceChildren();count.hidden=true;return;}
+  refreshPushFeed();
   const localSeen=readSet(localKey()),oldPayments=readSet(legacyPayments),oldEja=readSet(legacyEja);
   const clearDay=cleared.day||'',today=SE7CalendarState.today();
   const pendingKeys=new Set(cleared.pending||[]),paidKeys=new Set(cleared.payments||[]);
@@ -2226,7 +2256,9 @@ atualizarSituacaoDiplomaEJA();
    itemButton('Pagamento confirmado · '+studentName+' · R$ '+amount,()=>dismiss(key));
   }
   for(const n of ejaPending)itemButton('EJA · '+(n.studentName||'Aluno')+' · '+(n.message||'Novo aviso'),()=>dismiss(ejaKey(n)));
-  const qty=pending.length+newPayments.length+ejaPending.length;
+  const feed=pushRows.filter(item=>item.at>(cleared.before||'')&&!localSeen.has(item.id));
+  for(const item of feed)itemButton(item.title,()=>{dismiss(item.id);openPush(item.category);});
+  const qty=pending.length+newPayments.length+ejaPending.length+feed.length;
   if(!qty){const empty=document.createElement('p');empty.textContent='Nenhuma nova notificação.';list.append(empty);}
   count.hidden=!qty;count.textContent=String(qty);button.classList.toggle('se7-has-master-alerts',qty>0);
   button.setAttribute('aria-label','Central de notificações Master'+(qty?' · '+qty+' nova(s) notificação(ões)':''));
@@ -6086,6 +6118,8 @@ async function executarBaixaManualComDetalhes(financeLogId) {
             dataPagamento: dataFormatada,
             formaPagamento: formaPagamento
         });
+
+        SE7.api('matriz-push-manual-payment',{id:financeLogId}).catch(()=>{});
 
         // Atualiza a lista local na hora para refletir na interface sem atrasos
         const itemLocal = financeLogs.find(f => f.id === financeLogId);

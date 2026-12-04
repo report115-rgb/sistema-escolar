@@ -1,3 +1,4 @@
+import {matrizPushAction,publishMatrizPush} from '../server/matriz-push.mjs';
 import {academicRegister} from '../server/academic-registers.mjs';
 import {consultantArtworkAction} from '../server/eja-consultant-artwork.mjs';
 import {needsEnrollmentPolo,enrollmentPoloIds,publicEnrollmentPolo} from '../server/public-enrollment-polo.mjs';
@@ -174,6 +175,16 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
   }catch(e){await auth.deleteUser(uid).catch(()=>{});await ref.delete().catch(()=>{});await db.collection('se7EjaReferrals').doc(ref.id).delete().catch(()=>{});await db.collection('se7EjaContracts').doc(ref.id).delete().catch(()=>{});await idx.delete();throw e;}
  }
  const u=delegated||await identity(auth,db,req);req.se7AuditIdentity=u;if(u.role==='preceptor'&&action!=='session'&&!action.startsWith('internship-'))fail(403,'Acesso exclusivo ao ambiente de estágio.');await limits(db,req,'gateway:'+u.uid);
+ if(action==='matriz-push-manual-payment'){
+  if(!['master','financeiro'].includes(u.role))fail(403,'Acesso restrito.');
+  const invoice=await db.collection('financeLogs').doc(validId(b.id)).get();
+  const row=invoice.data();
+  if(row?.dataPagamento&&!row.asaasPaymentId&&/^PAGO(?:$|\s*\()/i.test(row.status||'')){
+   await publishMatrizPush(db,auth,'payment',invoice.id+':'+row.dataPagamento);
+  }
+  return {ok:true};
+ }
+ if(action.startsWith('matriz-push-'))return matrizPushAction(db,b,u);
  if(u.role==='consultor'&&action==='session')return {role:u.role,profile:{uid:u.uid,nome:u.profile.name,perfil:u.role}};
  if(action.startsWith('eja-consultant-artwork-'))return consultantArtworkAction(db,b,u);
  if(action.startsWith('eja-consultant-'))return consultantAction(db,b,u);
@@ -636,7 +647,22 @@ const auditActionNames={'renegotiation-begin':'Confirmou renegociação de mensa
 export async function dispatch(services,req,b){
  delete req.se7AuditIdentity;delete req.se7PortalAdmin;
  const record=async(result,failed=false)=>{const u=req.se7AuditIdentity;if(failed||b.action==='audit-clear'&&result?.more||!mutationAction(b.action,b)||result?.duplicate||['audit-event','transfer-authorization-list'].includes(b.action)||!u||!['master','secretaria','professor','financeiro','totem','preceptor'].includes(u.role))return;const action=String(b.action||'').slice(0,100),details=[];for(const key of ['id','uid','poloId','teacherId','classId','studentId','examId','planId','paymentId'])if(typeof b[key]==='string'&&/^[A-Za-z0-9_-]{1,150}$/.test(b[key]))details.push(key+': '+b[key]);if(action==='portal-admin'){const a=req.se7PortalAdmin;details.push('Acesso administrativo ao portal', 'Operação: '+(a?.action||b.operation||''));if(a)details.push('Aluno: '+a.studentId);if(b.operation==='open'&&b.studentId)details.push('Aluno: '+b.studentId);if(b.operation==='close'&&result?.studentId)details.push('Aluno: '+result.studentId);for(const k of ['type','id','tab','date','term'])if(typeof b.payload?.[k]==='string'||typeof b.payload?.[k]==='number')details.push(k+': '+String(b.payload[k]).replace(/[\x00-\x1f<>]/g,'').slice(0,120));}if(result?.id&&!b.id)details.push('id: '+String(result.id).slice(0,150));if(action==='audit-clear')details.push('Registros removidos neste lote: '+result.removed);if(action==='exam-save')details.push(b.state==='final'?'Finalizada':'Rascunho');if(result?.duplicate)details.push('Operação já registrada; sem duplicação');const now=new Date();try{await services.db.collection('systemLogs').add({dataHora:now.toLocaleString('pt-BR',{timeZone:'America/Fortaleza'}),createdAt:now.toISOString(),usuario:u.profile?.nome||u.name||u.email||u.uid,perfil:u.role.toUpperCase(),modulo:action==='portal-admin'?'Portal do Aluno / Acesso administrativo':action.startsWith('academic-document-')?'Secretaria Acadêmica / Documentos':action.startsWith('exam-')?'Gestão de Avaliações':action.startsWith('asaas-')?'Financeiro / Asaas':action.startsWith('email-')?'E-mails':action.startsWith('notices-')?'Avisos':action.startsWith('staff-')?'Acessos':'Sistema / '+action,acao:(failed?'Não concluído: ':'Concluído: ')+(auditActionNames[action]||action)+(details.length?' • '+details.join(' • '):''),actorUid:u.uid,actionKey:action==='portal-admin'?b.callAction:action,origem:'servidor'});}catch{console.warn('SE7: não foi possível gravar o registro de auditoria.');}};
- try{const result=await dispatchOperation(services,req,b);await record(result);return result;}catch(error){await record(null,true);throw error;}
+ try{const result=await dispatchOperation(services,req,b);await record(result);
+  const action=b.action;
+  const identity=req.se7AuditIdentity;
+  const event=action==='course-save'&&!b.id ? ['course',result.id,'Novo curso cadastrado · '+result.course.name]
+   : action==='eja-consultant-access-request' ? ['consultant',result.requestId]
+   : action==='signup' ? ['missing',result.student?.id]
+   : action==='eja-enrollment-save'&&!b.studentId ? ['missing',result.id]
+   : ['documents','documents-submit'].includes(action) ? ['document',result.submissionId]
+   : action==='attendance-justification-save' ? ['justification',result.justification?.id]
+   : action==='eja-schedule'&&result.scheduled ? ['eja',identity?.studentId+':schedule:'+b.date]
+   : ['eja-exam-finish','eja-exam-submit-subject'].includes(action)&&result.attempt?.state==='finished' ?
+     ['eja',identity?.studentId+':finish:'+result.attempt.finishedAt]
+   : null;
+  if(event)await publishMatrizPush(services.db,services.auth,...event);
+  if(action==='eja-consultant-access-request')return {ok:true};
+  return result;}catch(error){await record(null,true);throw error;}
 }
 
 export default async function handler(req,res){

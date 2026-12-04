@@ -38,7 +38,7 @@ export async function requestConsultantAccess(db,auth,b){
  catch(error){if(error.code==='auth/email-already-exists')fail(409,'Já existe uma conta ou solicitação para este e-mail.');throw error;}
  try{await db.runTransaction(async tx=>{tx.create(ref,{name,email,...personal,active:false,accessState:'pending',createdAt:new Date().toISOString()});});}
  catch(error){await auth.deleteUser(uid).catch(()=>{});throw error;}
- return {ok:true};
+ return {ok:true,requestId:uid};
 }
 
 export async function consultantCatalog(db){
