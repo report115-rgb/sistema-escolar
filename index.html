@@ -335,19 +335,14 @@
             </div>
             <div>
                 <label class="block text-xs font-semibold mb-1 text-gray-700 dark:text-gray-300">Turma</label>
-                <select id="float-cal-class" onchange="renderizarCalendarioFlutuanteResultado()" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-xs dark:bg-slate-900 dark:text-white">
+                <select id="float-cal-class" onchange="atualizarSemestresCalendarioFlutuante()" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-xs dark:bg-slate-900 dark:text-white">
                     <option value="">Selecione o curso primeiro...</option>
                 </select>
             </div>
             <div>
                 <label class="block text-xs font-semibold mb-1 text-gray-700 dark:text-gray-300">Semestre</label>
-                <select id="float-cal-semester" onchange="renderizarCalendarioFlutuanteResultado()" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-xs dark:bg-slate-900 dark:text-white">
-                    <option value="2026/2" selected>2026/2 (2º Semestre)</option>
-                    <option value="2026/1">2026/1 (1º Semestre)</option>
-                    <option value="2025/1">2025/1 (1º Semestre)</option>
-                    <option value="2025/2">2025/2 (2º Semestre)</option>
-                    <option value="2027/1">2027/1 (1º Semestre)</option>
-                    <option value="2027/2">2027/2 (2º Semestre)</option>
+                <select id="float-cal-semester" disabled onchange="renderizarCalendarioFlutuanteResultado()" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-xs dark:bg-slate-900 dark:text-white">
+                    <option value="">Selecione a turma primeiro...</option>
                 </select>
             </div>
         </div>
@@ -2433,8 +2428,7 @@ function abrirModalCalendarioFlutuante() {
     }
 
     // Limpa as turmas e resultados ao abrir
-    document.getElementById('float-cal-class').innerHTML = '<option value="">Selecione o curso primeiro...</option>';
-    document.getElementById('float-cal-result-container').innerHTML = `<p class="text-xs text-gray-400 text-center py-8">Selecione o curso e a turma acima para visualizar o calendário acadêmico.</p>`;
+    atualizarTurmasCalendarioFlutuante();
 
     modal.style.display = 'flex';
 }
@@ -2456,24 +2450,62 @@ function atualizarTurmasCalendarioFlutuante() {
     const selectTurma = document.getElementById('float-cal-class');
     if (!selectTurma) return;
 
-    selectTurma.innerHTML = '<option value="">Selecione a turma...</option>';
-
-    if (!cursoId) {
-        document.getElementById('float-cal-result-container').innerHTML = `<p class="text-xs text-gray-400 text-center py-8">Selecione o curso e a turma acima para visualizar o calendário acadêmico.</p>`;
-        return;
+    const turmas = cursoId ? turmasCalendarioFlutuante().filter(t => String(t.courseId) === cursoId) : [];
+    const mensagem = !cursoId ? 'Selecione o curso primeiro...' :
+        turmas.length ? 'Selecione a turma...' : 'Nenhuma turma cadastrada para este curso';
+    selectTurma.replaceChildren(new Option(mensagem, ''));
+    for (const turma of turmas) {
+        selectTurma.add(new Option(turma.code ? turma.name + ' (' + turma.code + ')' : turma.name, turma.id));
     }
 
-    if (typeof classes !== 'undefined') {
-        const turmasFiltradas = turmasCalendarioFlutuante().filter(t => String(t.courseId) === String(cursoId));
-        if (turmasFiltradas.length === 0) {
-            selectTurma.innerHTML = '<option value="">Nenhuma turma cadastrada para este curso</option>';
-        } else {
-            turmasFiltradas.forEach(t => {
-                selectTurma.insertAdjacentHTML('beforeend', `<option value="${t.id}">${t.name} (${t.code || ''})</option>`);
-            });
+    atualizarSemestresCalendarioFlutuante();
+}
+
+function semestreDataCalendarioFlutuante(data) {
+    if (typeof data !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return '';
+    const dia = new Date(data + 'T12:00:00Z');
+    if (!Number.isFinite(+dia) || dia.toISOString().slice(0, 10) !== data) return '';
+    return data.slice(0, 4) + (dia.getUTCMonth() < 6 ? '/1' : '/2');
+}
+
+function programacaoCalendarioFlutuante() {
+    const cursoId = document.getElementById('float-cal-course').value;
+    const turmaId = document.getElementById('float-cal-class').value;
+    const programacao = new Map();
+    if (!cursoId || !turmaId || !turmasCalendarioFlutuante().some(t => String(t.id) === turmaId && String(t.courseId) === cursoId)) return programacao;
+
+    for (const evento of academicCalendars) {
+        if (String(evento.classId) !== turmaId || (evento.courseId && String(evento.courseId) !== cursoId) || !Array.isArray(evento.dates)) continue;
+        const cadastrado = String(evento.semestre || '').trim().replace('.', '/');
+        for (const dataIso of evento.dates) {
+            const semestre = semestreDataCalendarioFlutuante(dataIso);
+            if (!semestre || (cadastrado && cadastrado !== semestre)) continue;
+            if (!programacao.has(semestre)) programacao.set(semestre, []);
+            programacao.get(semestre).push({dataIso, subject: evento.subject, description: evento.description || 'Aula programada'});
         }
     }
+    return programacao;
+}
 
+function atualizarSemestresCalendarioFlutuante() {
+    const select = document.getElementById('float-cal-semester');
+    const anterior = select.value;
+    const programacao = programacaoCalendarioFlutuante();
+    const semestres = [...programacao.keys()].sort();
+    const atual = semestreDataCalendarioFlutuante(SE7CalendarState.today());
+    select.replaceChildren(new Option(
+        document.getElementById('float-cal-class').value ? 'Nenhum semestre cadastrado' : 'Selecione a turma primeiro...', ''
+    ));
+    select.disabled = !semestres.length;
+    if (semestres.length) {
+        select.replaceChildren();
+        for (const semestre of semestres) {
+            const status = semestre < atual ? 'Encerrado' : semestre === atual ? 'Em andamento' : 'Programado';
+            select.add(new Option(semestre + ' · ' + status, semestre));
+        }
+        select.value = programacao.has(anterior) ? anterior : programacao.has(atual) ? atual :
+            semestres.filter(semestre => semestre < atual).at(-1) || semestres[0];
+    }
     renderizarCalendarioFlutuanteResultado();
 }
 
@@ -2493,8 +2525,9 @@ function renderizarCalendarioFlutuanteResultado() {
         return;
     }
 
-    if (typeof academicCalendars === 'undefined' || academicCalendars.length === 0) {
-        container.innerHTML = `<p class="text-xs text-gray-400 text-center py-8">Nenhum calendário acadêmico cadastrado no sistema.</p>`;
+    const listaAulasPlana = programacaoCalendarioFlutuante().get(semestreSelecionado);
+    if (!listaAulasPlana) {
+        container.innerHTML = '<p class="text-xs text-gray-400 text-center py-8">Nenhuma programação cadastrada para esta turma.</p>';
         return;
     }
 
@@ -2522,30 +2555,6 @@ function renderizarCalendarioFlutuanteResultado() {
 
     const anoStr = semestreSelecionado.split('/')[0];
     
-    // Filtra os eventos da turma e semestre selecionados
-    const eventosTurma = academicCalendars.filter(ev => 
-        ev.classId === turmaId && (!ev.semestre || ev.semestre === semestreSelecionado)
-    );
-
-    if (eventosTurma.length === 0) {
-        container.innerHTML = `<p class="text-xs text-amber-600 dark:text-amber-400 text-center py-8 font-semibold">Nenhuma aula programada para esta turma no semestre ${semestreSelecionado}.</p>`;
-        return;
-    }
-
-    // 2. Extrai e aplaina todas as datas individuais de todos os eventos para uma única lista plana
-    let listaAulasPlana = [];
-    eventosTurma.forEach(ev => {
-        if (ev.dates && Array.isArray(ev.dates)) {
-            ev.dates.forEach(dataIso => {
-                listaAulasPlana.push({
-                    dataIso: dataIso, // Formato "AAAA-MM-DD"
-                    subject: ev.subject,
-                    description: ev.description || 'Aula programada'
-                });
-            });
-        }
-    });
-
     // 3. ORDENAÇÃO CRONOLÓGICA PERFEITA (Do dia mais antigo para o mais recente)
     listaAulasPlana.sort((a, b) => a.dataIso.localeCompare(b.dataIso));
 
@@ -3465,6 +3474,7 @@ document.getElementById('input-inst-inep').value = data.inep || '';
             db.collection("academicCalendars").onSnapshot((snapshot) => {
                 academicCalendars = [];
                 snapshot.forEach(doc => academicCalendars.push({ id: doc.id, ...doc.data() }));
+                if (document.getElementById('modal-calendario-flutuante').style.display === 'flex') atualizarSemestresCalendarioFlutuante();
                 preencherDataReferenciaCalendario(true);
                 atualizarDisciplinasPorTurmaCalendario();
                 renderizarCalendarioSemestralAdmin();
