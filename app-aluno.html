@@ -658,7 +658,7 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
     <div id="mat-sucesso-consultor" class="fixed inset-0 z-[80] overflow-auto bg-slate-100 dark:bg-slate-950 p-4 text-slate-800 dark:text-slate-100" hidden>
         <section class="mx-auto mt-6 max-w-md rounded-2xl border border-blue-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 space-y-3">
             <h2 class="font-bold text-lg">Matrícula realizada com sucesso</h2>
-            <p>O cadastro foi vinculado à sua conta de consultor.</p>
+            <p>O cadastro foi vinculado ao consultor responsável.</p>
             <dl class="grid gap-2 rounded-xl bg-slate-100 dark:bg-slate-800 p-3 text-sm">
                 <div><dt class="font-semibold">Número da matrícula</dt><dd id="mat-consultor-codigo"></dd></div>
                 <div><dt class="font-semibold">Usuário (CPF)</dt><dd id="mat-consultor-usuario"></dd></div>
@@ -1051,7 +1051,9 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
         let isAlunoEJA = false;
         let eventosCalendarioCache = [];
 
-        const matriculaAssistida=window.parent!==window&&new URLSearchParams(location.search).get('matricula')==='consultor';
+        const parametrosMatricula=new URLSearchParams(location.search);
+        const matriculaAssistida=window.parent!==window&&parametrosMatricula.get('matricula')==='consultor';
+        const consultorSelecionado=matriculaAssistida?parametrosMatricula.get('consultor'):null;
         window.addEventListener('DOMContentLoaded', async () => {
             window.addEventListener('resize',ajustarNomeCarteirinha);
             ajustarAlturaAcessoAluno();
@@ -1082,13 +1084,15 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
                 const welcome=document.getElementById('welcome-screen');
                 try{
                     const session=await SE7.api('session');
-                    if(session.role!=='consultor')throw new Error('Entre como consultor para realizar a matrícula.');
+                    if(session.role!=='consultor'&&!(session.role==='master'&&consultorSelecionado))throw new Error('Entre como consultor ou selecione um consultor no Matriz.');
                     welcome.style.display='none';
                     document.getElementById('login-screen').style.display='none';
                     document.getElementById('mat-voltar').style.visibility='hidden';
                     document.getElementById('mat-senha').parentElement.hidden=true;
                     document.getElementById('mat-whatsapp-opt-in').closest('label').hidden=true;
-                    document.getElementById('mat-ficha-instrucoes').textContent='Preencha os dados do aluno. A matrícula será vinculada à sua conta de consultor.';
+                    document.getElementById('mat-ficha-instrucoes').textContent=session.role==='master'
+                        ?'Preencha os dados do aluno. A matrícula será vinculada ao consultor selecionado.'
+                        :'Preencha os dados do aluno. A matrícula será vinculada à sua conta de consultor.';
                     document.getElementById('mat-submit').textContent='Finalizar matrícula';
                     document.getElementById('matricula-screen').style.display='flex';
                     popularSelectsDataNascimento();
@@ -1470,7 +1474,7 @@ let cancelarIdentidadeAluno = null;
                 };
 
                 if(matriculaAssistida){
-                    const criado=await SE7.api('eja-consultant-enroll',{student:novoAlunoData});
+                    const criado=await SE7.api('eja-consultant-enroll',{student:novoAlunoData,...(consultorSelecionado?{consultantId:consultorSelecionado}:{})});
                     mostrarMatriculaAssistida(criado,cpf,whatsapp);
                     window.parent.postMessage({type:'se7-consultant-enrollment-saved'},location.origin);
                     return;

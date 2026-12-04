@@ -316,7 +316,6 @@ body.consultant-page {font-family:Arial,Helvetica,sans-serif}
  --consultant-action-hover:#168cff;
 }
 .consultant-page .consultant-button,
-.consultant-page .consultant-sidebar nav button,
 .consultant-page .consultant-share #consultant-enrollment-url,
 .consultant-page .consultant-share #consultant-copy-enrollment,
 .consultant-page #consultant-share-dialog #consultant-share-whatsapp {
@@ -329,13 +328,36 @@ body.consultant-page {font-family:Arial,Helvetica,sans-serif}
  box-sizing:border-box;
 }
 .consultant-page .consultant-button:hover:not(:disabled):not([aria-disabled="true"]),
-.consultant-page .consultant-sidebar nav button:hover,
 .consultant-page .consultant-share #consultant-enrollment-url:hover:not([aria-disabled="true"]),
 .consultant-page .consultant-share #consultant-copy-enrollment:hover,
 .consultant-page #consultant-share-dialog #consultant-share-whatsapp:hover {
  background:var(--consultant-action-hover);
 }
+/* Match the Matriz navigation while keeping blue for actions inside each section. */
+.consultant-page .consultant-sidebar nav button {
+ position:relative;gap:11px;width:100%;min-height:44px;padding:11px 12px;
+ border:1px solid transparent;border-radius:8px;background:transparent;color:#c0d5ef;
+ font-size:.875rem;font-weight:500;line-height:1.25;box-shadow:none;
+ transition:background .16s,color .16s;
+}
+.consultant-page .consultant-sidebar nav button i {width:23px;flex:none;font-size:17px}
+.consultant-page .consultant-sidebar nav button:hover {background:#0e2a49;color:#fff}
 .consultant-page .consultant-sidebar nav button[aria-current="page"] {
- box-shadow:inset 4px 0 #89e8ff;
- border-color:#89e8ff;
+ background:linear-gradient(100deg,#0a427e,#113862);border-color:#19538a;color:#fff;
+}
+.consultant-page .consultant-sidebar nav button[aria-current="page"]::before {
+ content:'';position:absolute;left:-1px;top:8px;bottom:8px;width:3px;
+ border-radius:4px;background:#38c7ff;box-shadow:0 0 9px #2996ff80;
+}
+.consultant-page .consultant-topbar {
+ display:flex;flex-wrap:nowrap;justify-content:flex-start;
+}
+.consultant-page .consultant-topbar > strong {
+ flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.consultant-page .consultant-topbar-actions {margin-inline-start:0}
+@media(max-width:480px) {
+ .consultant-page .consultant-topbar {gap:.375rem;padding-inline:.625rem}
+ .consultant-page .consultant-topbar > strong {font-size:clamp(.6875rem,3.2vw,.875rem)}
+ .consultant-page .consultant-topbar-actions {gap:.375rem}
 }
