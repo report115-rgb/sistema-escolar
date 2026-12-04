@@ -483,7 +483,7 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
     <div id="matricula-screen" class="app-screen fixed inset-0 z-50 bg-slate-100 dark:bg-slate-950 flex flex-col justify-between p-4 text-slate-800 dark:text-slate-100 overflow-y-auto" style="display: none;">
         <div class="max-w-lg w-full mx-auto space-y-4 my-auto py-6">
             <div class="flex items-center justify-between">
-                <button onclick="mudarTelaComTransicao('matricula-screen', 'welcome-screen')" class="w-10 h-10 bg-slate-200 dark:bg-slate-800 rounded-xl flex items-center justify-center text-sm transition active:scale-95">
+                <button id="mat-voltar" onclick="mudarTelaComTransicao('matricula-screen', 'welcome-screen')" class="w-10 h-10 bg-slate-200 dark:bg-slate-800 rounded-xl flex items-center justify-center text-sm transition active:scale-95">
                     <i class="fa-solid fa-arrow-left"></i>
                 </button>
                 <h2 class="font-bold text-base">Ficha de Matrícula Online</h2>
@@ -493,7 +493,7 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
             <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl shadow-xl border border-slate-200 dark:border-slate-800 space-y-4">
                 <div class="bg-blue-50 dark:bg-blue-950/40 p-3.5 rounded-2xl border border-blue-200 dark:border-blue-800 text-xs text-blue-900 dark:text-blue-200 space-y-1">
                     <p class="font-bold flex items-center"><i class="fa-solid fa-circle-info mr-1.5 text-blue-600"></i> Sistema Integrado:</p>
-                    <p class="text-[11px]">Preencha sua ficha completa abaixo. O e-mail é opcional. O WhatsApp e os demais campos são obrigatórios. Os dados serão salvos diretamente no sistema e seu acesso será liberado na hora.</p>
+                    <p id="mat-ficha-instrucoes" class="text-[11px]">Preencha sua ficha completa abaixo. O e-mail é opcional. O WhatsApp e os demais campos são obrigatórios. Os dados serão salvos diretamente no sistema e seu acesso será liberado na hora.</p>
                 </div>
 
                 <!-- DADOS PESSOAIS -->
@@ -648,11 +648,22 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
                 </div>
 
                 <label class="flex items-start gap-2 text-xs mt-3 text-slate-600 dark:text-slate-300"><input type="checkbox" id="mat-whatsapp-opt-in" class="mt-1"><span>Autorizo receber avisos desta instituição sobre matrícula e provas pelo WhatsApp. Posso cancelar essa autorização no aplicativo ou respondendo PARAR.</span></label>
-                <button onclick="efetivarMatriculaOnline()" class="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-lg shadow-emerald-500/30 transition active:scale-95 text-sm mt-4">
+                <button id="mat-submit" onclick="efetivarMatriculaOnline()" class="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-lg shadow-emerald-500/30 transition active:scale-95 text-sm mt-4">
                     Finalizar Matrícula e Acessar Portal
                 </button>
             </div>
         </div>
+    </div>
+
+    <div id="mat-sucesso-consultor" class="fixed inset-0 z-[80] overflow-auto bg-slate-100 dark:bg-slate-950 p-4 text-slate-800 dark:text-slate-100" hidden>
+        <section class="mx-auto mt-6 max-w-md rounded-2xl border border-blue-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 space-y-3">
+            <h2 class="font-bold text-lg">Matrícula realizada com sucesso</h2>
+            <p>O cadastro foi vinculado à sua conta de consultor.</p>
+            <p>Matrícula <strong id="mat-consultor-codigo"></strong></p>
+            <p>Senha temporária <strong id="mat-consultor-senha" class="font-mono break-all"></strong></p>
+            <p>Entregue a senha temporária diretamente ao aluno. Ele tem até 24 horas para entrar com o próprio CPF e definir a senha definitiva.</p>
+            <a class="text-blue-600 dark:text-blue-300 underline" href="/app-aluno.html" target="_blank" rel="noopener">Abrir o Portal do Aluno</a>
+        </section>
     </div>
 
     <!-- MODAL DE SUCESSO DA MATRÍCULA -->
@@ -1036,6 +1047,7 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
         let isAlunoEJA = false;
         let eventosCalendarioCache = [];
 
+        const matriculaAssistida=window.parent!==window&&new URLSearchParams(location.search).get('matricula')==='consultor';
         window.addEventListener('DOMContentLoaded', async () => {
             window.addEventListener('resize',ajustarNomeCarteirinha);
             ajustarAlturaAcessoAluno();
@@ -1062,6 +1074,31 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
             }
 
             if(window.SE7AdminPortal?.active){popularSelectsDataNascimento();return;}
+            if(matriculaAssistida){
+                const welcome=document.getElementById('welcome-screen');
+                try{
+                    const session=await SE7.api('session');
+                    if(session.role!=='consultor')throw new Error('Entre como consultor para realizar a matrícula.');
+                    welcome.style.display='none';
+                    document.getElementById('login-screen').style.display='none';
+                    document.getElementById('mat-voltar').style.visibility='hidden';
+                    document.getElementById('mat-senha').parentElement.hidden=true;
+                    document.getElementById('mat-whatsapp-opt-in').closest('label').hidden=true;
+                    document.getElementById('mat-ficha-instrucoes').textContent='Preencha os dados do aluno. A matrícula será vinculada à sua conta de consultor.';
+                    document.getElementById('mat-submit').textContent='Finalizar matrícula';
+                    document.getElementById('matricula-screen').style.display='flex';
+                    popularSelectsDataNascimento();
+                    await carregarCursosNoSelect();
+                }catch(error){
+                    const message=document.createElement('p');
+                    message.className='px-6 py-10 text-center';
+                    message.textContent=error.message;
+                    welcome.style.display='none';
+                    document.getElementById('login-screen').style.display='none';
+                    document.body.append(message);
+                }
+                return;
+            }
             await carregarConfiguracaoInstituicao();
             popularSelectsDataNascimento();
 
@@ -1213,7 +1250,7 @@ let cancelarIdentidadeAluno = null;
         let consultantCatalogPromise;
         function updateEjaReferral(){
             const course=document.getElementById('mat-curso-select');
-            const single=course.selectedOptions[0]?.dataset.ejaSingle==='true';
+            const single=!matriculaAssistida&&course.selectedOptions[0]?.dataset.ejaSingle==='true';
             const source=document.getElementById('mat-eja-source');
             const select=document.getElementById('mat-eja-consultant');
             const status=document.getElementById('mat-eja-referral-status');
@@ -1264,6 +1301,7 @@ let cancelarIdentidadeAluno = null;
                 publicEnrollmentCatalog=await SE7.api('catalog',{},false);
                 select.replaceChildren(new Option('Selecione um curso',''));
                 for(const course of publicEnrollmentCatalog.courses){
+                    if(matriculaAssistida&&!course.hasConsultantReferral)continue;
                     const name=course.ejaMode==='modular'?'EJA Ensino Médio — Modular '+(course.modularDelivery==='presencial'?'Presencial':'Online'):
                         course.ejaMode==='prova-unica'?'EJA Ensino Médio — Prova Única':course.name;
                     const option=new Option(name,course.id);
@@ -1351,9 +1389,9 @@ let cancelarIdentidadeAluno = null;
             if(!courseId)return alert('Selecione o curso para realizar a matrícula.');
             const poloField=document.getElementById('mat-polo-select');
             if(poloField.required&&!poloField.value)return alert('Selecione o polo de atendimento.');const isModular=document.getElementById('mat-curso-select').selectedOptions[0]?.dataset.ejaMode==='modular';const ejaDurationMonths=isModular?Number(document.getElementById('mat-eja-modular-duration').value):null;if(isModular&&![3,6,9].includes(ejaDurationMonths))return alert('Selecione a duração do EJA Modular: 3, 6 ou 9 meses.');
-            if (!senha || senha.length < 8) return alert("Por favor, crie uma senha de acesso com no mínimo 8 caracteres.");
+            if (!matriculaAssistida&&(!senha || senha.length < 8)) return alert("Por favor, crie uma senha de acesso com no mínimo 8 caracteres.");
 
-            const singleExam=document.getElementById('mat-curso-select').selectedOptions[0]?.dataset.ejaSingle==='true';
+            const singleExam=!matriculaAssistida&&document.getElementById('mat-curso-select').selectedOptions[0]?.dataset.ejaSingle==='true';
             const enrollmentSource=singleExam?document.getElementById('mat-eja-source').value:'';
             const consultantId=enrollmentSource==='consultant'?document.getElementById('mat-eja-consultant').value:'';
             if(singleExam&&!enrollmentSource)return alert('Informe como ficou sabendo da EJA Prova Única.');
@@ -1361,6 +1399,9 @@ let cancelarIdentidadeAluno = null;
 
             const nascimento = `${anoNasc}-${mesNasc}-${diaNasc}`;
 
+            const submit=document.getElementById('mat-submit');
+            if(submit.disabled)return;
+            submit.disabled=true;
             try {
                 const randomNum = Math.floor(10000 + Math.random() * 90000);
                 const novaMatriculaCodigo = `MAT-2026-${randomNum}`;
@@ -1397,6 +1438,15 @@ let cancelarIdentidadeAluno = null;
                     createdAt: new Date().toISOString()
                 };
 
+                if(matriculaAssistida){
+                    const criado=await SE7.api('eja-consultant-enroll',{student:novoAlunoData});
+                    document.getElementById('mat-consultor-codigo').textContent=criado.student.code;
+                    document.getElementById('mat-consultor-senha').textContent=criado.temporaryPassword;
+                    document.getElementById('matricula-screen').style.display='none';
+                    document.getElementById('mat-sucesso-consultor').hidden=false;
+                    window.parent.postMessage({type:'se7-consultant-enrollment-saved'},location.origin);
+                    return;
+                }
                 const criado=await SE7.api('signup',{student:novoAlunoData,password:senha},false);await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.SESSION);await firebase.auth().signInWithCustomToken(criado.customToken);alunoRecemMatriculadoTemp=(await SE7.api('session')).profile;novoAlunoData.code=criado.student.code;
 
                 document.getElementById('sucesso-mat-codigo').textContent = novoAlunoData.code;
@@ -1405,6 +1455,8 @@ let cancelarIdentidadeAluno = null;
 
             } catch(e) {
                 alert("Erro ao realizar matrícula no sistema: " + e.message);
+            } finally {
+                submit.disabled=false;
             }
         }
 

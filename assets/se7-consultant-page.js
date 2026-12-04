@@ -9,6 +9,31 @@ const firebaseConfig = {
         firebase.initializeApp(firebaseConfig);
 (async()=>{
  const $=id=>document.getElementById(id),status=$('consultant-login-status'),link=$('consultant-login-link');
+ function enrollment(preview){
+  const entry=$('consultant-enrollment-url');
+  if(preview){
+   entry.setAttribute('aria-disabled','true');
+   entry.onclick=event=>{event.preventDefault();};
+   return;
+  }
+  const dialog=$('consultant-enrollment-dialog'),frame=$('consultant-enrollment-frame');
+  let saved=false;
+  entry.onclick=event=>{
+   event.preventDefault();
+   saved=false;
+   frame.src='/app-aluno.html?matricula=consultor';
+   dialog.showModal();
+  };
+  window.addEventListener('message',event=>{
+   if(event.origin===location.origin&&event.source===frame.contentWindow&&
+      event.data?.type==='se7-consultant-enrollment-saved'&&dialog.open)saved=true;
+  });
+  dialog.addEventListener('close',()=>{
+   frame.src='about:blank';
+   if(saved)$('consultant-refresh').click();
+  });
+ }
+
  try{
   const {role,profile}=await SE7.api('session');
   const preview=new URLSearchParams(location.search).get('visualizar');
@@ -27,6 +52,7 @@ const firebaseConfig = {
    const panel=$('consultant-dashboard');panel.hidden=false;
    status.textContent='';
    let initial=first;
+   enrollment(true);
    const onRows=SE7ConsultantShell.start({name:first.name,photo:first.photo,uid:preview,preview:true});
    await SE7Consultants.dashboard(panel,{preview,onRows,load:()=>{
     if(!initial)return getDashboard();
@@ -49,6 +75,7 @@ const firebaseConfig = {
    const panel=$('consultant-dashboard');panel.hidden=false;
    $('consultant-title').textContent='Minhas indicações · '+profile.nome;
    status.textContent='';
+   enrollment(false);
    const onRows=SE7ConsultantShell.start({name:profile.nome,photo:profile.photo,uid:profile.uid});
    await SE7Consultants.dashboard(panel,{onRows});
   }else if(role==='financeiro'||role==='master'){
