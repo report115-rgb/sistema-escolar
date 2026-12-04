@@ -156,7 +156,7 @@
   $('consultant-copy-enrollment').onclick=()=>{
    status.textContent='';
    fallback.hidden=true;
-   const name=consultantName?.trim();
+   const name=$('consultant-account-name')?.textContent.trim()||consultantName?.trim();
    const message=[
     name?'Olá! Meu nome é '+name+' e faço parte da equipe de consultores da SE7.':'Olá! Aqui é da equipe de consultores da SE7.',
     '',

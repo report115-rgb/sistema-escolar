@@ -85,6 +85,30 @@ function referralView(doc){
  return {id:doc.id,name:row.name,at:row.at,method:labels[row.mode==='cash'&&first?.method?first.method:row.mode]||'Não informado',status,earnings:earnings(row)};
 }
 
+function personalProfile(profile){
+ const {name,email,cpf,birthDate,address,addressDetails}=profile;
+ return {name,email,cpf:cpf||'',birthDate:birthDate||'',address:address||'',addressDetails:addressDetails||null,
+  phone:profile.phone||''};
+}
+
+async function personalProfileAction(db,b,user){
+ if(user.role!=='consultor')fail(403,'Dados pessoais restritos ao consultor.');
+ const ref=db.collection(profiles).doc(user.uid);
+ if(b.action==='eja-consultant-personal-get'){
+  const profile=(await ref.get()).data();
+  if(!profile?.active)fail(403,'Consultor inativo.');
+  return personalProfile(profile);
+ }
+ const {name,phone}=validateProfile({name:b.name,phone:b.phone});
+ const data={name,phone,...consultantPersonalData(b)};
+ return db.runTransaction(async tx=>{
+  const profile=(await tx.get(ref)).data();
+  if(!profile?.active)fail(403,'Consultor inativo.');
+  tx.update(ref,data);
+  return personalProfile({...profile,...data});
+ });
+}
+
 export async function consultantPreview(db,b,actor){
  if(actor.role!=='master')fail(403,'Visualização exclusiva do Master.');
  const uid=validId(b.consultantId);
@@ -97,6 +121,7 @@ export async function consultantPreview(db,b,actor){
  }
  if(b.operation==='artwork-list')return consultantArtworkAction(db,{action:'eja-consultant-artwork-list'},viewer);
  if(b.operation==='artwork-get')return consultantArtworkAction(db,{action:'eja-consultant-artwork-get',id:b.id},viewer);
+ if(b.operation==='personal-get'||b.operation==='personal-save')return personalProfileAction(db,{...b,action:'eja-consultant-'+b.operation},viewer);
  if(b.operation==='alerts')return consultantAction(db,{action:'eja-consultant-alerts'},viewer);
  if(b.operation==='pix-save')return consultantAction(db,{action:'eja-consultant-pix-save',pix:b.pix},viewer);
  if(b.operation==='photo-save')return consultantAction(db,{action:'eja-consultant-photo-save',photo:b.photo},viewer);
@@ -108,6 +133,7 @@ export async function consultantPreview(db,b,actor){
 
 export async function consultantAction(db,b,u){
  const action=b.action;
+ if(action==='eja-consultant-personal-get'||action==='eja-consultant-personal-save')return personalProfileAction(db,b,u);
  if(action==='eja-consultant-alerts'){
   if(u.role!=='consultor')fail(403,'Acesso exclusivo do consultor.');
   const referrals=await db.collection('se7EjaReferrals').where('consultantId','==',u.uid).get();

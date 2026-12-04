@@ -61,6 +61,10 @@
   const dateFormat=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Fortaleza'});
   const storageKey='se7-consultant-enrollment-read:'+(preview?'master:':'')+uid;
   let currentPhoto=photo||'',lastRead='',alerts=[],refreshing=false;
+  const openPersonal=SE7ConsultantPersonal.start(operation,updatedName=>{
+   $('consultant-account-name').textContent=updatedName;
+   $('consultant-title').textContent=(preview?'Painel do consultor · ':'Minhas indicações · ')+updatedName;
+  });
   try{lastRead=localStorage.getItem(storageKey)||'';}catch{}
 
   function renderPhoto() {
@@ -83,6 +87,7 @@
     if(active)tab.setAttribute('aria-current','page');
     else tab.removeAttribute('aria-current');
    }
+   if(id==='consultant-personal')void openPersonal();
    const wasOpen=!backdrop.hidden;
    openMenu(false);
    if(wasOpen)menu.focus();

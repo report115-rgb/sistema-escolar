@@ -208,3 +208,22 @@ test('Master altera foto e Pix, e solicita repasse em nome do consultor com auto
  assert.deepEqual((await call(db,consultant,'dashboard')).requests.map(row=>row.id),[req.id]);
  await assert.rejects(operate('request',{ids:['student-a'],expectedCents:10000,requestId:'duplicate'}),{status:409});
 });
+
+test('dados pessoais podem ser atualizados pelo titular ou Master sem alterar e-mail de acesso',async()=>{
+ const db=await setup();
+ const profileKey='se7EjaConsultants/'+consultant.uid;
+ db.data.set(profileKey,{...db.data.get(profileKey),email:'original@example.test',address:'Endereço anterior'});
+ const data={name:'Consultora Atualizada',email:'outro@example.test',uid:other.uid,cpf:'529.982.247-25',birthDate:'1990-06-15',phone:'(91) 99999-0000',address:{cep:'68780-000',street:'Rua Exemplo',number:'15',district:'Centro',city:'Vigia',state:'PA'}};
+ assert.equal((await call(db,consultant,'personal-get')).address,'Endereço anterior');
+ await assert.rejects(call(db,financeUser,'personal-get'),{status:403});
+ await assert.rejects(call(db,consultant,'personal-save',{...data,cpf:'invalido'}),{status:400});
+ const own=await call(db,consultant,'personal-save',data);
+ assert.equal(own.email,'original@example.test');
+ assert.equal(own.cpf,'52998224725');
+ assert.equal(own.addressDetails.cep,'68780000');
+ assert.equal(db.data.get('se7EjaConsultants/'+other.uid).name,'Consultor B');
+ const updated=await consultantPreview(db,{...data,consultantId:consultant.uid,operation:'personal-save',name:'Consultora Revisada'},masterUser);
+ assert.equal(updated.name,'Consultora Revisada');
+ assert.equal(updated.email,'original@example.test');
+ assert.equal((await call(db,consultant,'personal-get')).name,'Consultora Revisada');
+});

@@ -2,6 +2,15 @@
 <html lang="pt-BR" class="dark">
 <head>
     <meta charset="UTF-8">
+    <script>
+        if(window.parent!==window&&new URLSearchParams(location.search).get('matricula')==='consultor'){
+            document.documentElement.classList.add('se7-matricula-embutida');
+        }
+    </script>
+    <style>
+        html.se7-matricula-embutida #welcome-screen,
+        html.se7-matricula-embutida #login-screen {display:none!important;}
+    </style>
 <script src="/assets/vendor/purify.min.js"></script>
 <script src="/assets/se7-security-handlers.js"></script>
 <script src="/assets/se7-security.js"></script>
@@ -479,6 +488,7 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
         <div id="student-login-developer-footer" class="student-login-footer"><span class="se7-natal-message"><span class="se7-natal-greeting-intro">A equipe SE7 deseja a você e à sua família um</span><strong class="se7-natal-greeting-title">Feliz Natal!</strong></span>Sistema SE7 de Gestão Acadêmica<br><span data-se7-version="aluno">v1.7.31</span> • Portal do Aluno</div>
     </div>
 
+    <p id="mat-consultor-carregamento" class="p-4 text-slate-700 dark:text-slate-200" role="status" hidden></p>
     <!-- TELA DE AUTO-MATRÍCULA -->
     <div id="matricula-screen" class="app-screen fixed inset-0 z-50 bg-slate-100 dark:bg-slate-950 flex flex-col justify-between p-4 text-slate-800 dark:text-slate-100 overflow-y-auto" style="display: none;">
         <div class="max-w-lg w-full mx-auto space-y-4 my-auto py-6">
@@ -1052,7 +1062,7 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
         let eventosCalendarioCache = [];
 
         const parametrosMatricula=new URLSearchParams(location.search);
-        const matriculaAssistida=window.parent!==window&&parametrosMatricula.get('matricula')==='consultor';
+        const matriculaAssistida=document.documentElement.classList.contains('se7-matricula-embutida');
         const consultorSelecionado=matriculaAssistida?parametrosMatricula.get('consultor'):null;
         window.addEventListener('DOMContentLoaded', async () => {
             window.addEventListener('resize',ajustarNomeCarteirinha);
@@ -1081,12 +1091,12 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
 
             if(window.SE7AdminPortal?.active){popularSelectsDataNascimento();return;}
             if(matriculaAssistida){
-                const welcome=document.getElementById('welcome-screen');
+                const loading=document.getElementById('mat-consultor-carregamento');
+                loading.textContent='Carregando ficha de matrícula…';
+                loading.hidden=false;
                 try{
                     const session=await SE7.api('session');
                     if(session.role!=='consultor'&&!(session.role==='master'&&consultorSelecionado))throw new Error('Entre como consultor ou selecione um consultor no Matriz.');
-                    welcome.style.display='none';
-                    document.getElementById('login-screen').style.display='none';
                     document.getElementById('mat-voltar').style.visibility='hidden';
                     document.getElementById('mat-senha').parentElement.hidden=true;
                     document.getElementById('mat-whatsapp-opt-in').closest('label').hidden=true;
@@ -1095,15 +1105,11 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
                         :'Preencha os dados do aluno. A matrícula será vinculada à sua conta de consultor.';
                     document.getElementById('mat-submit').textContent='Finalizar matrícula';
                     document.getElementById('matricula-screen').style.display='flex';
+                    loading.hidden=true;
                     popularSelectsDataNascimento();
                     await carregarCursosNoSelect();
                 }catch(error){
-                    const message=document.createElement('p');
-                    message.className='px-6 py-10 text-center';
-                    message.textContent=error.message;
-                    welcome.style.display='none';
-                    document.getElementById('login-screen').style.display='none';
-                    document.body.append(message);
+                    loading.textContent=error.message;
                 }
                 return;
             }

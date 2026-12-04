@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Consultores EJA — SE7</title>
-<link rel="stylesheet" href="/assets/se7-consultants.css?v=menu-matriz-1">
+<link rel="stylesheet" href="/assets/se7-consultants.css?v=dados-pessoais-1">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <script src="/assets/vendor/firebase-app-compat.js"></script>
 <script src="/assets/vendor/firebase-auth-compat.js"></script>
 <script src="/assets/se7-auth.js"></script>
-<script src="/assets/se7-consultant-artwork.js?v=acoes-2"></script>
+<script src="/assets/se7-consultant-artwork.js?v=dados-pessoais-1"></script>
 <script src="/assets/se7-consultants.js?v=gestao-master-1"></script>
 </head>
 <body class="consultant-page">
@@ -19,6 +19,7 @@
   <button type="button" data-consultant-section="consultant-indications" aria-current="page"><i class="fa-solid fa-users" aria-hidden="true"></i> Minhas indicações</button>
   <button type="button" data-consultant-section="consultant-artwork"><i class="fa-solid fa-images" aria-hidden="true"></i> Peças de divulgação</button>
   <button type="button" data-consultant-section="consultant-payouts"><i class="fa-solid fa-wallet" aria-hidden="true"></i> Pedidos de repasse</button>
+  <button type="button" data-consultant-section="consultant-personal"><i class="fa-solid fa-id-card" aria-hidden="true"></i> Dados pessoais</button>
  </nav>
  <img class="consultant-sidebar-brand" src="/assets/se7-brand-light.svg" alt="SE7 Gestão Acadêmica">
 </aside>
@@ -86,6 +87,36 @@
    <h2>Meus pedidos de repasse</h2>
    <div id="consultant-history" class="consultant-scroll"></div>
   </section>
+  <section id="consultant-personal" class="consultant-content-card" hidden>
+   <h2>Dados pessoais</h2>
+   <p id="consultant-personal-status" role="status"></p>
+   <button id="consultant-personal-retry" type="button" class="consultant-button" hidden>Tentar novamente</button>
+   <form id="consultant-personal-form" class="consultant-personal-form" hidden>
+    <label>E-mail de acesso <input name="email" type="email" readonly></label>
+    <fieldset disabled>
+     <legend>Identificação e contato</legend>
+     <label class="consultant-personal-wide">Nome completo <input name="name" required maxlength="100" autocomplete="name"></label>
+     <label>CPF <input name="cpf" required inputmode="numeric" maxlength="14"></label>
+     <label>Data de nascimento <input name="birthDate" type="date" required></label>
+     <label class="consultant-personal-wide">Telefone / WhatsApp <input name="phone" type="tel" maxlength="30" autocomplete="tel"></label>
+    </fieldset>
+    <fieldset disabled>
+     <legend>Endereço</legend>
+     <p id="consultant-personal-legacy-address" class="consultant-personal-wide" hidden></p>
+     <label>CEP <input name="cep" required inputmode="numeric" maxlength="9" autocomplete="postal-code"></label>
+     <label class="consultant-personal-wide">Rua <input name="street" required maxlength="120" autocomplete="address-line1"></label>
+     <label>Número <input name="number" required maxlength="20"></label>
+     <label>Bairro <input name="district" maxlength="80"></label>
+     <label>Cidade <input name="city" required maxlength="80" autocomplete="address-level2"></label>
+     <label>Estado (UF) <input name="state" required minlength="2" maxlength="2" autocomplete="address-level1"></label>
+    </fieldset>
+    <div class="consultant-personal-actions">
+     <button id="consultant-personal-edit" type="button" class="consultant-button">Editar dados</button>
+     <button type="submit" class="consultant-button" hidden>Salvar dados</button>
+     <button id="consultant-personal-cancel" type="button" class="consultant-button" hidden>Cancelar</button>
+    </div>
+   </form>
+  </section>
  </section>
  <section id="consultant-management" hidden>
   <form hidden></form><div data-roster></div>
@@ -131,7 +162,8 @@
  <form method="dialog"><button class="consultant-button">Fechar</button></form>
 </dialog>
 <script src="/assets/se7-matriz-push.js?v=consultor-1"></script>
-<script src="/assets/se7-consultant-shell.js?v=gestao-master-1"></script>
+<script src="/assets/se7-consultant-personal.js"></script>
+<script src="/assets/se7-consultant-shell.js?v=dados-pessoais-1"></script>
 <script src="/assets/se7-consultant-page.js?v=gestao-master-1"></script>
 </body>
 </html>
