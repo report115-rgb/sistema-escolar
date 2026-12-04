@@ -37,8 +37,8 @@
    const address=profile.addressDetails;
    const addressRows=address?[
     ['CEP',address.cep?.replace(/^(\d{5})(\d{3})$/,'$1-$2')],['Estado (UF)',address.state],
-    ['Rua',address.street,true],['Número',address.number],['Bairro',address.district],
-    ['Cidade',address.city,true]
+    ['Rua',address.street],['Número',address.number],['Bairro',address.district],
+    ['Cidade',address.city]
    ]:[['Endereço cadastrado',profile.address,true]];
    cards.replaceChildren(
     card('Identificação e contato',[
