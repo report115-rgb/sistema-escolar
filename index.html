@@ -34,7 +34,7 @@
 <script src="/assets/se7-drive-upload.js?v=1"></script>
 <script src="/assets/se7-portal-admin.js?v=portal-negociacao-6"></script>
 <script src="/assets/se7-portal-preview.js"></script>
-<script src="/assets/se7-email.js?v=dedup-1"></script>
+<script src="/assets/se7-email.js?v=painel-compacto-1"></script>
 <script src="/assets/se7-whatsapp.js"></script>
     <!-- EmailJS SDK para Disparo de E-mails -->
     
@@ -227,6 +227,25 @@
 <script src="/assets/se7-read-policy.js" defer></script>
 <script src="/assets/se7-polos.js?v=sistema-icones-1" defer></script>
 <link rel="stylesheet" href="assets/se7-eja.css?v=barras-zebradas-20261024"><script defer src="assets/se7-eja-admin.js?v=eja-progresso-20261024"></script><link rel="stylesheet" href="/assets/se7-account-menu.css?v=cadastro-compacto-1">
+<style>
+.se7-email-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.5rem}
+.se7-email-actions .se7-primary-button{min-width:0;min-height:44px;text-align:center;white-space:normal}
+.se7-matriz .se7-email-dialog{position:fixed;inset:0;margin:auto;width:min(40rem,calc(100vw - 1.25rem));max-height:calc(100dvh - 1.5rem);box-sizing:border-box;padding:clamp(.875rem,3vw,1.25rem);line-height:1.45}
+.se7-email-dialog > header{display:flex;align-items:center;justify-content:space-between;gap:.5rem;border-bottom:1px solid var(--se7-border);padding-bottom:.5rem;margin-bottom:.75rem}
+.se7-email-dialog > header h3{font-weight:700;font-size:1.125rem;margin:0}
+.se7-email-dialog > header button{width:44px;height:44px;padding:0;font-size:1.25rem}
+.se7-email-dialog p{font-size:.8125rem;margin:.65rem 0}
+.se7-email-dialog p:empty{display:none}
+.se7-email-dialog .se7-email-history-tools{display:flex;gap:.4rem;align-items:center}
+.se7-email-dialog .se7-email-history-tools input{min-width:0;width:100%;box-sizing:border-box}
+.se7-email-history{display:grid;gap:.5rem}
+.se7-email-history article{border:1px solid var(--se7-border);border-radius:.65rem;padding:.625rem;overflow-wrap:anywhere}
+.se7-email-history article p{margin:.25rem 0;color:var(--se7-muted)}
+.se7-email-history article strong{font-size:.875rem}
+.se7-email-history .se7-email-result{display:inline-block;border:1px solid var(--se7-border);background:var(--se7-panel-soft);border-radius:.4rem;padding:.175rem .4rem;font-size:.6875rem}
+.se7-email-dialog .se7-email-enrollment-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.65rem}
+.se7-email-dialog button:disabled{opacity:.6}
+</style>
 <link rel="stylesheet" href="/assets/se7-ambient.css?v=fundo-de-acesso-1">
 <script src="/assets/se7-subject-kind.js?v=tcc-20261022"></script>
 <script src="/assets/se7-lesson-realization.js?v=1"></script>
@@ -1355,7 +1374,7 @@ atualizarSituacaoDiplomaEJA();
 <button class="subtab-button px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" onclick="openSubTab(event, 'subtab-audit')"><i class="fa-solid fa-clipboard-check" aria-hidden="true"></i><span>Auditoria</span></button>
 <button class="subtab-button px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" onclick="openSubTab(event,'subtab-census');SE7Census.open()"><i class="fa-solid fa-chart-column" aria-hidden="true"></i><span>Censo Escolar</span></button>
     <button class="subtab-button px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" onclick="openSubTab(event,'subtab-whatsapp');carregarPainelWhatsApp()"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i><span>WhatsApp</span></button>
-<button class="subtab-button px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" onclick="openSubTab(event,'subtab-email');SE7Email.history()"><i class="fa-solid fa-envelope" aria-hidden="true"></i><span>E-mails acadêmicos</span></button>
+<button class="subtab-button px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" onclick="openSubTab(event,'subtab-email')"><i class="fa-solid fa-envelope" aria-hidden="true"></i><span>E-mails acadêmicos</span></button>
 </div>
 
                 <!-- ABA PRINCIPAL CURSOS (DIVIDIDA EM DUAS SUBABAS) -->
@@ -1821,7 +1840,32 @@ atualizarSituacaoDiplomaEJA();
 </div>
 
 <div id="subtab-email" class="subtab-content space-y-4 bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700" style="display:none;">
-<h3 class="font-bold text-lg">E-mails acadêmicos</h3><p class="text-sm">Avisos de presença, correção de frequência, documentos recebidos, notas lançadas ou alteradas e matrícula efetivada. Envio para o e-mail cadastrado do aluno, após salvar as informações.</p><p id="email-config-status" class="text-sm">Clique em Atualizar histórico.</p><div class="flex flex-wrap gap-2"><button type="button" onclick="SE7Email.history()" class="px-3 py-2 bg-blue-600 text-white rounded-lg text-xs">Atualizar histórico</button><button id="email-process-pending" type="button" onclick="SE7Email.pending()" class="px-3 py-2 bg-emerald-600 text-white rounded-lg text-xs">Continuar envios pendentes</button></div><p class="text-xs">Se fechar a página antes de terminar os envios, continue a fila por este botão. Avisos já enviados não serão reenviados. Duplicidades e avisos sem confirmação ficam bloqueados para conferência no EmailJS. Os avisos não substituem a validação da secretaria. Histórico dos últimos 100 avisos; a fila processa até 50 pendentes por vez.</p><div id="email-history" class="space-y-3"></div></div>
+    <h3 class="font-bold text-lg">E-mails acadêmicos</h3>
+    <div class="se7-email-actions">
+        <button type="button" class="se7-primary-button" aria-haspopup="dialog" aria-controls="email-history-dialog" onclick="SE7Email.open('history')"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Histórico de envios</button>
+        <button type="button" class="se7-primary-button" aria-haspopup="dialog" aria-controls="email-pending-dialog" onclick="SE7Email.open('pending')"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Envios pendentes</button>
+        <button type="button" class="se7-primary-button" aria-haspopup="dialog" aria-controls="email-enrollment-dialog" onclick="SE7Email.open('enrollment')"><i class="fa-solid fa-envelope-open-text" aria-hidden="true"></i> E-mail de matrícula</button>
+    </div>
+    <dialog id="email-history-dialog" class="se7-polo-dialog se7-email-dialog" aria-labelledby="email-history-title">
+        <header><h3 id="email-history-title">Histórico de envios</h3><form method="dialog"><button type="submit" class="se7-polo-button" aria-label="Fechar histórico">×</button></form></header>
+        <div class="se7-email-history-tools">
+            <input id="email-history-search" type="search" aria-label="Buscar no histórico" placeholder="Buscar por aluno ou aviso">
+            <button type="button" class="se7-polo-button" onclick="SE7Email.history()">Atualizar</button>
+        </div>
+        <p id="email-config-status" role="status"></p>
+        <div id="email-history" class="se7-email-history"></div>
+    </dialog>
+    <dialog id="email-pending-dialog" class="se7-polo-dialog se7-email-dialog" aria-labelledby="email-pending-title">
+        <header><h3 id="email-pending-title">Envios pendentes</h3><form method="dialog"><button type="submit" class="se7-polo-button" aria-label="Fechar envios pendentes">×</button></form></header>
+        <p>Retome até 50 avisos por vez. A fila evita reenviar avisos já registrados.</p>
+        <button id="email-process-pending" type="button" class="se7-primary-button" data-busy-managed onclick="SE7Email.pending()">Continuar envios pendentes</button>
+        <p id="email-pending-status" role="status"></p>
+    </dialog>
+    <dialog id="email-enrollment-dialog" class="se7-polo-dialog se7-email-dialog" aria-labelledby="email-enrollment-title">
+        <header><h3 id="email-enrollment-title">E-mail de matrícula</h3><form method="dialog"><button type="submit" class="se7-polo-button" aria-label="Fechar consulta de matrícula">×</button></form></header>
+        <div id="email-enrollment-host"></div>
+    </dialog>
+</div>
 <div id="subtab-whatsapp" class="subtab-content space-y-4 bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700" style="display:none;">
  <h3 class="font-bold text-lg">WhatsApp institucional</h3>
  <p class="text-sm">Avisos de matrícula para a central e para o aluno, e agendamento de prova EJA. Os alunos precisam autorizar os avisos no cadastro ou no próprio aplicativo.</p>
