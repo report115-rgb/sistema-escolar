@@ -1526,7 +1526,11 @@ atualizarSituacaoDiplomaEJA();
 
                 <!-- SUBABA CALENDÁRIO ACADÊMICO SEMESTRAL -->
                 <div id="subtab-calendar" class="subtab-content space-y-4 bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700" style="display: none;">
-                    <div class="bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700 space-y-4">
+                    <div class="se7-settings-catalog-toolbar flex space-x-2 border-b border-gray-200 dark:border-slate-700 pb-3 mb-4" role="tablist" aria-label="Calendário Semestral">
+                        <button type="button" id="calendar-new-tab" role="tab" aria-controls="calendar-new-panel" aria-selected="true" class="subsubtab-button active px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white shadow" onclick="openSubSubTab(event, 'calendar-new-panel')"><i class="fa-solid fa-calendar-plus mr-1" aria-hidden="true"></i> Novo calendário</button>
+                        <button type="button" id="calendar-saved-tab" role="tab" aria-controls="calendar-saved-panel" aria-selected="false" class="subsubtab-button px-3 py-1.5 rounded-lg text-xs font-semibold bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-gray-300" onclick="openSubSubTab(event, 'calendar-saved-panel')"><i class="fa-solid fa-calendar-days mr-1" aria-hidden="true"></i> Calendários cadastrados</button>
+                    </div>
+                    <div id="calendar-new-panel" role="tabpanel" aria-labelledby="calendar-new-tab" class="subsubtab-content bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700 space-y-4">
                         <h4 class="font-bold text-sm text-blue-600 dark:text-blue-400">Configurar Calendário Semestral por Turma</h4>
                         <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
                             <div>
@@ -1585,8 +1589,7 @@ atualizarSituacaoDiplomaEJA();
                         <button type="button" onclick="adicionarEventoCalendario()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow">Cadastrar Aulas no Calendário</button>
                     </div>
 
-                    <div class="mt-6 space-y-3">
-                        <h4 class="font-bold text-sm text-gray-700 dark:text-gray-300">Calendários Cadastrados (Gerenciamento)</h4>
+                    <div id="calendar-saved-panel" role="tabpanel" aria-labelledby="calendar-saved-tab" class="subsubtab-content space-y-3" style="display:none">
                         <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
                             <label class="text-xs font-semibold">Curso<select id="manage-cal-course" onchange="atualizarFiltrosGerenciarCalendarios('course')" class="block w-full mt-1 px-3 py-2 rounded-lg border dark:bg-slate-800"><option value="">Selecione o curso...</option></select></label>
                             <label class="text-xs font-semibold">Polo / Cidade<select id="manage-cal-polo" onchange="atualizarFiltrosGerenciarCalendarios('polo')" disabled class="block w-full mt-1 px-3 py-2 rounded-lg border dark:bg-slate-800"><option value="">Selecione o polo/cidade...</option></select></label>
@@ -1608,7 +1611,6 @@ atualizarSituacaoDiplomaEJA();
                                 <tbody id="tabela-gerenciar-calendarios" class="divide-y divide-gray-200 dark:divide-slate-700"></tbody>
                             </table>
                         </div>
-                    </div>
 
                     <div id="manage-cal-graphic" style="display:none"><div class="flex justify-between items-center mt-6 mb-2">
                         <h4 class="font-bold text-sm text-gray-700 dark:text-gray-300">Visualização Gráfica do Calendário Semestral</h4>
@@ -1635,6 +1637,7 @@ atualizarSituacaoDiplomaEJA();
                         <p id="manage-cal-pdf-status" class="text-xs" role="status"></p>
                         <iframe id="manage-cal-pdf-frame" title="Prévia do Calendário Acadêmico Semestral"></iframe>
                     </dialog>
+                    </div>
                 </div>
 
                 <div id="subtab-docentes" class="subtab-content space-y-4 bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700" style="display:none"><h3 class="font-bold text-sm text-blue-600">Cadastro docente</h3><button type="button" onclick="SE7Workforce.newTeacher()" class="se7-primary-button"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Cadastrar novo docente</button><div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead><tr><th class="p-2.5">Nome / Identificação</th><th class="p-2.5">Cargo / Função</th><th class="p-2.5">Formação / Registro</th><th class="p-2.5 text-right">Ações</th></tr></thead><tbody id="docentes-list"></tbody></table></div></div>
@@ -3239,9 +3242,9 @@ async function removerUsuarioSistemaFirebase(id){if(!confirm('Desativar esse fun
     if(subtabId === 'subtab-audit') setTimeout(renderizarLogsAuditoria, 200);
 }
 
-        // FUNÇÃO PARA GERENCIAR AS SUB-SUBABAS DE CURSOS
+        // Alterna os painéis de cursos e do calendário semestral.
         function openSubSubTab(evt, subsubtabId) {
-            const parent = evt.currentTarget.closest('#subtab-courses');
+            const parent = evt.currentTarget.closest('#subtab-courses, #subtab-calendar');
             if (parent) {
                 parent.querySelectorAll('.subsubtab-content').forEach(el => el.style.display = 'none');
                 parent.querySelectorAll('.subsubtab-button').forEach(el => {
