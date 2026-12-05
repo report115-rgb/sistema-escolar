@@ -431,10 +431,10 @@
     </div>
 
     <!-- MODAL DE EDIÇÃO DE CALENDÁRIO ACADÊMICO -->
-    <div id="modal-editar-calendario" class="se7-themed-surface fixed inset-0 z-[3500] flex items-center justify-center bg-black/50 p-4" style="display: none;">
+    <dialog id="modal-editar-calendario" class="se7-polo-dialog" aria-labelledby="editar-calendario-title">
         <div class="se7-modal-panel bg-white dark:bg-slate-800 rounded-2xl max-w-lg w-full p-6 border border-gray-200 dark:border-slate-700 relative shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <button type="button" class="absolute top-4 right-4 text-gray-400 hover:text-red-500 text-xl font-bold" onclick="fecharModalEditarCalendario()">&times;</button>
-            <h3 class="text-lg font-bold text-gray-900 dark:text-white"><i class="fa-solid fa-calendar-pen text-blue-600 mr-2"></i> Editar Calendário Acadêmico</h3>
+            <h3 id="editar-calendario-title" class="text-lg font-bold text-gray-900 dark:text-white"><i class="fa-solid fa-calendar-pen text-blue-600 mr-2"></i> Editar Calendário Acadêmico</h3>
             <label>Tipo de evento<select id="edit-cal-type" onchange="atualizarTipoEdicaoCalendario()" class="w-full px-3 py-2 dark:bg-slate-800"><option value="lesson">Aula</option><option value="inaugural">Aula inaugural</option><option value="holiday">Feriado / Sem aula</option><option value="exam">Prova única</option><option value="simulation">Simulado</option><option value="tcc">TCC</option></select></label><input type="hidden" id="edit-cal-id" value="">
             <div>
                 <label id="edit-cal-subject-label" for="edit-cal-subject" class="block text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase mb-1">Disciplina</label>
@@ -461,7 +461,7 @@
                 Salvar Alterações
             </button>
         </div>
-    </div>
+    </dialog>
 
     <div id="se7-mobile-backdrop" hidden aria-hidden="true"></div>
     <aside id="se7-sidebar" aria-label="Navegação principal">
@@ -1526,11 +1526,16 @@ atualizarSituacaoDiplomaEJA();
 
                 <!-- SUBABA CALENDÁRIO ACADÊMICO SEMESTRAL -->
                 <div id="subtab-calendar" class="subtab-content space-y-4 bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700" style="display: none;">
-                    <div class="se7-settings-catalog-toolbar flex space-x-2 border-b border-gray-200 dark:border-slate-700 pb-3 mb-4" role="tablist" aria-label="Calendário Semestral">
-                        <button type="button" id="calendar-new-tab" role="tab" aria-controls="calendar-new-panel" aria-selected="true" class="subsubtab-button active px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white shadow" onclick="openSubSubTab(event, 'calendar-new-panel')"><i class="fa-solid fa-calendar-plus mr-1" aria-hidden="true"></i> Novo calendário</button>
-                        <button type="button" id="calendar-saved-tab" role="tab" aria-controls="calendar-saved-panel" aria-selected="false" class="subsubtab-button px-3 py-1.5 rounded-lg text-xs font-semibold bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-gray-300" onclick="openSubSubTab(event, 'calendar-saved-panel')"><i class="fa-solid fa-calendar-days mr-1" aria-hidden="true"></i> Calendários cadastrados</button>
+                    <div class="se7-settings-catalog-toolbar flex space-x-2 border-b border-gray-200 dark:border-slate-700 pb-3 mb-4">
+                        <button type="button" id="calendar-new-tab" aria-haspopup="dialog" aria-controls="calendar-new-panel" class="subsubtab-button px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white shadow" onclick="abrirJanelaCalendarioSemestral('calendar-new-panel')"><i class="fa-solid fa-calendar-plus mr-1" aria-hidden="true"></i> Novo calendário</button>
+                        <button type="button" id="calendar-saved-tab" aria-haspopup="dialog" aria-controls="calendar-saved-panel" class="subsubtab-button px-3 py-1.5 rounded-lg text-xs font-semibold bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-gray-300" onclick="abrirJanelaCalendarioSemestral('calendar-saved-panel')"><i class="fa-solid fa-calendar-days mr-1" aria-hidden="true"></i> Calendários cadastrados</button>
                     </div>
-                    <div id="calendar-new-panel" role="tabpanel" aria-labelledby="calendar-new-tab" class="subsubtab-content bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700 space-y-4">
+                    <p id="calendar-save-status" class="text-xs text-emerald-600 dark:text-emerald-400" role="status" hidden></p>
+                    <dialog id="calendar-new-panel" aria-labelledby="calendar-new-title" class="se7-polo-dialog space-y-4" style="width:min(880px, calc(100vw - 24px))">
+                        <div class="flex items-center justify-between gap-3">
+                            <h3 id="calendar-new-title" class="font-bold">Novo calendário</h3>
+                            <form method="dialog"><button type="submit" class="se7-polo-button">Fechar</button></form>
+                        </div>
                         <h4 class="font-bold text-sm text-blue-600 dark:text-blue-400">Configurar Calendário Semestral por Turma</h4>
                         <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
                             <div>
@@ -1586,10 +1591,14 @@ atualizarSituacaoDiplomaEJA();
                             <div id="container-datas-dinamicas" class="grid grid-cols-1 md:grid-cols-5 gap-2"></div>
                         </div>
 
-                        <button type="button" onclick="adicionarEventoCalendario()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow">Cadastrar Aulas no Calendário</button>
-                    </div>
+                        <button id="calendar-save-button" type="button" data-busy-managed="true" onclick="adicionarEventoCalendario()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow">Cadastrar Aulas no Calendário</button>
+                    </dialog>
 
-                    <div id="calendar-saved-panel" role="tabpanel" aria-labelledby="calendar-saved-tab" class="subsubtab-content space-y-3" style="display:none">
+                    <dialog id="calendar-saved-panel" aria-labelledby="calendar-saved-title" class="se7-polo-dialog space-y-3" style="width:min(1080px, calc(100vw - 24px))">
+                        <div class="flex items-center justify-between gap-3">
+                            <h3 id="calendar-saved-title" class="font-bold">Calendários cadastrados</h3>
+                            <form method="dialog"><button type="submit" class="se7-polo-button">Fechar</button></form>
+                        </div>
                         <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
                             <label class="text-xs font-semibold">Curso<select id="manage-cal-course" onchange="atualizarFiltrosGerenciarCalendarios('course')" class="block w-full mt-1 px-3 py-2 rounded-lg border dark:bg-slate-800"><option value="">Selecione o curso...</option></select></label>
                             <label class="text-xs font-semibold">Polo / Cidade<select id="manage-cal-polo" onchange="atualizarFiltrosGerenciarCalendarios('polo')" disabled class="block w-full mt-1 px-3 py-2 rounded-lg border dark:bg-slate-800"><option value="">Selecione o polo/cidade...</option></select></label>
@@ -1637,7 +1646,7 @@ atualizarSituacaoDiplomaEJA();
                         <p id="manage-cal-pdf-status" class="text-xs" role="status"></p>
                         <iframe id="manage-cal-pdf-frame" title="Prévia do Calendário Acadêmico Semestral"></iframe>
                     </dialog>
-                    </div>
+                    </dialog>
                 </div>
 
                 <div id="subtab-docentes" class="subtab-content space-y-4 bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700" style="display:none"><h3 class="font-bold text-sm text-blue-600">Cadastro docente</h3><button type="button" onclick="SE7Workforce.newTeacher()" class="se7-primary-button"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Cadastrar novo docente</button><div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead><tr><th class="p-2.5">Nome / Identificação</th><th class="p-2.5">Cargo / Função</th><th class="p-2.5">Formação / Registro</th><th class="p-2.5 text-right">Ações</th></tr></thead><tbody id="docentes-list"></tbody></table></div></div>
@@ -3242,9 +3251,9 @@ async function removerUsuarioSistemaFirebase(id){if(!confirm('Desativar esse fun
     if(subtabId === 'subtab-audit') setTimeout(renderizarLogsAuditoria, 200);
 }
 
-        // Alterna os painéis de cursos e do calendário semestral.
+        // FUNÇÃO PARA GERENCIAR AS SUB-SUBABAS DE CURSOS
         function openSubSubTab(evt, subsubtabId) {
-            const parent = evt.currentTarget.closest('#subtab-courses, #subtab-calendar');
+            const parent = evt.currentTarget.closest('#subtab-courses');
             if (parent) {
                 parent.querySelectorAll('.subsubtab-content').forEach(el => el.style.display = 'none');
                 parent.querySelectorAll('.subsubtab-button').forEach(el => {
@@ -3944,16 +3953,28 @@ async function addSubjectToCourse() {
             atualizarDisciplinasPorTurmaCalendario();
         }
 
+        function abrirJanelaCalendarioSemestral(id) {
+            if (!usuarioMasterAtivo()) return;
+            const dialog = document.getElementById(id);
+            if (dialog.open) return;
+            if (id === 'calendar-new-panel') preencherDataReferenciaCalendario(true);
+            else atualizarFiltrosGerenciarCalendarios();
+            dialog.showModal();
+        }
+
         function dataReferenciaCalendario(){
             const value=id=>document.getElementById('cal-'+id+'-select').value;
             const courseId=value('course'),poloId=value('polo'),classId=value('class'),semestre=value('semester');
-            const records=academicCalendars.filter(record=>record.courseId===courseId&&record.classId===classId&&
-                (!record.poloId||record.poloId===poloId)&&(record.semestre||'2026/2')===semestre);
-            const byLastEdit=records.map(record=>({
-                date:(record.dates||[]).filter(date=>/^\d{4}-\d{2}-\d{2}$/.test(date)).sort().at(-1),
-                changed:record.updatedAt||record.createdAt||''
-            })).filter(record=>record.date).sort((a,b)=>b.changed.localeCompare(a.changed)||b.date.localeCompare(a.date));
-            return byLastEdit[0]?.date||SE7CalendarState.today();
+            const datas=academicCalendars.filter(record=>record.courseId===courseId&&record.classId===classId&&
+                (!record.poloId||record.poloId===poloId)&&Array.isArray(record.dates))
+                .flatMap(record=>record.dates.filter(date=>semestreDataCalendarioFlutuante(date)===semestre&&
+                    (!record.semestre||String(record.semestre).trim().replace('.', '/')===semestre)));
+            const ultimaData=datas.sort().at(-1);
+            if(!ultimaData)return SE7CalendarState.today();
+            const proxima=new Date(ultimaData+'T12:00:00Z');
+            proxima.setUTCDate(proxima.getUTCDate()+1);
+            const data=proxima.toISOString().slice(0,10);
+            return semestreDataCalendarioFlutuante(data)===semestre?data:'';
         }
 
         function preencherDataReferenciaCalendario(onlyUntouched=false){
@@ -3989,6 +4010,8 @@ async function addSubjectToCourse() {
         }
 
         async function adicionarEventoCalendario() {
+            const salvar = document.getElementById('calendar-save-button');
+            if (!usuarioMasterAtivo() || salvar.disabled) return;
             const courseId = document.getElementById('cal-course-select').value;
             const classId = document.getElementById('cal-class-select').value;
             const semestre = document.getElementById('cal-semester-select').value;
@@ -4031,17 +4054,35 @@ async function addSubjectToCourse() {
                 createdAt: new Date().toISOString()
             };
 
-            await db.collection("academicCalendars").add(eventoData);
-            registrarLogAuditoria(`Cadastrou ${holidayName||subject} no calendário da turma ${turmaObj.name}`, "Calendário Acadêmico");
-            alert('Evento cadastrado com sucesso no calendário acadêmico!');
+            salvar.disabled = true;
+            try {
+                const registro = await db.collection("academicCalendars").add(eventoData);
+                if (!academicCalendars.some(item => item.id === registro.id)) academicCalendars.push({id:registro.id,...eventoData});
+            } catch (erro) {
+                alert('Não foi possível cadastrar o evento. ' + erro.message);
+                return;
+            } finally {
+                salvar.disabled = false;
+            }
+
+            document.getElementById('calendar-new-panel').close();
             document.getElementById('cal-event-desc').value = '';
-            document.getElementById('cal-holiday-name').value='';
-            renderizarCamposDatasCalendario(datasSelecionadas.slice().sort().at(-1));
+            document.getElementById('cal-holiday-name').value = '';
+            document.getElementById('cal-subject-select').value = '';
+            preencherDataReferenciaCalendario();
+            atualizarDisciplinasPorTurmaCalendario();
+            atualizarFiltrosGerenciarCalendarios(null, eventoData);
+            const status = document.getElementById('calendar-save-status');
+            status.textContent = 'Programação salva. Consulte em Calendários cadastrados.';
+            status.hidden = false;
+            registrarLogAuditoria(`Cadastrou ${holidayName||subject} no calendário da turma ${turmaObj.name}`, "Calendário Acadêmico");
         }
 
-        function atualizarFiltrosGerenciarCalendarios(changed) {
+        function atualizarFiltrosGerenciarCalendarios(changed, selecao) {
             const course=document.getElementById('manage-cal-course'),polo=document.getElementById('manage-cal-polo'),turma=document.getElementById('manage-cal-class'),semester=document.getElementById('manage-cal-semester');if(!course||!polo||!turma||!semester)return;
-            const oldCourse=course.value,oldPolo=changed==='course'?'':polo.value,oldClass=['course','polo'].includes(changed)?'':turma.value,oldSemester=['course','polo','class'].includes(changed)?'':semester.value;
+            const oldCourse=selecao?.courseId??course.value,oldPolo=selecao?.poloId??(changed==='course'?'':polo.value),
+                oldClass=selecao?.classId??(['course','polo'].includes(changed)?'':turma.value),
+                oldSemester=selecao?.semestre??(['course','polo','class'].includes(changed)?'':semester.value);
             opcoesCalendario(course,courses.slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'','pt-BR')),'Selecione o curso...',oldCourse);
             opcoesCalendario(polo,course.value?polosCalendario():[],'Selecione o polo/cidade...',oldPolo);polo.disabled=!course.value;
             opcoesCalendario(turma,classes.filter(c=>course.value&&polo.value&&c.courseId===course.value&&c.poloId===polo.value).map(c=>({id:c.id,name:c.name+' — '+(window.SE7Polos?.name(c.poloId)||c.poloName||'')})).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')),'Selecione a turma...',oldClass);turma.disabled=!course.value||!polo.value;
@@ -4102,11 +4143,11 @@ async function addSubjectToCourse() {
                 });
             }
 
-            document.getElementById('modal-editar-calendario').style.display = 'flex';
+            document.getElementById('modal-editar-calendario').showModal();
         }
 
         function fecharModalEditarCalendario() {
-            document.getElementById('modal-editar-calendario').style.display = 'none';
+            document.getElementById('modal-editar-calendario').close();
         }
 
         function atualizarTipoEdicaoCalendario(){
