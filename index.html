@@ -1878,51 +1878,32 @@ atualizarSituacaoDiplomaEJA();
 </div>
 
                 <!-- SUBABA INSTITUIÇÃO -->
+                <style>
+                #subtab-institution .se7-inst-section{border:1px solid rgba(100,150,190,.25);border-radius:12px;padding:12px;min-width:0}
+                #subtab-institution .se7-inst-section h4{font-size:.85rem;font-weight:700;margin:0 0 12px;color:inherit;display:flex;align-items:center;gap:8px}
+                #subtab-institution .se7-inst-section h4 i{color:#38a9e8}
+                #subtab-institution .se7-inst-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+                #subtab-institution .se7-inst-field{min-width:0}
+                #subtab-institution .se7-inst-field label{display:block;font-size:.72rem;font-weight:600;margin-bottom:5px;overflow-wrap:anywhere}
+                #subtab-institution .se7-inst-wide{grid-column:1/-1}
+                #subtab-institution input{min-width:0;max-width:100%;box-sizing:border-box}
+                #subtab-institution .se7-inst-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+                #subtab-institution .se7-inst-save{display:flex;justify-content:flex-end}
+                @media(min-width:900px){#subtab-institution .se7-inst-layout{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
+                @media(max-width:480px){#subtab-institution{padding:10px}#subtab-institution .se7-inst-section{padding:10px}#subtab-institution .se7-inst-save button{width:100%}#subtab-institution .se7-inst-grid{gap:8px}}
+                </style>
                 <div id="subtab-institution" class="subtab-content space-y-4 bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700" style="display: none;">
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                            <label class="block text-xs font-semibold mb-1">Nome da Instituição</label>
-                            <input type="text" id="input-inst-name" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold mb-1">Razão Social</label>
-                            <input type="text" id="input-inst-razao" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900">
-                        </div>
-                    </div>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                            <label class="block text-xs font-semibold mb-1">CNPJ</label>
-                            <input type="text" id="input-inst-cnpj" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold mb-1">E-mail</label>
-                            <input type="text" id="input-inst-email" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900">
-                        </div>
-                    </div>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                            <label class="block text-xs font-semibold mb-1">Telefone / WhatsApp</label>
-                            <input type="text" id="input-inst-tel" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold mb-1">Endereço</label>
-                            <input type="text" id="input-inst-end" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900">
-                        </div>
-                    </div>
-<div class="grid grid-cols-1 md:grid-cols-2 gap-4"><div><label for="input-inst-state-registration" class="block text-xs font-semibold mb-1">Inscrição estadual</label><input type="text" id="input-inst-state-registration" maxlength="120" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900"></div><div><label for="input-inst-municipal-registration" class="block text-xs font-semibold mb-1">Inscrição municipal</label><input type="text" id="input-inst-municipal-registration" maxlength="120" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900"></div><div><label for="input-inst-council-authorization" class="block text-xs font-semibold mb-1">Número de autorização do conselho</label><input type="text" id="input-inst-council-authorization" maxlength="120" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900"></div><div><label for="input-inst-inep" class="block text-xs font-semibold mb-1">Número INEP da instituição</label><input type="text" id="input-inst-inep" maxlength="120" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900"></div></div>
-                    <div>
-                        <label class="block text-xs font-semibold mb-1 text-blue-600 dark:text-blue-400 font-bold">URL do Web App do Google Apps Script (Integração Google Drive)</label>
-                        <input type="text" id="input-gdrive-url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-lg border border-blue-300 dark:border-slate-600 text-sm dark:bg-slate-900 font-mono text-xs">
-                        <p class="text-[11px] text-gray-500 mt-1">Cole aqui a URL gerada ao publicar o seu projeto no Google Apps Script.</p>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold mb-1">Upload de Logomarca</label>
-                        <input type="file" id="input-logo-file" accept="image/*" onchange="handleLogoUpload(event)" class="text-xs">
+                    <header><h3 class="font-bold text-base">Configurações da instituição</h3><p class="text-xs mt-1 opacity-75">Gerencie os dados cadastrais, registros e a identidade visual.</p></header>
+                    <div class="se7-inst-layout">
+                    <section class="se7-inst-section"><h4><i class="fa-solid fa-building" aria-hidden="true"></i> Identificação institucional</h4><div class="se7-inst-grid"><div class="se7-inst-field se7-inst-wide"><label for="input-inst-name">Nome da Instituição</label><input type="text" id="input-inst-name" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900"></div><div class="se7-inst-field se7-inst-wide"><label for="input-inst-razao">Razão Social</label><input type="text" id="input-inst-razao" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900"></div><div class="se7-inst-field se7-inst-wide"><label for="input-inst-cnpj">CNPJ</label><input type="text" id="input-inst-cnpj" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900"></div><div class="se7-inst-field"><label for="input-inst-state-registration">Inscrição estadual</label><input type="text" id="input-inst-state-registration" maxlength="120" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900"></div><div class="se7-inst-field"><label for="input-inst-municipal-registration">Inscrição municipal</label><input type="text" id="input-inst-municipal-registration" maxlength="120" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900"></div></div></section>
+                    <section class="se7-inst-section"><h4><i class="fa-solid fa-address-card" aria-hidden="true"></i> Contato e localização</h4><div class="se7-inst-grid"><div class="se7-inst-field se7-inst-wide"><label for="input-inst-email">E-mail</label><input type="text" id="input-inst-email" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900"></div><div class="se7-inst-field se7-inst-wide"><label for="input-inst-tel">Telefone / WhatsApp</label><input type="text" id="input-inst-tel" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900"></div><div class="se7-inst-field se7-inst-wide"><label for="input-inst-end">Endereço</label><input type="text" id="input-inst-end" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900"></div></div></section>
+                    <section class="se7-inst-section"><h4><i class="fa-solid fa-graduation-cap" aria-hidden="true"></i> Registros educacionais</h4><div class="se7-inst-grid"><div class="se7-inst-field"><label for="input-inst-council-authorization">Número de autorização do conselho</label><input type="text" id="input-inst-council-authorization" maxlength="120" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900"></div><div class="se7-inst-field"><label for="input-inst-inep">Número INEP da instituição</label><input type="text" id="input-inst-inep" maxlength="120" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900"></div></div></section>
+                    <section class="se7-inst-section"><h4><i class="fa-solid fa-image" aria-hidden="true"></i> Integração e identidade visual</h4><div class="se7-inst-grid"><div class="se7-inst-field se7-inst-wide"><label for="input-gdrive-url">URL do Web App (Google Drive)</label><input type="text" id="input-gdrive-url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-lg border border-blue-300 dark:border-slate-600 text-sm dark:bg-slate-900 font-mono text-xs"></div><p class="se7-inst-wide text-xs opacity-75">Cole a URL publicada no Google Apps Script.</p><div class="se7-inst-field se7-inst-wide"><label for="input-logo-file">Upload de Logomarca</label><input type="file" id="input-logo-file" accept="image/*" onchange="handleLogoUpload(event)" class="text-xs">
                         <div id="logo-preview" class="mt-2 w-32 h-16 border border-dashed rounded flex items-center justify-center text-xs text-gray-400 bg-gray-50 dark:bg-slate-900">Sem logo</div>
                         <button type="button" onclick="removeLogo()" class="mt-1 px-2 py-1 bg-red-600 text-white text-[10px] rounded">Remover Logo</button>
-                        <div class="mt-4"><label for="input-logo-size" class="block text-xs font-semibold mb-2">Tamanho da logomarca no cabeçalho: <output id="logo-size-value">100%</output></label><input id="input-logo-size" type="range" min="50" max="150" step="5" value="100" oninput="atualizarTamanhoLogoCabecalho(this.value)" class="w-full" aria-label="Ajustar tamanho da logomarca no cabeçalho"><div class="flex justify-between text-[10px] text-gray-500"><span>Menor</span><span>Maior</span></div><label class="mt-3 flex items-center gap-2 text-xs font-semibold"><input type="checkbox" id="input-logo-outline" checked onchange="atualizarContornoLogoCabecalho(this.checked)" class="h-4 w-4"><span>Manter contorno branco</span></label><p class="text-[11px] text-gray-500">Desmarque para remover o contorno.</p></div>
+                        <div class="mt-4"><label for="input-logo-size" class="block text-xs font-semibold mb-2">Tamanho da logomarca no cabeçalho: <output id="logo-size-value">100%</output></label><input id="input-logo-size" type="range" min="50" max="150" step="5" value="100" oninput="atualizarTamanhoLogoCabecalho(this.value)" class="w-full" aria-label="Ajustar tamanho da logomarca no cabeçalho"><div class="flex justify-between text-[10px] text-gray-500"><span>Menor</span><span>Maior</span></div><label class="mt-3 flex items-center gap-2 text-xs font-semibold"><input type="checkbox" id="input-logo-outline" checked onchange="atualizarContornoLogoCabecalho(this.checked)" class="h-4 w-4"><span>Manter contorno branco</span></label><p class="text-[11px] text-gray-500">Desmarque para remover o contorno.</p></div></div></div></section>
                     </div>
-                    <button onclick="salvarBrandingNaNuvem()" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow">Salvar Configurações</button>
+                    <div class="se7-inst-save"><button type="button" onclick="salvarBrandingNaNuvem()" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow">Salvar Configurações</button></div>
                 </div>
             </div>
 </div>
