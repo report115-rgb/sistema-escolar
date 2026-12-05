@@ -51,3 +51,30 @@ test('novos avisos de dias diferentes e alunos distintos continuam permitidos',(
 test('editar aluno antigo não prepara matrícula e cancela pendência antiga sem evento confirmado',()=>fixture(async({db,calls})=>{Object.assign(db.data.get('students/s1'),{code:'MAT-ANTIGA',enrollmentDate:'2025-01-10',enrollmentRegisteredAt:'2025-01-10T12:00:00Z'});db.data.set('classes/c1',{courseId:'course1'});assert.deepEqual((await enrollmentEmail(db,'s1',staff)).jobs,[]);assert.equal((await enrollmentStatus(db,'s1',staff)).eligible,false);db.data.set('se7EmailJobs/old-enrollment',{studentId:'s1',type:'matricula',status:'pendente',attempts:0,email:'aluno@example.test',courseId:'course1',classId:'c1',createdAt:'2025-01-10',params:{}});assert.equal((await sendEmail(db,'old-enrollment',staff)).status,'cancelado');assert.equal(calls(),0);}));
 test('aceite permanece definitivo mesmo se o status de uma entrada antiga foi marcado pendente',()=>fixture(async({db,calls})=>{const id=await queuePresence(db,'s1','2026-10-10','Anatomia','manual');await sendEmail(db,id,staff);db.data.get('se7EmailJobs/'+id).status='pendente';assert.deepEqual((await pendingEmails(db,staff)).jobs,[]);assert.equal(db.data.get('se7EmailJobs/'+id).status,'enviado');assert.equal((await sendEmail(db,id,staff)).status,'enviado');assert.equal(calls(),1);}));
 test('falha de gravação após aceite no provedor não autoriza outro envio',()=>fixture(async({db,calls})=>{const id=await queuePresence(db,'s1','2026-10-10','Anatomia','manual'),run=db.runTransaction;let n=0;db.runTransaction=async fn=>{if(++n===2)throw Error('Falha de persistência após o envio');return run(fn);};await assert.rejects(sendEmail(db,id,staff),/persistência/);db.runTransaction=run;db.data.set('se7EmailJobs/after-crash',{...structuredClone(db.data.get('se7EmailJobs/'+id)),status:'pendente',attempts:0});assert.equal((await sendEmail(db,'after-crash',staff)).status,'duplicado_em_conferencia');assert.equal(calls(),1);}));
+
+test('histórico limita aos 30 mais recentes e fila exibe somente avisos ainda enviáveis',()=>fixture(async({db,calls})=>{
+ const first=await queuePresence(db,'s1','2026-10-10','Anatomia','manual');
+ const example=db.data.get('se7EmailJobs/'+first);
+ example.createdAt='2026-10-10T12:00:00Z';
+ for(let i=0;i<35;i++){
+  const at=new Date(Date.UTC(2026,10,5,0,i)).toISOString();
+  db.data.set('se7EmailJobs/aceito-'+i,{...example,studentId:'outro-'+i,status:'enviado',createdAt:at,acceptedAt:at});
+ }
+ for(const [id,date,status,attempts] of [
+  ['nova-falha','2026-10-11','falha',1],
+  ['incerto','2026-10-12','conferir',1],
+  ['esgotado','2026-10-13','falha',5],
+  ['cancelado','2026-10-14','cancelado',0]
+ ]){
+  db.data.set('se7EmailJobs/'+id,{...example,status,date,attempts,createdAt:date+'T12:00:00Z'});
+ }
+ const history=await listEmails(db,staff);
+ assert.equal(history.jobs.length,30);
+ assert.equal(history.jobs[0].id,'aceito-34');
+ assert.equal(history.jobs.at(-1).id,'aceito-5');
+ const preview=await pendingEmails(db,staff,{preview:true});
+ assert.deepEqual(preview.jobs.map(j=>j.id).sort(),[first,'nova-falha'].sort());
+ const batch=await pendingEmails(db,staff);
+ assert.deepEqual(batch.jobs.sort(),[first,'nova-falha'].sort());
+ assert.equal(calls(),0);
+}));

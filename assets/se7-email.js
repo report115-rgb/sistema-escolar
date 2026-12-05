@@ -6,7 +6,7 @@
  function consume(ids=[]){const work=async()=>{let problems=0;for(const id of [...new Set(ids)]){try{const r=await send(id);if(!['enviado','enviando','cancelado','duplicado'].includes(r.status))problems++;}catch{problems++;}}if(problems)notice('Registro salvo. '+problems+' aviso(s) precisam de atenção. Consulte Sistemas → E-mails acadêmicos.');};chain=chain.then(work,work);return chain;}
  async function notify(action,values){try{const r=await SE7.api(action,values);return consume(r.jobs||[]);}catch(e){const label=({'email-grade':'Notas','email-attendance':'Presença','email-documents':'Documentos'}[action]||'E-mail');const detail=e.httpStatus?' (HTTP '+e.httpStatus+')':'';console.warn('SE7 E-mail: preparação não concluída',action,e.httpStatus||'',e.message);notice('Registro salvo. '+label+': '+(e.message||'Não foi possível conectar ao serviço.')+detail+' Consulte Sistemas → E-mails acadêmicos.');}}
  const types={presenca:'Presença',nota:'Notas',documentos:'Documentos',nota_editada:'Nota alterada',frequencia_editada:'Frequência corrigida',matricula:'Matrícula efetivada'};
- let jobs=[],visibleJobs=10,historyBusy=false;
+ let jobs=[],historyBusy=false,pendingBusy=false;
  const byId=id=>document.getElementById(id);
  function node(tag,text,className){
   const el=document.createElement(tag);el.textContent=text;
@@ -19,12 +19,8 @@
   const filtered=jobs.filter(j=>searchKey([j.studentName,j.email,types[j.type]||j.type,labels[j.status]||j.status].join(' ')).includes(term));
   list.replaceChildren();
   if(!filtered.length){list.append(node('p',term?'Nenhum aviso corresponde à busca.':'Ainda não há avisos registrados.'));return;}
-  for(const j of filtered.slice(0,visibleJobs)){
-   const row=node('article','');
-   row.append(node('strong',j.studentName||'Aluno'),node('p',(types[j.type]||j.type)+' · '+new Date(j.createdAt).toLocaleString('pt-BR')));
-   if(j.email)row.append(node('p',j.email));
-   row.append(node('span',labels[j.status]||j.status,'se7-email-result'));
-   if(j.error)row.append(node('p',j.error));
+  for(const j of filtered){
+   const row=emailRow(j);
    if(['pendente','falha'].includes(j.status)&&j.attempts<5){
     const button=node('button',j.status==='falha'?'Tentar novamente':'Enviar aviso','se7-polo-button');
     button.type='button';
@@ -33,11 +29,14 @@
    }
    list.append(row);
   }
-  if(filtered.length>visibleJobs){
-   const more=node('button','Mostrar mais ('+(filtered.length-visibleJobs)+')','se7-polo-button');more.type='button';
-   more.onclick=()=>{visibleJobs+=10;renderHistory();};
-   list.append(more);
-  }
+ }
+ function emailRow(j){
+ const row=node('article','');
+ row.append(node('strong',j.studentName||'Aluno'),node('p',(types[j.type]||j.type)+' · '+new Date(j.createdAt).toLocaleString('pt-BR')));
+ if(j.email)row.append(node('p',j.email));
+ row.append(node('span',labels[j.status]||j.status,'se7-email-result'));
+ if(j.error)row.append(node('p',j.error));
+  return row;
  }
  async function history(){
   const status=byId('email-config-status'),list=byId('email-history'),search=byId('email-history-search');
@@ -45,31 +44,44 @@
   historyBusy=true;status.textContent='Consultando…';
   try{
    const response=await SE7.api('email-list');
-   jobs=response.jobs;visibleJobs=10;
+   jobs=response.jobs;
    status.textContent=!response.config.enabled?'Envio desativado.':!response.config.ready?'Configuração incompleta: '+response.config.missing.join(', '):
     'Últimos '+jobs.length+' avisos. O aceite pelo serviço deixa a entrega e a leitura sem confirmação.';
-   search.oninput=()=>{visibleJobs=10;renderHistory();};
+   search.oninput=renderHistory;
    renderHistory();
   }catch(e){status.textContent=e.message+(e.httpStatus?' (HTTP '+e.httpStatus+')':'');}
   finally{historyBusy=false;}
  }
+ async function loadPending(){
+  const button=byId('email-process-pending'),status=byId('email-pending-status'),list=byId('email-pending-list');
+  button.disabled=true;
+  const response=await SE7.api('email-pending',{preview:true});
+  list.replaceChildren(...response.jobs.map(emailRow));
+  button.disabled=!response.jobs.length;
+  status.textContent=response.jobs.length?response.jobs.length+' aviso(s) na fila.':'Nenhum e-mail pendente de envio.';
+ }
  async function pending(){
   const button=byId('email-process-pending'),status=byId('email-pending-status');
-  if(!button||!status||button.disabled)return;
-  button.disabled=true;status.textContent='Processando fila…';
+  if(!button||!status||button.disabled||pendingBusy)return;
+  pendingBusy=button.disabled=true;status.textContent='Processando fila…';
   try{
    const r=await SE7.api('email-pending');await consume(r.jobs);
    if(byId('email-history-dialog')?.open)await history();
-   status.textContent=(r.jobs.length?'Fila processada. Consulte o histórico para conferir o resultado.':'Não há avisos pendentes para envio.')+
-    (r.blocked?' '+r.blocked+' aviso(s) repetidos ou antigos foram bloqueados.':'');
-  }catch(e){status.textContent=e.message;}
-  finally{button.disabled=false;}
+   await loadPending();
+  }catch(e){status.textContent=e.message;button.disabled=false;}
+  finally{pendingBusy=false;}
  }
  function open(section){
   const dialog=byId('email-'+section+'-dialog');
   if(!dialog||dialog.open)return;
   dialog.showModal();
   if(section==='history')void history();
+  if(section==='pending'&&!pendingBusy){
+   pendingBusy=true;
+   byId('email-pending-status').textContent='Consultando fila…';
+   byId('email-pending-list').replaceChildren();
+   void loadPending().catch(e=>{byId('email-pending-status').textContent=e.message;}).finally(()=>{pendingBusy=false;});
+  }
  }
  window.SE7Email={consume,notify,history,pending,open,warning:notice};
 })();

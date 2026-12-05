@@ -462,7 +462,7 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
   if(action==='email-enrollment-status')return mail.enrollmentStatus(db,validId(b.studentId),u);
   if(action==='email-enrollment')return mail.enrollmentEmail(db,b.studentId,u);
   if(action==='email-list')return mail.listEmails(db,u);
-  if(action==='email-pending')return mail.pendingEmails(db,u);
+  if(action==='email-pending')return mail.pendingEmails(db,u,{preview:b.preview===true});
   if(action==='email-config'){if(!['master','secretaria'].includes(u.role))fail(403,'Acesso restrito.');return mail.emailConfig();}
   if(action==='email-send'){await limits(db,req,'email-send:'+u.uid);return mail.sendEmail(db,b.id,u);}
   if(action==='email-attendance'){await limits(db,req,'asaas-bulk:email-events:'+u.uid);return mail.attendanceEmail(db,b.recordId,u);}

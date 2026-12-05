@@ -42,9 +42,39 @@ if(j.attempts>=5)return {status:'limite_tentativas'};const s=current.data();if(!
  const delivery=db.collection('se7EmailDeliveries').doc(reservation.signature);
  await db.runTransaction(async tx=>{const [snap,receipt]=await Promise.all([tx.get(ref),tx.get(delivery)]);if(snap.data()?.attempt===attempt)tx.update(ref,result);if(receipt.data()?.attempt===attempt)tx.update(delivery,result);});return {status:result.status};
 }
-export async function listEmails(db,u){if(!['master','secretaria'].includes(u.role))fail(403,'Acesso restrito à secretaria e ao master.');let snap=await db.collection('se7EmailJobs').orderBy('createdAt','desc').limit(100).get();const ids=[...new Set(snap.docs.filter(d=>['pendente','falha'].includes(d.data().status)).map(d=>d.data().studentId))];for(const id of ids)await reconcileStudentQueue(db,id);if(ids.length)snap=await db.collection('se7EmailJobs').orderBy('createdAt','desc').limit(100).get();return {config:emailConfig(),jobs:snap.docs.map(d=>{const j=d.data();return {id:d.id,studentName:j.studentName,email:j.email,type:j.type,status:j.status==='enviando'&&Date.now()-Date.parse(j.startedAt)>60000?'conferir':j.status,createdAt:j.createdAt,error:j.error||'',attempts:j.attempts};})};}
+function emailSummary(doc){
+ const j=doc.data();
+ return {id:doc.id,studentName:j.studentName,email:j.email,type:j.type,
+  status:j.status==='enviando'&&Date.now()-Date.parse(j.startedAt)>60000?'conferir':j.status,
+  createdAt:j.createdAt,error:j.error||'',attempts:j.attempts};
+}
 
-export async function pendingEmails(db,u){if(!['master','secretaria'].includes(u.role))fail(403,'Acesso restrito.');let snap=await db.collection('se7EmailJobs').where('status','==','pendente').limit(50).get();let blocked=0;for(const id of [...new Set(snap.docs.map(d=>d.data().studentId))])blocked+=await reconcileStudentQueue(db,id);snap=await db.collection('se7EmailJobs').where('status','==','pendente').limit(50).get();return {jobs:snap.docs.map(d=>d.id),blocked};}
+export async function listEmails(db,u){
+ if(!['master','secretaria'].includes(u.role))fail(403,'Acesso restrito à secretaria e ao master.');
+ const latest=db.collection('se7EmailJobs').orderBy('createdAt','desc').limit(30);
+ let snap=await latest.get();
+ const ids=new Set(snap.docs.filter(d=>['pendente','falha'].includes(d.data().status)).map(d=>d.data().studentId));
+ for(const id of ids)await reconcileStudentQueue(db,id);
+ if(ids.size)snap=await latest.get();
+ return {config:emailConfig(),jobs:snap.docs.map(emailSummary)};
+}
+
+export async function pendingEmails(db,u,{preview=false}={}){
+ if(!['master','secretaria'].includes(u.role))fail(403,'Acesso restrito.');
+ const queue=db.collection('se7EmailJobs');
+ async function candidates(){
+  const snaps=await Promise.all(['pendente','falha'].map(status=>queue.where('status','==',status).limit(50).get()));
+  return snaps.flatMap(snap=>snap.docs);
+ }
+ const initial=await candidates();
+ let blocked=0;
+ for(const id of new Set(initial.map(doc=>doc.data().studentId)))blocked+=await reconcileStudentQueue(db,id);
+ const docs=(initial.length?await candidates():[]).filter(doc=>{
+  const j=doc.data();
+  return !sent(j)&&(j.attempts||0)<5;
+ }).sort((a,b)=>String(a.data().createdAt||'').localeCompare(String(b.data().createdAt||''))||a.id.localeCompare(b.id)).slice(0,50);
+ return preview?{jobs:docs.map(emailSummary)}:{jobs:docs.map(doc=>doc.id),blocked};
+}
 
 // Saving academic changes on the server captures the previous values from Firestore.
 export async function saveGradeWithEmail(db,b,u){
