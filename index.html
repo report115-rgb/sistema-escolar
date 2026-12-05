@@ -197,9 +197,18 @@
 .se7-collaborator-shortcuts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.5rem}
 .se7-collaborator-shortcuts .se7-primary-button{min-height:44px;text-align:center;position:relative}
 #nav-btn-settings,#nav-collaborators,#nav-access-requests{position:relative}
-.se7-access-pending-mark:not([hidden]){position:absolute;inset-block-start:3px;inset-inline-end:4px;display:grid;place-items:center;width:1rem;height:1rem;flex:none;border-radius:50%;font-size:.75rem;line-height:1;font-weight:800;background:#ffbd45;color:#25210e}
-@media(prefers-reduced-motion:no-preference){.se7-access-pending-mark:not([hidden]){animation:se7-access-pulse 1.6s ease-in-out infinite}}
+[data-se7-access-pending]::after{content:"!";position:absolute;inset-block-start:3px;inset-inline-end:4px;display:grid;place-items:center;width:1rem;height:1rem;flex:none;border-radius:50%;font-size:.75rem;line-height:1;font-weight:800;background:#ffbd45;color:#25210e}
+@media(prefers-reduced-motion:no-preference){[data-se7-access-pending]::after{animation:se7-access-pulse 1.6s ease-in-out infinite}}
 @keyframes se7-access-pulse{50%{opacity:.55;box-shadow:0 0 0 3px #ffbd4555}}
+#collaborator-request-modal{position:fixed;inset:0;margin:auto;width:min(35rem,calc(100% - 1.5rem));max-height:calc(100dvh - 2rem);padding:clamp(.875rem,3vw,1.25rem)}
+#collaborator-request-modal .se7-access-heading{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding-bottom:.5rem;border-bottom:1px solid #355778}
+#collaborator-request-modal .se7-access-heading h3{margin:0;font-size:1.0625rem;line-height:1.3}
+#collaborator-request-modal .se7-access-toolbar{display:flex;align-items:center;gap:.25rem;flex:none;margin:0}
+#collaborator-request-modal .se7-access-toolbar button{display:inline-grid;place-items:center;min-width:44px;min-height:44px;padding:0;margin:0;font-size:.9rem}
+#collaborator-request-modal .se7-access-toolbar button[type="submit"]{background:transparent}
+#collaborator-request-modal #consultant-access-status:not(:empty){border:1px solid #355778;border-radius:.625rem;padding:.7rem .75rem;margin:.75rem 0 0}
+#collaborator-request-modal #consultant-access-status:empty{display:none}
+
 </style>
 <link rel="stylesheet" href="/assets/se7-welcome.css">
 <link rel="stylesheet" href="/assets/se7-polos.css?v=cadastro-3">
@@ -493,7 +502,7 @@
 <button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" onclick="openTab(event, 'tab-controle-ponto-manual')"><i class="fa-solid fa-business-time mr-1.5"></i><span class="se7-nav-label">Ponto Manual</span></button>
 <button id="nav-btn-portal-admin" style="display:none" class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap" onclick="openTab(event,'tab-portal-admin')"><i class="fa-solid fa-mobile-screen-button mr-1.5" aria-hidden="true"></i><span class="se7-nav-label">Portal do Aluno</span></button>
 <button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap" id="nav-btn-internships" style="display:none" onclick="openTab(event, 'tab-internships')"><i class="fa-solid fa-user-nurse mr-1.5"></i><span class="se7-nav-label">Gestão de Estágio</span></button>
-<button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" id="nav-btn-settings" onclick="openTab(event, 'tab-settings')"><i class="fa-solid fa-gear mr-1.5"></i><span class="se7-nav-label">Sistema</span><span class="se7-access-pending-mark" aria-hidden="true" hidden>!</span></button>
+<button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" id="nav-btn-settings" onclick="openTab(event, 'tab-settings')"><i class="fa-solid fa-gear mr-1.5"></i><span class="se7-nav-label">Sistema</span></button>
 </nav>
         <button id="se7-mobile-install" type="button" class="se7-primary-button" hidden>Instalar Matriz SE7</button>
         <div class="se7-product-signature"><img src="/assets/se7-brand-light.svg" alt="SE7 Gestão Acadêmica"></div>
@@ -1322,7 +1331,7 @@ atualizarSituacaoDiplomaEJA();
                     <button class="subtab-button px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" onclick="openSubTab(event, 'subtab-classes')"><i class="fa-solid fa-users" aria-hidden="true"></i><span>Turmas</span></button>
                     <button class="subtab-button px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" onclick="openSubTab(event, 'subtab-subjects')"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span>Disciplinas</span></button>
                     <button class="subtab-button px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" onclick="openSubTab(event, 'subtab-calendar')"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i><span>Calendário Semestral</span></button>
-                    <button class="subtab-button px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-200" id="nav-collaborators" onclick="openSubTab(event, 'subtab-teachers')"><i class="fa-solid fa-id-badge" aria-hidden="true"></i><span>Colaboradores</span><span class="se7-access-pending-mark" aria-hidden="true" hidden>!</span></button>
+                    <button class="subtab-button px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-200" id="nav-collaborators" onclick="openSubTab(event, 'subtab-teachers')"><i class="fa-solid fa-id-badge" aria-hidden="true"></i><span>Colaboradores</span></button>
  <button class="subtab-button px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-200" onclick="openSubTab(event, 'subtab-docentes')"><i class="fa-solid fa-chalkboard-user" aria-hidden="true"></i><span>Cadastro docente</span></button>
                     <button class="subtab-button px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" onclick="openSubTab(event, 'subtab-institution')"><i class="fa-solid fa-building-columns" aria-hidden="true"></i><span>Instituição</span></button>
 <button class="subtab-button px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" onclick="openSubTab(event, 'subtab-audit')"><i class="fa-solid fa-clipboard-check" aria-hidden="true"></i><span>Auditoria</span></button>
@@ -1668,7 +1677,7 @@ atualizarSituacaoDiplomaEJA();
     <div class="se7-collaborator-shortcuts">
         <button type="button" aria-haspopup="dialog" aria-controls="collaborator-editor-modal" onclick="abrirNovoColaborador()" class="se7-primary-button"><i class="fa-solid fa-user-plus" aria-hidden="true"></i><span>Cadastrar novo colaborador</span></button>
         <button type="button" aria-haspopup="dialog" aria-controls="collaborator-list-modal" onclick="abrirJanelaColaboradores('collaborator-list-modal')" class="se7-primary-button"><i class="fa-solid fa-address-book" aria-hidden="true"></i><span>Colaboradores cadastrados</span></button>
-        <button type="button" id="nav-access-requests" aria-haspopup="dialog" aria-controls="collaborator-request-modal" onclick="abrirJanelaColaboradores('collaborator-request-modal')" class="se7-primary-button"><i class="fa-solid fa-user-check" aria-hidden="true"></i><span>Solicitações de acesso</span><span class="se7-access-pending-mark" aria-hidden="true" hidden>!</span></button>
+        <button type="button" id="nav-access-requests" aria-haspopup="dialog" aria-controls="collaborator-request-modal" onclick="abrirJanelaColaboradores('collaborator-request-modal')" class="se7-primary-button"><i class="fa-solid fa-user-check" aria-hidden="true"></i><span>Solicitações de acesso</span></button>
     </div>
     <dialog id="collaborator-editor-modal" class="se7-exam-dialog se7-collaborator-dialog" aria-labelledby="collaborator-editor-title">
         <div class="flex justify-between items-center"><h3 id="collaborator-editor-title">Cadastrar novo colaborador</h3><button type="button" onclick="cancelarEdicaoColaborador()" aria-label="Fechar cadastro">Fechar</button></div>
@@ -1761,11 +1770,13 @@ atualizarSituacaoDiplomaEJA();
     </dialog>
 
     <dialog id="collaborator-request-modal" class="se7-exam-dialog se7-collaborator-dialog space-y-3" aria-labelledby="collaborator-request-title">
-        <div class="se7-consultant-request-header">
-            <h3 id="collaborator-request-title" class="font-bold">Solicitações de acesso</h3>
-            <form method="dialog"><button type="submit" class="se7-polo-button">Fechar</button></form>
-        </div>
-        <button type="button" class="se7-polo-button" onclick="carregarPrimeirosAcessosConsultores()">Atualizar</button>
+        <header class="se7-access-heading">
+            <h3 id="collaborator-request-title">Solicitações de acesso</h3>
+            <form method="dialog" class="se7-access-toolbar">
+                <button type="button" aria-label="Atualizar solicitações" title="Atualizar" onclick="carregarPrimeirosAcessosConsultores()"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button>
+                <button type="submit" aria-label="Fechar solicitações" title="Fechar"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+            </form>
+        </header>
         <p id="consultant-access-status" role="status"></p>
         <div id="consultant-access-pending"></div>
     </dialog>
@@ -2705,9 +2716,9 @@ async function alternarBloqueioPortal(id){if(!usuarioMasterAtivo())return;const 
             const labels = {'nav-btn-settings':'Sistema','nav-collaborators':'Colaboradores','nav-access-requests':'Solicitações de acesso'};
             for (const [id, label] of Object.entries(labels)) {
                 const botao = document.getElementById(id);
-                botao.querySelector('.se7-access-pending-mark').hidden = !total;
-                if (total) botao.setAttribute('aria-label', label + ' · ' + total + ' solicitação(ões) pendente(s)');
-                else botao.removeAttribute('aria-label');
+                if (!botao) continue;
+                botao.toggleAttribute('data-se7-access-pending', total > 0);
+                botao.setAttribute('aria-label', total ? label + ' · ' + total + ' solicitação(ões) pendente(s)' : label);
             }
         }
         async function consultarIndicadoresSolicitacoes() {
