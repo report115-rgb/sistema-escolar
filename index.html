@@ -1156,7 +1156,15 @@ atualizarSituacaoDiplomaEJA();
 <div id="tab-controle-ponto-manual" class="tab-content space-y-4" style="display: none;">
     <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-md p-6 border border-gray-200 dark:border-slate-700 space-y-6">
 
-        <!-- Formulário de Inserção -->
+        <div class="flex flex-wrap gap-2" aria-label="Opções de ponto manual">
+            <button type="button" class="se7-primary-button" aria-haspopup="dialog" aria-controls="manual-ponto-registro-modal" onclick="abrirRegistroPontoManual()"><i class="fa-solid fa-clock" aria-hidden="true"></i> Registrar horário</button>
+            <button type="button" class="se7-primary-button" aria-haspopup="dialog" aria-controls="manual-ponto-historico-modal" onclick="abrirHistoricoPontoManual()"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Consultar registros</button>
+        </div>
+        <dialog id="manual-ponto-registro-modal" class="se7-polo-dialog space-y-4" aria-labelledby="manual-ponto-registro-titulo" style="width:min(760px, calc(100vw - 24px))">
+            <header class="flex items-center justify-between gap-3">
+                <h3 id="manual-ponto-registro-titulo" class="font-bold">Registrar horário</h3>
+                <form method="dialog"><button type="submit" class="se7-polo-button">Fechar</button></form>
+            </header>
         <div class="grid grid-cols-1 md:grid-cols-4 gap-4 bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700">
             <div>
                 <label class="block text-xs font-semibold mb-1">Professor(a)</label>
@@ -1185,20 +1193,23 @@ atualizarSituacaoDiplomaEJA();
             </div>
         </div>
 
-        <button type="button" id="btn-salvar-ponto-manual" onclick="salvarPontoManualProfessor()" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-xs shadow transition">
+        <button type="button" id="btn-salvar-ponto-manual" data-busy-managed onclick="salvarPontoManualProfessor()" class="se7-primary-button">
             <i class="fa-solid fa-floppy-disk mr-1"></i> Registrar e Fixar Horário
         </button>
 
         <button id="btn-cancelar-edicao-ponto" type="button" onclick="cancelarEdicaoPontoManual()" style="display: none;" class="px-4 py-2.5 bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-white rounded-lg text-xs font-semibold">Cancelar edição</button>
         <p id="aviso-edicao-ponto" style="display: none;" class="text-xs text-blue-600 dark:text-blue-400">Editando um registro existente. Confira os campos e clique em Salvar alterações.</p>
 
-        <!-- Tabela de Registros Fixos -->
-        <div class="mt-6 space-y-3">
-            <h4 class="font-bold text-sm text-gray-700 dark:text-gray-300">Histórico de Horários Registrados</h4>
+        </dialog>
+        <dialog id="manual-ponto-historico-modal" class="se7-polo-dialog space-y-3" aria-labelledby="manual-ponto-historico-titulo" style="width:min(940px, calc(100vw - 24px))">
+            <header class="flex items-center justify-between gap-3">
+                <h3 id="manual-ponto-historico-titulo" class="font-bold">Horários registrados</h3>
+                <form method="dialog"><button type="submit" class="se7-polo-button">Fechar</button></form>
+            </header>
             <label class="block text-xs font-semibold" for="manual-ponto-filtro-professor">Consultar professor(a)</label>
             <select id="manual-ponto-filtro-professor" onchange="renderizarHistoricoPontoManual()" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900"><option value="">Consultar professor</option><option value="*">Todos os professores</option></select>
             <div id="tabela-ponto-manual-lista" class="space-y-3"></div>
-        </div>
+        </dialog>
     </div>
 </div>
 
@@ -6363,6 +6374,21 @@ function escaparTextoPontoManual(valor) {
     return String(valor ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 }
 
+function abrirRegistroPontoManual() {
+    const dialog = document.getElementById('manual-ponto-registro-modal');
+    if (pontoManualSalvando || dialog.open) return;
+    if (pontoManualEmEdicao) cancelarEdicaoPontoManual();
+    carregarProfessoresPontoManual();
+    dialog.showModal();
+}
+
+function abrirHistoricoPontoManual() {
+    const dialog = document.getElementById('manual-ponto-historico-modal');
+    renderizarHistoricoPontoManual();
+    escutarRegistrosPontoManual();
+    if (!dialog.open) dialog.showModal();
+}
+
 function editarPontoManualProfessor(id) {
     if (pontoManualSalvando || exclusoesPontoManual.has(id)) return;
     const registro = registrosPontoManual.get(id);
@@ -6380,13 +6406,16 @@ function editarPontoManualProfessor(id) {
     document.getElementById('btn-salvar-ponto-manual').textContent = 'Salvar alterações';
     document.getElementById('btn-cancelar-edicao-ponto').style.display = 'inline-block';
     document.getElementById('aviso-edicao-ponto').style.display = 'block';
-    select.scrollIntoView({behavior: 'smooth', block: 'center'});
+    document.getElementById('manual-ponto-registro-titulo').textContent = 'Editar horário';
+    const dialog = document.getElementById('manual-ponto-registro-modal');
+    if (!dialog.open) dialog.showModal();
     select.focus();
 }
 
 function cancelarEdicaoPontoManual() {
     if (pontoManualSalvando) return;
     pontoManualEmEdicao = null;
+    document.getElementById('manual-ponto-registro-titulo').textContent = 'Registrar horário';
     document.getElementById('btn-salvar-ponto-manual').textContent = 'Registrar e Fixar Horário';
     document.getElementById('btn-cancelar-edicao-ponto').style.display = 'none';
     document.getElementById('aviso-edicao-ponto').style.display = 'none';
@@ -6461,7 +6490,11 @@ async function salvarPontoManualProfessor() {
     } finally {
         pontoManualSalvando = false;
         campos.forEach(id => document.getElementById(id).disabled = false);
-        if (sucesso) cancelarEdicaoPontoManual();window.SE7Polos?.pointPolo();
+        if (sucesso) {
+            cancelarEdicaoPontoManual();
+            document.getElementById('manual-ponto-registro-modal').close();
+        }
+        window.SE7Polos?.pointPolo();
     }
 }
 
