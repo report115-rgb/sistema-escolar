@@ -235,7 +235,7 @@
 <link rel="stylesheet" href="/assets/se7-consultants.css?v=lista-1">
 <script src="/assets/se7-consultant-artwork.js?v=envio-2" defer></script>
 <script src="/assets/se7-consultants.js?v=lista-1" defer></script>
-    <link rel="stylesheet" href="/assets/se7-matriz-mobile.css?v=gestao-alunos-2">
+    <link rel="stylesheet" href="/assets/se7-matriz-mobile.css?v=gestao-alunos-3">
     <script src="/assets/se7-matriz-mobile.js?v=matriz-se7-1" defer></script>
     <script src="/assets/se7-matriz-push.js?v=consultor-1" defer></script>
 </head>
@@ -648,9 +648,9 @@
                 </div>
 
                 <div id="subtab-validar-docs" class="subtab-content space-y-4" style="display: none;">
-                    <div class="flex justify-between items-center mb-4 pb-2 border-b border-gray-100 dark:border-slate-700">
+                    <div id="se7-docs-validation-header" class="mb-4 pb-2 border-b border-gray-100 dark:border-slate-700">
                         <h2 class="text-xl font-bold text-gray-900 dark:text-white">Validação de Documentação Acadêmica</h2>
-                        <select id="select-aluno-validacao" onchange="renderizarDocumentosAlunoGestao(this.value)" class="px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900">
+                        <select id="select-aluno-validacao" aria-label="Consultar aluno para validar documentação" onchange="renderizarDocumentosAlunoGestao(this.value)" class="px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900">
                             <option value="">Selecione o aluno...</option>
                         </select>
                     </div>
@@ -4982,12 +4982,16 @@ function renderGestionStudentsTableGroup(inactive=false) {
         // Correção: Uso de aspas simples por dentro ou concatenação limpa para evitar conflito de crases
         const botaoDeletar = isFinanceiro ? '' : `<button onclick="deletarInformacoesTotaisAluno('${s.id}')" class="px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-xs shadow" title="Deletar permanentemente todas as informações"><i class="fa-solid fa-trash-can mr-1"></i> Deletar Total</button>`;
 
+        const statusLabel = rotuloStatusMatricula(s.status);
+        const statusText = s.status === 'Cancelado'
+            ? '<span class="se7-gestion-status-long">' + statusLabel + '</span><span class="se7-gestion-status-short" aria-hidden="true">Cancelada</span>'
+            : statusLabel;
         htmlLinhas += `
             <tr class="se7-gestion-student-row border-b border-gray-100 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-900/40">
                 <td class="p-3 font-bold text-blue-600 dark:text-blue-400">${SE7Safe.escape(s.code || '---')}</td>
                 <td class="p-3 font-semibold"><button type="button" class="se7-student-name" data-student-sheet="${SE7Safe.escape(s.id)}" title="Consultar ficha do aluno">${SE7Safe.escape(s.fullname)}</button></td>
                 <td class="p-3">${SE7Safe.escape(turma?turma.name:s.classId?(matrizClassesFalhou?'Falha ao carregar turma':matrizClassesCarregadas?'Turma não encontrada':'Carregando turma…'):'Sem turma')}<br><span class="se7-gestion-student-course text-[10px] text-gray-400">${SE7Safe.escape(curso?curso.name:s.courseId?(matrizCursosCarregados?'Curso não encontrado':'Carregando curso…'):'Sem curso')}</span></td>
-                <td class="p-3"><span class="se7-status-unico inline-flex items-center gap-2 px-3 py-1.5 ${classeStatusMatricula(s.status)} rounded-lg text-sm font-semibold" style="color:${se7CorTextoMatricula(s.status)}"><span aria-hidden="true" style="display:inline-block;width:8px;height:8px;min-width:8px;border-radius:50%;background-color:${se7CorPontoMatricula(s.status)}"></span>${rotuloStatusMatricula(s.status)}</span>${s.enrollmentRequest ? '<div class="text-[10px] text-amber-500 mt-1">Solicitação pendente</div>' : ''}</td>
+                <td class="p-3"><span class="se7-status-unico inline-flex items-center gap-2 px-3 py-1.5 ${classeStatusMatricula(s.status)} rounded-lg text-sm font-semibold" style="color:${se7CorTextoMatricula(s.status)}"><span aria-hidden="true" style="display:inline-block;width:8px;height:8px;min-width:8px;border-radius:50%;background-color:${se7CorPontoMatricula(s.status)}"></span>${statusText}</span>${s.enrollmentRequest ? '<div class="text-[10px] text-amber-500 mt-1">Solicitação pendente</div>' : ''}</td>
                 <td class="p-3 text-right space-x-1">
                     <button onclick="editarAluno('${s.id}')" title="Editar aluno" aria-label="Editar aluno" class="se7-edit-student px-2.5 py-1 bg-blue-600 text-white rounded text-xs"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
                     ${window.SE7PortalPreview?.allowed()?`<button type="button" data-preview-student="${SE7Safe.escape(s.id)}" class="px-2.5 py-1 bg-indigo-600 text-white rounded text-xs shadow"><i class="fa-solid fa-mobile-screen-button mr-1" aria-hidden="true"></i> Ver portal</button>`:''}
