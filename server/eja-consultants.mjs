@@ -296,7 +296,9 @@ export async function consultantAction(db,b,u){
  }
  if(u.role!=='master')fail(403,'Cadastro exclusivo do Master.');
  if(action==='eja-consultant-access-pending'){
-  const rows=await db.collection(profiles).where('accessState','==','pending').get();
+  const pending=db.collection(profiles).where('accessState','==','pending');
+  if(b.countOnly===true)return {count:(await pending.count().get()).data().count};
+  const rows=await pending.get();
   return {rows:rows.docs.map(doc=>{
    const {name,email,cpf,address,addressDetails,birthDate,createdAt}=doc.data();
    return {id:doc.id,name,email,accessLabel:'Consultor EJA',cpf:cpf||'',address:address||'',addressDetails:addressDetails||null,birthDate:birthDate||'',createdAt};

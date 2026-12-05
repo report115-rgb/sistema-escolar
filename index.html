@@ -193,6 +193,14 @@
 <link rel="icon" type="image/svg+xml" href="/assets/se7-brand-icon.svg">
 <link rel="stylesheet" href="/assets/se7-brand.css">
 <script defer src="/assets/se7-brand.js?v=internship-nav-2"></script>
+<style>
+.se7-collaborator-shortcuts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.5rem}
+.se7-collaborator-shortcuts .se7-primary-button{min-height:44px;text-align:center;position:relative}
+#nav-btn-settings,#nav-collaborators,#nav-access-requests{position:relative}
+.se7-access-pending-mark:not([hidden]){position:absolute;inset-block-start:3px;inset-inline-end:4px;display:grid;place-items:center;width:1rem;height:1rem;flex:none;border-radius:50%;font-size:.75rem;line-height:1;font-weight:800;background:#ffbd45;color:#25210e}
+@media(prefers-reduced-motion:no-preference){.se7-access-pending-mark:not([hidden]){animation:se7-access-pulse 1.6s ease-in-out infinite}}
+@keyframes se7-access-pulse{50%{opacity:.55;box-shadow:0 0 0 3px #ffbd4555}}
+</style>
 <link rel="stylesheet" href="/assets/se7-welcome.css">
 <link rel="stylesheet" href="/assets/se7-polos.css?v=cadastro-3">
 <script type="module" src="/assets/se7-school-census.js?v=1"></script>
@@ -485,7 +493,7 @@
 <button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" onclick="openTab(event, 'tab-controle-ponto-manual')"><i class="fa-solid fa-business-time mr-1.5"></i><span class="se7-nav-label">Ponto Manual</span></button>
 <button id="nav-btn-portal-admin" style="display:none" class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap" onclick="openTab(event,'tab-portal-admin')"><i class="fa-solid fa-mobile-screen-button mr-1.5" aria-hidden="true"></i><span class="se7-nav-label">Portal do Aluno</span></button>
 <button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap" id="nav-btn-internships" style="display:none" onclick="openTab(event, 'tab-internships')"><i class="fa-solid fa-user-nurse mr-1.5"></i><span class="se7-nav-label">Gestão de Estágio</span></button>
-<button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" id="nav-btn-settings" onclick="openTab(event, 'tab-settings')"><i class="fa-solid fa-gear mr-1.5"></i><span class="se7-nav-label">Sistema</span></button>
+<button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" id="nav-btn-settings" onclick="openTab(event, 'tab-settings')"><i class="fa-solid fa-gear mr-1.5"></i><span class="se7-nav-label">Sistema</span><span class="se7-access-pending-mark" aria-hidden="true" hidden>!</span></button>
 </nav>
         <button id="se7-mobile-install" type="button" class="se7-primary-button" hidden>Instalar Matriz SE7</button>
         <div class="se7-product-signature"><img src="/assets/se7-brand-light.svg" alt="SE7 Gestão Acadêmica"></div>
@@ -1314,7 +1322,7 @@ atualizarSituacaoDiplomaEJA();
                     <button class="subtab-button px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" onclick="openSubTab(event, 'subtab-classes')"><i class="fa-solid fa-users" aria-hidden="true"></i><span>Turmas</span></button>
                     <button class="subtab-button px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" onclick="openSubTab(event, 'subtab-subjects')"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span>Disciplinas</span></button>
                     <button class="subtab-button px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" onclick="openSubTab(event, 'subtab-calendar')"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i><span>Calendário Semestral</span></button>
-                    <button class="subtab-button px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-200" onclick="openSubTab(event, 'subtab-teachers')"><i class="fa-solid fa-id-badge" aria-hidden="true"></i><span>Colaboradores</span></button>
+                    <button class="subtab-button px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-200" id="nav-collaborators" onclick="openSubTab(event, 'subtab-teachers')"><i class="fa-solid fa-id-badge" aria-hidden="true"></i><span>Colaboradores</span><span class="se7-access-pending-mark" aria-hidden="true" hidden>!</span></button>
  <button class="subtab-button px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-200" onclick="openSubTab(event, 'subtab-docentes')"><i class="fa-solid fa-chalkboard-user" aria-hidden="true"></i><span>Cadastro docente</span></button>
                     <button class="subtab-button px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" onclick="openSubTab(event, 'subtab-institution')"><i class="fa-solid fa-building-columns" aria-hidden="true"></i><span>Instituição</span></button>
 <button class="subtab-button px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" onclick="openSubTab(event, 'subtab-audit')"><i class="fa-solid fa-clipboard-check" aria-hidden="true"></i><span>Auditoria</span></button>
@@ -1657,7 +1665,11 @@ atualizarSituacaoDiplomaEJA();
         <span class="text-xs text-gray-500">Cadastro e informações dos colaboradores</span>
     </div>
 
-    <div class="flex flex-wrap gap-2"><button type="button" onclick="abrirNovoColaborador()" class="se7-primary-button"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Cadastrar novo colaborador</button></div>
+    <div class="se7-collaborator-shortcuts">
+        <button type="button" aria-haspopup="dialog" aria-controls="collaborator-editor-modal" onclick="abrirNovoColaborador()" class="se7-primary-button"><i class="fa-solid fa-user-plus" aria-hidden="true"></i><span>Cadastrar novo colaborador</span></button>
+        <button type="button" aria-haspopup="dialog" aria-controls="collaborator-list-modal" onclick="abrirJanelaColaboradores('collaborator-list-modal')" class="se7-primary-button"><i class="fa-solid fa-address-book" aria-hidden="true"></i><span>Colaboradores cadastrados</span></button>
+        <button type="button" id="nav-access-requests" aria-haspopup="dialog" aria-controls="collaborator-request-modal" onclick="abrirJanelaColaboradores('collaborator-request-modal')" class="se7-primary-button"><i class="fa-solid fa-user-check" aria-hidden="true"></i><span>Solicitações de acesso</span><span class="se7-access-pending-mark" aria-hidden="true" hidden>!</span></button>
+    </div>
     <dialog id="collaborator-editor-modal" class="se7-exam-dialog se7-collaborator-dialog" aria-labelledby="collaborator-editor-title">
         <div class="flex justify-between items-center"><h3 id="collaborator-editor-title">Cadastrar novo colaborador</h3><button type="button" onclick="cancelarEdicaoColaborador()" aria-label="Fechar cadastro">Fechar</button></div>
         <div class="space-y-4">
@@ -1748,17 +1760,21 @@ atualizarSituacaoDiplomaEJA();
         </div>
     </dialog>
 
-    <section class="se7-consultant-requests mt-4 space-y-2">
+    <dialog id="collaborator-request-modal" class="se7-exam-dialog se7-collaborator-dialog space-y-3" aria-labelledby="collaborator-request-title">
         <div class="se7-consultant-request-header">
-            <h4 class="font-bold text-sm">Solicitações para aprovação</h4>
-            <button type="button" class="consultant-button" onclick="carregarPrimeirosAcessosConsultores()">Atualizar</button>
+            <h3 id="collaborator-request-title" class="font-bold">Solicitações de acesso</h3>
+            <form method="dialog"><button type="submit" class="se7-polo-button">Fechar</button></form>
         </div>
+        <button type="button" class="se7-polo-button" onclick="carregarPrimeirosAcessosConsultores()">Atualizar</button>
         <p id="consultant-access-status" role="status"></p>
         <div id="consultant-access-pending"></div>
-    </section>
+    </dialog>
 
-    <div class="mt-4">
-        <h4 class="font-bold text-xs text-gray-700 dark:text-gray-300 mb-2">Colaboradores Cadastrados na Instituição</h4>
+    <dialog id="collaborator-list-modal" class="se7-exam-dialog se7-collaborator-dialog space-y-3" aria-labelledby="collaborator-list-title">
+        <div class="se7-consultant-request-header">
+            <h3 id="collaborator-list-title" class="font-bold">Colaboradores cadastrados</h3>
+            <form method="dialog"><button type="submit" class="se7-polo-button">Fechar</button></form>
+        </div>
         <div class="overflow-x-auto">
             <table class="w-full text-left text-xs">
                 <thead>
@@ -1772,7 +1788,7 @@ atualizarSituacaoDiplomaEJA();
                 <tbody id="teachers-list" class="divide-y divide-gray-200 dark:divide-slate-700"></tbody>
             </table>
         </div>
-    </div>
+    </dialog>
 </div>
 
 <div id="subtab-email" class="subtab-content space-y-4 bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700" style="display:none;">
@@ -2152,10 +2168,7 @@ atualizarSituacaoDiplomaEJA();
  function openPush(category){
   if(Object.hasOwn(routes,category)){
    navigate(routes[category]);
-   if(category==='consultant'){
-    carregarPrimeirosAcessosConsultores();
-    document.getElementById('consultant-access-pending')?.scrollIntoView({block:'nearest'});
-   }
+   if(category==='consultant')abrirJanelaColaboradores('collaborator-request-modal');
    return;
   }
   panel.hidden=false;button.setAttribute('aria-expanded','true');update();
@@ -2245,6 +2258,10 @@ atualizarSituacaoDiplomaEJA();
  button.addEventListener('click',()=>{if(!accessible())return;update();panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden));});
  document.addEventListener('click',e=>{if(!root.contains(e.target)){panel.hidden=true;button.setAttribute('aria-expanded','false');}});
  window.addEventListener('se7:account-updated',update);
+ window.addEventListener('se7:account-updated',consultarIndicadoresSolicitacoes);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)void consultarIndicadoresSolicitacoes();});
+ setInterval(()=>{if(!document.hidden)void consultarIndicadoresSolicitacoes();},30000);
+
  const watcher=new MutationObserver(()=>{if(!root.hidden)update();});for(const item of entries){const el=document.getElementById(item.id);if(el)watcher.observe(el,{childList:true,attributes:true,attributeFilter:['hidden','style','class','aria-label','data-se7-review-alert']});}
  update();setInterval(update,15000);
 }
@@ -2675,14 +2692,53 @@ async function alternarBloqueioPortal(id){if(!usuarioMasterAtivo())return;const 
             }catch(error){status.textContent=error.message;}finally{button.disabled=false;}
         }
 
+        function abrirJanelaColaboradores(id) {
+            if (!usuarioMasterAtivo()) return;
+            const dialog = document.getElementById(id);
+            if (!dialog.open) dialog.showModal();
+            if (id === 'collaborator-request-modal') void carregarPrimeirosAcessosConsultores();
+        }
+
+        let versaoIndicadoresSolicitacoes = 0;
+        let consultaIndicadoresEmCurso = false;
+        function exibirIndicadoresSolicitacoes(total) {
+            const labels = {'nav-btn-settings':'Sistema','nav-collaborators':'Colaboradores','nav-access-requests':'Solicitações de acesso'};
+            for (const [id, label] of Object.entries(labels)) {
+                const botao = document.getElementById(id);
+                botao.querySelector('.se7-access-pending-mark').hidden = !total;
+                if (total) botao.setAttribute('aria-label', label + ' · ' + total + ' solicitação(ões) pendente(s)');
+                else botao.removeAttribute('aria-label');
+            }
+        }
+        async function consultarIndicadoresSolicitacoes() {
+            if (!usuarioMasterAtivo()) {
+                ++versaoIndicadoresSolicitacoes;
+                exibirIndicadoresSolicitacoes(0);
+                return;
+            }
+            if (consultaIndicadoresEmCurso || document.getElementById('collaborator-request-modal').open) return;
+            const versao = versaoIndicadoresSolicitacoes;
+            const uid = firebase.auth().currentUser?.uid;
+            consultaIndicadoresEmCurso = true;
+            try {
+                const {count} = await SE7.api('eja-consultant-access-pending', {countOnly:true});
+                if (versao === versaoIndicadoresSolicitacoes && usuarioMasterAtivo() && firebase.auth().currentUser?.uid === uid) exibirIndicadoresSolicitacoes(count);
+            } catch (erro) {
+                console.warn('Não foi possível consultar solicitações de acesso.', erro.message);
+            } finally { consultaIndicadoresEmCurso = false; }
+        }
+
         async function carregarPrimeirosAcessosConsultores(){
             if(!usuarioMasterAtivo())return;
             const list=document.getElementById('consultant-access-pending');
             const status=document.getElementById('consultant-access-status');
+            const versao = ++versaoIndicadoresSolicitacoes;
+            const uid = firebase.auth().currentUser?.uid;
             status.textContent='Consultando solicitações…';
             try{
                 const {rows}=await SE7.api('eja-consultant-access-pending');
-                if(!usuarioMasterAtivo())return;
+                if(versao!==versaoIndicadoresSolicitacoes||!usuarioMasterAtivo()||firebase.auth().currentUser?.uid!==uid)return;
+                exibirIndicadoresSolicitacoes(rows.length);
                 list.replaceChildren();
                 status.textContent=rows.length?'':'Nenhuma solicitação para aprovação.';
                 const field=(label,value,wide=false)=>{
@@ -3242,7 +3298,6 @@ async function removerUsuarioSistemaFirebase(id){if(!confirm('Desativar esse fun
         evt.currentTarget.setAttribute('aria-selected','true');
     }
 
-    if(subtabId==='subtab-teachers')void carregarPrimeirosAcessosConsultores();
     if(subtabId==='subtab-avisos-portal')window.SE7Notices?.admin();
     if(subtabId==='subtab-acessos-portal') carregarPainelAcessosPortal();
     // Execuções específicas de renderização ao abrir certas subabas
