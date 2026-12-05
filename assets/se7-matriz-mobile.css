@@ -628,3 +628,54 @@
  .se7-matriz #app-header:has(> #se7-polo-header) > .se7-account-header {order:2;margin-inline-start:auto}
  .se7-matriz #app-header:has(> #se7-polo-header) > #aviso-perfil-matriz {order:3}
 }
+
+#se7-student-management-nav .se7-student-tab-short {display:none}
+.se7-matriz #se7-workspace #se7-student-management-nav > .subtab-button:not([hidden]) {
+ position:relative;display:inline-flex;align-items:center;justify-content:center;gap:.4rem;text-align:center;
+}
+.se7-matriz #se7-student-management-nav .se7-docs-badge {
+ position:absolute;inset-block-start:3px;inset-inline-end:4px;margin:0;
+}
+
+@media screen and (max-width: 950px) and (pointer: coarse) {
+ .se7-matriz #se7-workspace #se7-student-management-nav {display:flex;flex-wrap:nowrap;gap:4px}
+ .se7-matriz #se7-workspace #se7-student-management-nav > .subtab-button {
+  flex:1 1 0;min-width:0;min-height:48px;padding:5px 2px;
+  flex-direction:column;gap:4px;font-size:clamp(9px,2.8vw,11px);
+ }
+ #se7-student-management-nav .se7-student-tab-full {display:none}
+ #se7-student-management-nav .se7-student-tab-short {display:inline}
+ #se7-student-management-nav > .subtab-button > i {font-size:14px}
+
+ .se7-matriz #se7-workspace :is(#tabela-gestao-alunos,#tabela-gestao-alunos-inativos) > .se7-gestion-student-row {
+  grid-template-areas:"nome situacao" "matricula situacao" "curso curso" "acoes acoes";
+  grid-template-columns:minmax(0,1fr) minmax(0,max-content);
+  gap:.3rem .5rem;margin-bottom:.625rem;padding:.75rem;
+  background:var(--se7-panel);border:1px solid var(--se7-border);border-radius:.75rem;
+ }
+ .se7-matriz #se7-workspace :is(#tabela-gestao-alunos,#tabela-gestao-alunos-inativos) > .se7-gestion-student-row > td:nth-child(1) {
+  grid-area:matricula;font-size:.6875rem;
+ }
+ .se7-matriz #se7-workspace :is(#tabela-gestao-alunos,#tabela-gestao-alunos-inativos) > .se7-gestion-student-row > td:nth-child(2) {grid-area:nome}
+ .se7-matriz #se7-workspace .se7-gestion-student-row .se7-student-name {
+  padding:0;margin:0;border:0;background:transparent;color:var(--se7-text);font-size:.875rem;font-weight:700;
+ }
+ .se7-matriz #se7-workspace :is(#tabela-gestao-alunos,#tabela-gestao-alunos-inativos) > .se7-gestion-student-row > td:nth-child(3) {
+  grid-area:curso;margin-top:.2rem;font-size:.75rem;
+ }
+ .se7-matriz #se7-workspace .se7-gestion-student-course {color:var(--se7-muted);font-size:.6875rem}
+ .se7-matriz #se7-workspace :is(#tabela-gestao-alunos,#tabela-gestao-alunos-inativos) > .se7-gestion-student-row > td:nth-child(4) {
+  grid-area:situacao;justify-self:end;max-width:7rem;
+ }
+ .se7-matriz #se7-workspace .se7-gestion-student-row .se7-status-unico {
+  padding:.25rem .45rem;gap:.3rem;font-size:.6875rem;line-height:1.2;
+ }
+ .se7-matriz #se7-workspace :is(#tabela-gestao-alunos,#tabela-gestao-alunos-inativos) > .se7-gestion-student-row > td:last-child {
+  grid-area:acoes;margin-top:.2rem;padding-top:.5rem;border-top:1px solid var(--se7-border);
+ }
+ .se7-matriz #se7-workspace .se7-gestion-student-row :is([data-preview-student],.se7-edit-student,.se7-row-more summary) {
+  min-height:38px;margin:0;box-sizing:border-box;
+ }
+ .se7-matriz #se7-workspace .se7-gestion-student-row :is(.se7-edit-student,.se7-row-more summary) {min-width:38px}
+ .se7-matriz #se7-workspace .se7-gestion-student-row .se7-row-more summary {display:grid;place-items:center}
+}

@@ -235,7 +235,7 @@
 <link rel="stylesheet" href="/assets/se7-consultants.css?v=lista-1">
 <script src="/assets/se7-consultant-artwork.js?v=envio-2" defer></script>
 <script src="/assets/se7-consultants.js?v=lista-1" defer></script>
-    <link rel="stylesheet" href="/assets/se7-matriz-mobile.css?v=sistema-icones-1">
+    <link rel="stylesheet" href="/assets/se7-matriz-mobile.css?v=gestao-alunos-2">
     <script src="/assets/se7-matriz-mobile.js?v=matriz-se7-1" defer></script>
     <script src="/assets/se7-matriz-push.js?v=consultor-1" defer></script>
 </head>
@@ -562,10 +562,10 @@
 
 <div id="tab-gestion-students" class="tab-content active space-y-4">
             <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-md p-6 border border-gray-200 dark:border-slate-700">
-                <div class="flex space-x-2 mb-6 border-b border-gray-200 dark:border-slate-700 pb-3">
-                    <button class="subtab-button active px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white shadow" onclick="openSubTab(event, 'subtab-alunos-lista')"><i class="fa-solid fa-list mr-1"></i> Lista de Alunos</button>
-                    <button class="subtab-button px-4 py-2 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" onclick="openSubTab(event,'subtab-alunos-inativos')"><i class="fa-solid fa-user-slash mr-1" aria-hidden="true"></i> Matrículas canceladas / inativas</button>
-                    <button class="subtab-button px-4 py-2 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" id="btn-validar-documentacao" style="position:relative;padding-right:24px;" onclick="openSubTab(event, 'subtab-validar-docs')"><i class="fa-solid fa-folder-open mr-1"></i> Validar Documentação<span id="badge-documentos-pendentes" class="se7-docs-badge" hidden aria-label="Novos documentos para avaliar">!</span></button>
+                <div id="se7-student-management-nav" class="flex space-x-2 mb-6 border-b border-gray-200 dark:border-slate-700 pb-3">
+                    <button class="subtab-button active px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white shadow" aria-label="Lista de Alunos" onclick="openSubTab(event, 'subtab-alunos-lista')"><i class="fa-solid fa-list" aria-hidden="true"></i><span class="se7-student-tab-full">Lista de Alunos</span><span class="se7-student-tab-short" aria-hidden="true">Alunos</span></button>
+                    <button class="subtab-button px-4 py-2 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" aria-label="Matrículas canceladas / inativas" onclick="openSubTab(event,'subtab-alunos-inativos')"><i class="fa-solid fa-user-slash" aria-hidden="true"></i><span class="se7-student-tab-full">Matrículas canceladas / inativas</span><span class="se7-student-tab-short" aria-hidden="true">Inativos</span></button>
+                    <button class="subtab-button px-4 py-2 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" id="btn-validar-documentacao" aria-label="Validar Documentação" onclick="openSubTab(event, 'subtab-validar-docs')"><i class="fa-solid fa-folder-open" aria-hidden="true"></i><span class="se7-student-tab-full">Validar Documentação</span><span class="se7-student-tab-short" aria-hidden="true">Documentação</span><span id="badge-documentos-pendentes" class="se7-docs-badge" hidden aria-label="Novos documentos para avaliar">!</span></button>
                 </div>
 
                 <div id="subtab-alunos-lista" class="subtab-content active space-y-4">
@@ -4983,10 +4983,10 @@ function renderGestionStudentsTableGroup(inactive=false) {
         const botaoDeletar = isFinanceiro ? '' : `<button onclick="deletarInformacoesTotaisAluno('${s.id}')" class="px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-xs shadow" title="Deletar permanentemente todas as informações"><i class="fa-solid fa-trash-can mr-1"></i> Deletar Total</button>`;
 
         htmlLinhas += `
-            <tr class="border-b border-gray-100 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-900/40">
+            <tr class="se7-gestion-student-row border-b border-gray-100 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-900/40">
                 <td class="p-3 font-bold text-blue-600 dark:text-blue-400">${SE7Safe.escape(s.code || '---')}</td>
                 <td class="p-3 font-semibold"><button type="button" class="se7-student-name" data-student-sheet="${SE7Safe.escape(s.id)}" title="Consultar ficha do aluno">${SE7Safe.escape(s.fullname)}</button></td>
-                <td class="p-3">${SE7Safe.escape(turma?turma.name:s.classId?(matrizClassesFalhou?'Falha ao carregar turma':matrizClassesCarregadas?'Turma não encontrada':'Carregando turma…'):'Sem turma')}<br><span class="text-[10px] text-gray-400">${SE7Safe.escape(curso?curso.name:s.courseId?(matrizCursosCarregados?'Curso não encontrado':'Carregando curso…'):'Sem curso')}</span></td>
+                <td class="p-3">${SE7Safe.escape(turma?turma.name:s.classId?(matrizClassesFalhou?'Falha ao carregar turma':matrizClassesCarregadas?'Turma não encontrada':'Carregando turma…'):'Sem turma')}<br><span class="se7-gestion-student-course text-[10px] text-gray-400">${SE7Safe.escape(curso?curso.name:s.courseId?(matrizCursosCarregados?'Curso não encontrado':'Carregando curso…'):'Sem curso')}</span></td>
                 <td class="p-3"><span class="se7-status-unico inline-flex items-center gap-2 px-3 py-1.5 ${classeStatusMatricula(s.status)} rounded-lg text-sm font-semibold" style="color:${se7CorTextoMatricula(s.status)}"><span aria-hidden="true" style="display:inline-block;width:8px;height:8px;min-width:8px;border-radius:50%;background-color:${se7CorPontoMatricula(s.status)}"></span>${rotuloStatusMatricula(s.status)}</span>${s.enrollmentRequest ? '<div class="text-[10px] text-amber-500 mt-1">Solicitação pendente</div>' : ''}</td>
                 <td class="p-3 text-right space-x-1">
                     <button onclick="editarAluno('${s.id}')" title="Editar aluno" aria-label="Editar aluno" class="se7-edit-student px-2.5 py-1 bg-blue-600 text-white rounded text-xs"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
