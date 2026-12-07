@@ -375,6 +375,9 @@ async function watchPartnerMaintenance(){
   if(!ready){
    await partner();
    setupWorkspace('parceiro');
+   $('logout').hidden=!!previewPartnerId;
+   $('partner-retry').hidden=true;
+   status.textContent='';
    ready=true;
   }
   $('partner').hidden=false;
@@ -390,7 +393,31 @@ async function watchPartnerMaintenance(){
  await check();
 }
 function refreshMasterOverview(rows,plans){const area=$('master-metrics');if(!area)return;area.replaceChildren();for(const [label,n] of [['Parceiros',rows.length],['Ativos',rows.filter(p=>p.state==='active').length],['Em experiência',rows.filter(p=>p.state==='trial').length],['Expirados',rows.filter(p=>p.state==='expired').length],['Planos disponíveis',plans.filter(p=>p.active).length]]){const m=node('div',label,'metric');m.append(node('strong',String(n)));area.append(m);}}
-async function restore(){const u=await SE7.ready();$('login').hidden=!!u;$('logout').hidden=!u;if(!u)return;const s=await SE7.api('session');if(s.role==='master'){previewPartnerId=new URLSearchParams(location.search).get('preview');if(previewPartnerId){await watchPartnerMaintenance();}else{$('master').hidden=false;await master();setupWorkspace('master');refreshMasterOverview(window.partnerMasterData.rows,window.partnerMasterData.plans);}}else if(s.role==='parceiro'){await watchPartnerMaintenance();}else throw Error('Conta sem acesso ao painel de parceiros.');}
+async function restore(){
+ const loading=$('partner-loading');
+ try{
+  const user=await SE7.ready();
+  if(!user){$('login').hidden=false;return;}
+  const session=await SE7.api('session');
+  if(session.role==='master'){
+   previewPartnerId=new URLSearchParams(location.search).get('preview');
+   if(previewPartnerId){await watchPartnerMaintenance();return;}
+   await master();
+   setupWorkspace('master');
+   refreshMasterOverview(window.partnerMasterData.rows,window.partnerMasterData.plans);
+   $('master').hidden=false;
+  }else if(session.role==='parceiro'){
+   await watchPartnerMaintenance();
+  }else throw Error('Conta sem acesso ao painel de parceiros.');
+ }catch(error){
+  status.textContent=error.message||'Não foi possível abrir o painel.';
+  $('partner-retry').hidden=false;
+  $('logout').hidden=!firebase.auth().currentUser;
+ }finally{
+  loading.hidden=true;
+ }
+}
+$('partner-retry').onclick=()=>location.reload();
 $('loginForm').onsubmit=e=>{e.preventDefault();run(async()=>{const f=new FormData(e.target);await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL);await firebase.auth().signInWithEmailAndPassword(f.get('email'),f.get('password'));location.reload();});};
 $('logout').onclick=()=>run(async()=>{await firebase.auth().signOut();location.reload();});
 $('create').onsubmit=e=>{e.preventDefault();run(async()=>{const f=Object.fromEntries(new FormData(e.target));await api('create',f);e.target.reset();$('partner-create-dialog')?.close();await master();status.textContent='Parceiro cadastrado.';});};
@@ -398,4 +425,4 @@ for(const [id,mode] of [['single','prova-unica'],['modular','modular']])$(id).on
 $('copy').onclick=()=>run(async()=>{await navigator.clipboard.writeText($('link').value);status.textContent='Link copiado.';});
 $('partner-share').onclick=()=>run(async()=>{const url=$('link').value;const d=node('dialog','','slot-dialog');d.setAttribute('aria-label','Compartilhar link de matrícula');const actions=node('div','','slot-modal-actions');const wa=node('a','Enviar pelo WhatsApp','partner-back');wa.href='https://wa.me/?text='+encodeURIComponent('Faça sua matrícula EJA: '+url);wa.target='_blank';wa.rel='noopener noreferrer';actions.append(wa,button('Copiar link',()=>navigator.clipboard.writeText(url)));d.append(node('h2','Compartilhar link de matrícula'),field('Link exclusivo',input('text',url,{readonly:''})),actions,button('Fechar',async()=>d.close()));d.addEventListener('close',()=>d.remove());document.body.append(d);d.showModal();});
 $('partner-enroll').onclick=()=>run(async()=>{const d=node('dialog','','partner-enroll-dialog');const bar=node('div','','partner-enroll-toolbar');bar.append(node('strong','Nova matrícula'),button('Fechar',async()=>d.close()));const frame=node('iframe','');frame.title='Ficha de matrícula do parceiro';frame.src='/app-aluno.html?matricula=parceiro'+(demoProfile?'&demonstracao=1'+(previewPartnerId?'&preview='+encodeURIComponent(previewPartnerId):''):'');d.append(bar,frame);function saved(e){if(e.origin===location.origin&&e.source===frame.contentWindow&&e.data?.type==='se7-partner-enrollment-saved')void run(partner);}window.addEventListener('message',saved);d.addEventListener('close',()=>{window.removeEventListener('message',saved);d.remove();});document.body.append(d);d.showModal();});
-run(restore);
+void restore();
