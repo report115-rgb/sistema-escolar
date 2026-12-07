@@ -70,15 +70,79 @@ async function financialPanel(target){
  if(allowed.modular){sections.modular={};for(const n of [3,6,9]){const v=p.modular?.[n]||{},box=block('EJA Modular — '+n+' meses'),enabled=checkbox(box,'Disponibilizar duração',v.enabled),monthly=numeric(box,'Mensalidade (R$)',v.monthlyCents==null?'':v.monthlyCents/100),cashEnabled=checkbox(box,'Oferecer pagamento integral à vista',v.cashEnabled),cash=numeric(box,'Valor integral à vista (R$)',v.cashCents==null?'':v.cashCents/100),sum=node('p','','muted');box.append(sum);function sync(){enabledBy(box,enabled);cash.disabled=readOnly||!enabled.checked||!cashEnabled.checked;sum.textContent='Total em '+n+' mensalidades: '+money(n*cents(monthly));}box.addEventListener('input',sync);sync();sections.modular[n]=()=>({enabled:enabled.checked,monthlyCents:cents(monthly),cashEnabled:cashEnabled.checked,cashCents:cents(cash)});}}
  const msg=node('p','','wide');msg.setAttribute('role','status');if(!readOnly){const save=node('button','Salvar valores');save.type='submit';save.className='wide';form.append(save);form.onsubmit=e=>{e.preventDefault();run(async()=>{save.disabled=true;try{const pricing={};if(sections.single)pricing.single=sections.single();if(sections.modular)pricing.modular=Object.fromEntries(Object.entries(sections.modular).map(([k,fn])=>[k,fn()]));await partnerApi('pricing-save',{pricing});msg.textContent='Valores salvos com sucesso.';}catch(e){msg.textContent=e.message;}finally{save.disabled=false;}});};}else msg.textContent='Somente consulta.';form.append(msg);target.append(form);
 }
-function asaasGuide(){const d=node('dialog','','slot-dialog');d.setAttribute('aria-label','Passo a passo Asaas');d.append(node('h2','Como conectar sua conta Asaas'));const ol=node('ol','');for(const step of ['Crie uma conta no Asaas em nome da sua instituição ou entre na conta existente.','Conclua o cadastro e envie os documentos solicitados pelo Asaas. Aguarde a aprovação.','No site do Asaas, entre como administrador e acesse Integrações → Chaves de API.','Crie uma chave de produção exclusiva para o SE7. Copie a chave quando ela for exibida.','Volte a esta tela. Confira o CNPJ cadastrado em Instituição, cole a chave e clique em Validar conta.','A validação confirma a titularidade e a situação cadastral. A emissão de cobranças será habilitada após a homologação do fluxo financeiro individual.'])ol.append(node('li',step));d.append(ol,node('p','Nunca envie sua chave por WhatsApp ou e-mail. Utilize somente este campo seguro.','muted'),button('Fechar',async()=>d.close()));d.addEventListener('close',()=>d.remove());document.body.append(d);d.showModal();}
-async function asaasPanel(target){const state=await partnerApi('asaas-get');target.replaceChildren(node('h2','Integração Asaas'),node('p','Conecte a conta de recebimento da sua instituição. As licenças e vagas continuam sendo pagas ao SE7.','muted'));
- const status=node('p',({not_connected:'Conta não conectada',pending_approval:'Aguardando aprovação cadastral',validated:'Conta validada — recebimentos aguardando homologação',validating:'Conta em validação — consulte a situação',webhook_configured:'Conta validada e webhook configurado',demo_validated:'Conta demonstrativa validada — sem cobranças reais'})[state.state]||state.state,'quota-alert warning');target.append(status);if(state.webhookConfigured)target.append(node('p',state.webhookVerified?'Webhook: evento recebido.':'Webhook: configurado, aguardando primeiro evento.','muted'));
- const actions=node('div','','quota-actions'),signup=node('a','Crie sua conta no Asaas','partner-back');signup.href='https://www.asaas.com/';signup.target='_blank';signup.rel='noopener noreferrer';actions.append(signup,button('Passo a passo',async()=>asaasGuide()));target.append(actions);
- const msg=node('p','','slot-message');msg.setAttribute('role','status');
- if(state.demonstration){target.append(node('p','Ambiente demonstrativo: nenhuma chave ou cobrança real é necessária.','muted'),button('Simular conexão',async()=>{await partnerApi('asaas-simulate');await asaasPanel(target);}));}
- else if(!previewPartnerId){const secret=input('password','',{autocomplete:'off',maxlength:512,placeholder:'Chave de API de produção'});const connect=button('Validar conta Asaas',async()=>{try{await partnerApi('asaas-connect',{apiKey:secret.value});await asaasPanel(target);}catch(e){msg.textContent=e.message;}finally{secret.value='';}});target.append(field('Chave de integração API',secret),connect);if(state.state!=='not_connected')target.append(button('Consultar situação',async()=>{await partnerApi('asaas-refresh');await asaasPanel(target);}));}
- else target.append(node('p','Visualização Master somente para consulta.','muted'));
- target.append(msg,node('p','Recebimentos de alunos: bloqueados até a conclusão da integração de cobranças e webhooks.','muted'));}
+function asaasGuide(){const d=node('dialog','','slot-dialog');d.setAttribute('aria-label','Passo a passo Asaas');d.append(node('h2','Como conectar sua conta Asaas'));const ol=node('ol','');for(const step of ['Crie uma conta no Asaas em nome da sua instituição ou entre na conta existente.','Conclua o cadastro e envie os documentos solicitados pelo Asaas. Aguarde a aprovação.','No site do Asaas, entre como administrador e acesse Integrações → Chaves de API.','Crie uma chave de produção exclusiva para o SE7. Copie a chave quando ela for exibida.','Volte a esta tela. Confira o CNPJ cadastrado em Instituição, cole a chave e clique em Validar conta.','A validação confirma a titularidade e a situação cadastral. Acompanhe o status da conexão nesta aba.'])ol.append(node('li',step));d.append(ol,node('p','Nunca envie sua chave por WhatsApp ou e-mail. Utilize somente este campo seguro.','muted'),button('Fechar',async()=>d.close()));d.addEventListener('close',()=>d.remove());document.body.append(d);d.showModal();}
+async function asaasPanel(target){
+ const state=await partnerApi('asaas-get');
+ const heading=node('h2','Integração Asaas','settings-heading');
+ const icon=(name)=>{
+  const item=node('i','','fa-solid '+name);
+  item.setAttribute('aria-hidden','true');
+  return item;
+ };
+ heading.prepend(icon('fa-link'));
+ const description=node('p','Conecte a conta Asaas da sua instituição para receber os pagamentos dos alunos.','muted');
+ const labels={
+  not_connected:'Conta não conectada',
+  pending_approval:'Aguardando aprovação no Asaas',
+  validated:'Conta validada',
+  validating:'Validação em andamento',
+  webhook_configured:state.receivingEnabled?'Recebimentos habilitados':'Conta validada e webhook configurado',
+  demo_validated:'Conexão demonstrativa validada'
+ };
+ const enabled=state.receivingEnabled||state.state==='demo_validated';
+ const badge=node('p','','asaas-status'+(enabled?' asaas-status-ready':''));
+ badge.append(icon(enabled?'fa-circle-check':'fa-circle-info'),node('span',labels[state.state]||'Consulte a situação da conta'));
+ const card=node('div','','asaas-connection');
+ const form=node('form','','asaas-form');
+ const readOnly=state.demonstration||!!previewPartnerId;
+ const secret=input('password','',{autocomplete:'off',maxlength:512,placeholder:readOnly?'Campo indisponível nesta visualização':'Cole a chave de produção'});
+ secret.disabled=readOnly;
+ secret.required=!readOnly;
+ form.append(field('Chave de API do Asaas',secret));
+ const msg=node('p','','slot-message');
+ msg.setAttribute('role','status');
+ if(state.demonstration){
+  form.append(node('p','Use a simulação para visualizar a conexão.','muted'),
+   button('Simular conexão',async()=>{await partnerApi('asaas-simulate');await asaasPanel(target);}));
+ }else if(previewPartnerId){
+  form.append(node('p','Visualização Master somente para consulta.','muted'));
+ }else{
+  const connect=node('button','Validar conta');
+  connect.type='submit';
+  form.append(connect);
+  form.onsubmit=event=>{
+   event.preventDefault();
+   if(connect.disabled||!form.reportValidity())return;
+   run(async()=>{
+    connect.disabled=true;
+    msg.textContent='';
+    try{
+     await partnerApi('asaas-connect',{apiKey:secret.value.trim()});
+     await asaasPanel(target);
+    }catch(error){msg.textContent=error.message;}
+    finally{secret.value='';connect.disabled=false;}
+   });
+  };
+  if(state.state!=='not_connected')form.append(button('Consultar situação',async()=>{
+   await partnerApi('asaas-refresh');
+   await asaasPanel(target);
+  }));
+ }
+ form.append(msg);
+ const actions=node('div','','asaas-help-actions');
+ const signup=node('a','','partner-back');
+ signup.href='https://www.asaas.com/';
+ signup.target='_blank';
+ signup.rel='noopener noreferrer';
+ signup.append(icon('fa-arrow-up-right-from-square'),node('span','Abrir conta'));
+ const guide=button('',async()=>asaasGuide());
+ guide.className='partner-back';
+ guide.append(icon('fa-circle-question'),node('span','Passo a passo'));
+ actions.append(signup,guide);
+ card.append(form,actions);
+ target.replaceChildren(heading,description,badge,card);
+ if(state.webhookConfigured)target.append(node('p',state.webhookVerified?'Webhook confirmado pelo Asaas.':'Webhook configurado, aguardando o primeiro evento.','muted asaas-webhook'));
+}
 async function settingsPanel(target){
  const tabs=node('div','','partner-tabs settings-tabs');
  tabs.setAttribute('role','group');
@@ -118,7 +182,7 @@ async function settingsPanel(target){
    await entry.render(panel);
    if(current!==entry)return;
    const heading=panel.querySelector('h2');
-   if(heading){
+   if(heading&&entry.render!==asaasPanel){
     heading.classList.add('settings-heading');
     heading.prepend(iconFor(entry));
    }
