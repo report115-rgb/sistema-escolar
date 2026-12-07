@@ -23,3 +23,14 @@ test('partner cannot read another partner student or manage accounts',async()=>{
  await assert.rejects(partnerAction(db,null,{action:'eja-partner-list'},u),{status:403});
  await assert.rejects(partnerAction(db,null,{action:'eja-partner-dashboard'},{role:'consultor'}),{status:403});
 });
+
+test('commercial license expires at the exact deadline',()=>{
+ assert.equal(partnerAccess({active:true,state:'active',licenseEndsAt:'2026-12-08T12:00:00Z'},now),'active');
+ assert.equal(partnerAccess({active:true,state:'active',licenseEndsAt:'2026-12-07T12:00:00Z'},now),'expired');
+ assert.equal(partnerAccess({active:true,state:'active',licenseEndsAt:'invalid'},now),'expired');
+});
+test('partner cannot modify plans or renew own license',async()=>{
+ const u={uid:'parceiro_test',role:'parceiro'};
+ await assert.rejects(partnerAction({},null,{action:'eja-partner-plan-save'},u),{status:403});
+ await assert.rejects(partnerAction({},null,{action:'eja-partner-license-renew'},u),{status:403});
+});
