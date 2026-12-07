@@ -90,7 +90,7 @@ export async function partnerAction(db,auth,b,u){
  if(action.startsWith('eja-partner-slots-'))return slotAction(db,b,u,partnerAccess);
  if(action==='eja-partner-dashboard'){
   if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');
-  const p=(await db.collection(collection).doc(u.uid).get()).data(),profile={...view(u.uid,p||{}),isOperator:!!u.operatorUid,institutionLogo:p?.institutionLogo||''};
+  const p=(await db.collection(collection).doc(u.uid).get()).data(),profile={...view(u.uid,p||{}),isOperator:!!u.operatorUid,institutionLogo:p?.institutionLogo||'',institutionName:p?.businessProfile?.tradeName||p?.businessProfile?.companyName||p?.name||''};
   if(!['trial','active'].includes(profile.state))return {profile,rows:[]};
   if(profile.state==='trial'||p.isDemo===true){
    const rows=await db.collection(collection).doc(u.uid).collection('demoStudents').get();
