@@ -5734,11 +5734,12 @@ function updateLogoPreview(src) {
             // Os painéis financeiros e de monitoramento são criados dinamicamente
             // por se7-eja-admin.js; manter seus handlers originais de carregamento.
             names.push(['subeja-financeiro','Condições financeiras'],['subeja-monitor','Monitoramento de avaliações']);
-            if(usuarioMasterAtivo())names.push(['subeja-consultores','Consultores EJA']);
+            if(usuarioMasterAtivo())names.push(['subeja-consultores','Consultores EJA'],['subeja-parceiros','Parceiros EJA']);
             names.forEach(([id,label])=>{
                 const button=document.createElement('button');button.type='button';button.textContent=label;
                 button.className='px-3 py-2 rounded-lg text-xs font-semibold border border-slate-600 hover:bg-slate-700';
                 button.onclick=()=>{
+                    if(id==='subeja-parceiros'){location.assign('/app-parceiro.html');return;}
                     const legacy=document.querySelector('#se7-eja-tabs .subtab-eja-btn[aria-controls="'+id+'"]');
                     if((id==='subeja-financeiro'||id==='subeja-monitor')&&legacy){
                         legacy.click(); // Carrega os dados pelo fluxo original, sem duplicar os formulários.
