@@ -28,7 +28,8 @@ export async function partnerIdentity(db,user){
   const membership=(await db.collection(operatorCollection).doc(user.uid).get()).data();
   if(!membership?.enabled)fail(403,'Acesso do colaborador desativado.');
   const profile=(await db.collection(collection).doc(validId(membership.partnerId)).get()).data();
-  if(!profile||profile.isDemo||partnerAccess(profile)!=='active'||!operatorEnabled(membership,profile))fail(403,'Acesso do colaborador indisponível. Procure o titular.');
+  const plan=profile?.planId?(await db.collection('se7EjaPartnerPlans').doc(validId(profile.planId)).get()).data():null;
+  if(!profile||profile.isDemo||partnerAccess(profile)!=='active'||!operatorEnabled(membership,profile,Date.now(),plan))fail(403,'Acesso do colaborador indisponível. Procure o titular.');
   return {...user,uid:membership.partnerId,operatorUid:user.uid,role:'parceiro',profile};
  }
  const profile=(await db.collection(collection).doc(user.uid).get()).data();
@@ -156,8 +157,20 @@ export async function partnerAction(db,auth,b,u){
   const operatorMonthlyCents=b.operatorMonthlyCents;
   if(operatorMonthlyCents!==undefined&&(!Number.isSafeInteger(operatorMonthlyCents)||operatorMonthlyCents<0||operatorMonthlyCents>10000000))
    fail(400,'Informe um valor mensal válido por usuário extra.');
+  const config=b.addonConfig;
+  if(config!==undefined){
+   const {operatorLimit,studentAdmissionCents,operatorAdmissionCents}=config||{};
+   if(!Number.isSafeInteger(operatorLimit)||operatorLimit<0||operatorLimit>100||
+      ![studentAdmissionCents,operatorAdmissionCents].every(v=>Number.isSafeInteger(v)&&v>=0&&v<=10000000))
+    fail(400,'Confira a quantidade de usuários e os valores das taxas de adesão.');
+  }
+  const addonFields=config?{
+   operatorLimit:config.operatorLimit,
+   studentAdmissionCents:config.studentAdmissionCents,
+   operatorAdmissionCents:config.operatorAdmissionCents
+  }:{};
   const ref=b.id?plans.doc(validId(b.id)):plans.doc();
-  await ref.set({name,monthlyCents,days,mode,studentLimit,extraCents,...(operatorMonthlyCents===undefined?{}:{operatorMonthlyCents}),active:b.active!==false,updatedAt:new Date().toISOString(),updatedBy:u.uid},{merge:true});
+  await ref.set({name,monthlyCents,days,mode,studentLimit,extraCents,...addonFields,...(operatorMonthlyCents===undefined?{}:{operatorMonthlyCents}),active:b.active!==false,updatedAt:new Date().toISOString(),updatedBy:u.uid},{merge:true});
   return {id:ref.id};
  }
  if(action==='eja-partner-license-renew'){

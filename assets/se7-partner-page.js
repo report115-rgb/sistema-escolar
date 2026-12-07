@@ -15,12 +15,44 @@ async function master(){
  function editor(p={}){
   const item=node('div','','item'),name=input('text',p.name,{maxlength:80}),price=input('number',p.monthlyCents==null?'':(p.monthlyCents/100).toFixed(2),{min:0,max:100000,step:0.01}),days=input('number',p.days||30,{min:1,max:366,step:1}),active=input('checkbox','');active.checked=p.active!==false;const mode=node('select','');for(const [v,t] of [['prova-unica','EJA Prova Única'],['modular','EJA Modular'],['both','EJA Completo']])mode.append(new Option(t,v));mode.value=p.mode||'both';const limit=input('number',p.studentLimit??'',{min:1,max:100000,step:1}),extra=input('number',p.extraCents==null?'':(p.extraCents/100).toFixed(2),{min:0.01,max:100000,step:0.01});
   const operatorPrice=input('number',p.operatorMonthlyCents?p.operatorMonthlyCents/100:'',{min:0.01,max:100000,step:0.01});
-  const included=node('p','','muted');
-  const showIncluded=()=>{included.textContent=({both:4,modular:3,'prova-unica':2})[mode.value]+' usuários incluídos, além do titular.';};
-  mode.addEventListener('change',showIncluded);showIncluded();
-  item.append(field('Nome do plano',name),field('Valor por período (R$)',price),field('Vigência em dias',days),field('Modalidade',mode),field('Franquia acumulativa de alunos',limit),field('Valor por vaga adicional (R$)',extra),field('Mensalidade por usuário extra (R$)',operatorPrice),included,field('Disponível',active),button(p.id?'Salvar plano':'Cadastrar plano',async()=>{if(!name.value.trim()||!price.value||!price.checkValidity()||!days.checkValidity()||!operatorPrice.checkValidity())throw Error('Preencha os campos do plano.');await api('plan-save',{...(p.id?{id:p.id}:{}),name:name.value,monthlyCents:Math.round(Number(price.value)*100),days:Number(days.value),mode:mode.value,studentLimit:Number(limit.value),extraCents:Math.round(Number(extra.value)*100),operatorMonthlyCents:Math.round(Number(operatorPrice.value)*100),active:active.checked});await master();}));return item;
+  const defaults={both:4,modular:3,'prova-unica':2};
+  const operatorLimit=input('number',p.operatorLimit??defaults[mode.value],{min:0,max:100,step:1,required:''});
+  mode.addEventListener('change',()=>{if(p.operatorLimit===undefined)operatorLimit.value=defaults[mode.value];});
+  const studentAdmission=input('number',p.studentAdmissionCents?p.studentAdmissionCents/100:'',{min:.01,max:100000,step:.01});
+  const operatorAdmission=input('number',p.operatorAdmissionCents?p.operatorAdmissionCents/100:'',{min:.01,max:100000,step:.01});
+  const cents=field=>Math.round(Number(field.value)*100);
+  const admission=node('div','','commercial-plan-addons');
+  const example=node('p','','muted');
+  function updateExample(){
+   const student=cents(studentAdmission),operator=cents(operatorAdmission);
+   const perMonth=value=>value?money(Math.round(value/2)):'a definir';
+   example.textContent='Acréscimo previsto na fatura do dia 10: '+perMonth(student)+' por vaga e '+perMonth(operator)+' por usuário.';
+  }
+  studentAdmission.oninput=operatorAdmission.oninput=updateExample;
+  updateExample();
+  admission.append(node('h3','Adesão dos adicionais'),field('Taxa inicial por vaga extra (R$)',studentAdmission),
+   field('Taxa inicial por usuário extra (R$)',operatorAdmission),example,
+   node('p','Configuração da próxima regra de cobrança. Salvar as taxas não gera boleto.','muted'));
+  const previous=node('details','','commercial-plan-addons');
+  previous.append(node('summary','Valores do fluxo atual'),field('Compra de vaga extra (R$)',extra),
+   field('Pix de 30 dias por usuário extra (R$)',operatorPrice));
+  item.append(field('Nome do plano',name),field('Mensalidade base (R$)',price),field('Vigência em dias',days),
+   field('Modalidade',mode),field('Vagas de alunos incluídas',limit),
+   field('Usuários incluídos, além do titular',operatorLimit),admission,previous,field('Disponível',active),
+   button(p.id?'Salvar plano':'Cadastrar plano',async()=>{
+    if(!name.value.trim()||!price.value||![price,days,limit,extra,operatorPrice,operatorLimit,studentAdmission,operatorAdmission].every(i=>i.checkValidity()))
+     throw Error('Confira os campos do plano.');
+    await api('plan-save',{...(p.id?{id:p.id}:{}),name:name.value,monthlyCents:cents(price),
+     days:Number(days.value),mode:mode.value,studentLimit:Number(limit.value),extraCents:cents(extra),
+     operatorMonthlyCents:cents(operatorPrice),active:active.checked,addonConfig:{
+      operatorLimit:Number(operatorLimit.value),studentAdmissionCents:cents(studentAdmission),operatorAdmissionCents:cents(operatorAdmission)
+     }});
+    await master();
+    status.textContent='Configuração do plano salva.';
+   }));
+  return item;
  }
- const addPlan=node('details','');addPlan.append(node('summary','+ Cadastrar plano'),editor());area.append(addPlan);for(const p of plans){const entry=node('details','');entry.append(node('summary',p.name+' · '+money(p.monthlyCents)+' / '+p.days+' dias · '+(p.studentLimit??'—')+' vagas · adicional '+money(p.extraCents)),editor(p));area.append(entry);}
+ const addPlan=node('details','');addPlan.append(node('summary','+ Cadastrar plano'),editor());area.append(addPlan);for(const p of plans){const entry=node('details','');entry.append(node('summary',p.name+' · '+money(p.monthlyCents)+' / '+p.days+' dias · '+(p.studentLimit??'—')+' vagas · '+(p.operatorLimit??({both:4,modular:3,'prova-unica':2})[p.mode]??0)+' usuários'),editor(p));area.append(entry);}
  $('companies').replaceChildren(node('h2','Parceiros cadastrados'));
  for(const p of rows){
   const item=node('div','','item');item.append(node('strong',p.name),node('p',p.email+' · '+(labels[p.state]||p.state)+' · '+(p.plan||'Sem plano')+' · '+money(p.monthlyCents)+' · Vencimento: '+date(p.licenseEndsAt||p.trialEndsAt)));

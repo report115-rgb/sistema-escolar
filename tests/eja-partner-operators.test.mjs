@@ -68,3 +68,21 @@ test('logomarca pertence ao Master autenticado e rejeita formatos inválidos',as
  assert.deepEqual(await partnerAction(db,null,{action,logo},master),{logo});
  assert.equal((await partnerAction(db,null,{action:'eja-partner-brand-get'},master)).logo,logo);
 });
+
+test('Master configura franquia operacional e taxas de adesão sem emitir cobrança',async()=>{
+ const db=financeFixture(),master={uid:'master',role:'master'};
+ const action='eja-partner-plan-save',owner={uid:'parceiro_config',role:'parceiro'};
+ const base={action,id:'configurado',name:'Plano Configurável',mode:'both',monthlyCents:50000,
+  days:30,studentLimit:100,extraCents:1000,operatorMonthlyCents:2000};
+ const addonConfig={operatorLimit:2,studentAdmissionCents:1000,operatorAdmissionCents:4000};
+ await assert.rejects(partnerAction(db,null,{...base,addonConfig:{...addonConfig,operatorLimit:-1}},master),{status:400});
+ await assert.rejects(partnerAction(db,null,{...base,addonConfig},owner),{status:403});
+ await partnerAction(db,null,{...base,addonConfig},master);
+ const saved=db.data.get('se7EjaPartnerPlans/configurado');
+ for(const [key,value] of Object.entries(addonConfig))assert.equal(saved[key],value);
+ db.data.set('se7EjaPartners/'+owner.uid,{active:true,state:'active',mode:'both',planId:base.id});
+ const list=await partnerAction(db,null,{action:'eja-partner-operators-list'},owner);
+ assert.equal(list.included,2);
+ assert.equal(list.monthlyCents,2000);
+ assert.equal(db.writes.some(path=>path.startsWith('se7EjaPartnerSlotOrders/')),false);
+});

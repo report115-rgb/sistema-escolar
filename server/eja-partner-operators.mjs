@@ -7,9 +7,13 @@ const operations=new Set(['eja-partner-dashboard','eja-partner-student','eja-par
 export const operatorOperationAllowed=action=>operations.has(action);
 export const includedOperators=mode=>({both:4,modular:3,'prova-unica':2})[mode]||0;
 
-export function operatorEnabled(operator,partner,now=Date.now()){
+export const planOperatorQuota=(partner,plan)=>Number.isSafeInteger(plan?.operatorLimit)&&plan.operatorLimit>=0
+ ?plan.operatorLimit:includedOperators(partner.mode);
+
+export function operatorEnabled(operator,partner,now=Date.now(),plan){
+
  return operator?.enabled===true&&
-  (operator.slot<=includedOperators(partner.mode)||(!operator.billingReview&&Date.parse(operator.paidUntil)>now));
+  (operator.slot<=planOperatorQuota(partner,plan)||(!operator.billingReview&&Date.parse(operator.paidUntil)>now));
 }
 
 export async function operatorAction(db,auth,b,u,partnerAccess){
@@ -20,11 +24,12 @@ export async function operatorAction(db,auth,b,u,partnerAccess){
  const scoped=operators.where('partnerId','==',u.uid);
  if(b.action==='eja-partner-operators-list'){
   const [rows,plan]=await Promise.all([scoped.get(),db.collection('se7EjaPartnerPlans').doc(validId(p.planId)).get()]);
-  return {included:includedOperators(p.mode),monthlyCents:plan.data()?.operatorMonthlyCents||null,rows:rows.docs
+  const quota=planOperatorQuota(p,plan.data());
+  return {included:quota,monthlyCents:plan.data()?.operatorMonthlyCents||null,rows:rows.docs
    .filter(d=>d.data().enabled).map(d=>{
     const row=d.data();
-    return {id:d.id,name:row.name,email:row.email,slot:row.slot,extra:row.slot>includedOperators(p.mode),
-     active:operatorEnabled(row,p),paidUntil:row.paidUntil||null,orderId:row.orderId||null};
+    return {id:d.id,name:row.name,email:row.email,slot:row.slot,extra:row.slot>quota,
+     active:operatorEnabled(row,p,Date.now(),plan.data()),paidUntil:row.paidUntil||null,orderId:row.orderId||null};
    }).sort((a,b)=>a.slot-b.slot)};
  }
  if(b.action==='eja-partner-operators-remove'){
@@ -52,13 +57,13 @@ export async function operatorAction(db,auth,b,u,partnerAccess){
    const used=new Set(current.docs.filter(d=>d.data().enabled).map(d=>d.data().slot));
    const slot=Array.from({length:100},(_,i)=>i+1).find(i=>!used.has(i));
    if(!slot)fail(409,'Limite de usuários atingido.');
-   if(slot>includedOperators(partner.mode)){
-    const plan=await tx.get(db.collection('se7EjaPartnerPlans').doc(validId(partner.planId)));
-    if(!(plan.data()?.operatorMonthlyCents>0))fail(409,'O valor do usuário adicional ainda não foi definido no plano.');
-   }
+   const plan=await tx.get(db.collection('se7EjaPartnerPlans').doc(validId(partner.planId)));
+   const requiresPayment=slot>planOperatorQuota(partner,plan.data());
+   if(requiresPayment&&!(plan.data()?.operatorMonthlyCents>0))
+    fail(409,'O valor do usuário adicional ainda não foi definido no plano.');
    tx.create(operators.doc(uid),{partnerId:u.uid,name,email,slot,enabled:true,createdAt:new Date().toISOString()});
    tx.update(partnerRef,{operatorsUpdatedAt:new Date().toISOString()});
-   return {ok:true,requiresPayment:slot>includedOperators(partner.mode)};
+   return {ok:true,requiresPayment};
   });
  }catch(error){await auth.deleteUser(uid).catch(()=>{});throw error;}
 }

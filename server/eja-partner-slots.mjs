@@ -1,4 +1,4 @@
-import {includedOperators,operatorCollection} from './eja-partner-operators.mjs';
+import {planOperatorQuota,operatorCollection} from './eja-partner-operators.mjs';
 import * as asaas from './asaas.mjs';
 import {validId,validCPF} from './security.mjs';
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
@@ -85,14 +85,14 @@ export async function slotAction(db,b,u,access){
   if(operatorId){
    person=db.collection(operatorCollection).doc(operatorId);
    const operator=(await tx.get(person)).data();
-   if(operator?.partnerId!==uid||!operator.enabled||operator.slot<=includedOperators(p.mode))fail(404,'Usuário extra não encontrado.');
+   const plan=await tx.get(db.collection('se7EjaPartnerPlans').doc(validId(p.planId)));
+   if(operator?.partnerId!==uid||!operator.enabled||operator.slot<=planOperatorQuota(p,plan.data()))fail(404,'Usuário extra não encontrado.');
    if(operator.billingReview)fail(409,'A cobrança deste usuário está em análise no financeiro.');
    if(operator.orderId){
     const previous=(await tx.get(db.collection(orders).doc(operator.orderId))).data();
     if(!previous||previous.partnerId!==uid||previous.operatorId!==operatorId)fail(409,'Cobrança pendente divergente.');
     return {order:previous,id:operator.orderId,created:false};
    }
-   const plan=await tx.get(db.collection('se7EjaPartnerPlans').doc(validId(p.planId)));
    unitPrice=plan.data()?.operatorMonthlyCents;
    if(unitPrice!==b.operatorMonthlyCents)fail(409,'O valor da mensalidade mudou. Atualize a lista de usuários.');
   }else if(!Number.isSafeInteger(p.studentLimit))fail(409,'Plano sem franquia configurada.');
