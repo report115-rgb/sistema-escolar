@@ -1062,6 +1062,7 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
         let eventosCalendarioCache = [];
 
         const parametrosMatricula=new URLSearchParams(location.search);
+        const parceiroMatricula=parametrosMatricula.get('parceiro')||'';
         const matriculaAssistida=document.documentElement.classList.contains('se7-matricula-embutida');
         const consultorSelecionado=matriculaAssistida?parametrosMatricula.get('consultor'):null;
         window.addEventListener('DOMContentLoaded', async () => {
@@ -1264,7 +1265,7 @@ let cancelarIdentidadeAluno = null;
         let consultantCatalogPromise;
         function updateEjaReferral(){
             const course=document.getElementById('mat-curso-select');
-            const single=!matriculaAssistida&&course.selectedOptions[0]?.dataset.ejaSingle==='true';
+            const single=!parceiroMatricula&&!matriculaAssistida&&course.selectedOptions[0]?.dataset.ejaSingle==='true';
             const source=document.getElementById('mat-eja-source');
             const select=document.getElementById('mat-eja-consultant');
             const status=document.getElementById('mat-eja-referral-status');
@@ -1316,6 +1317,7 @@ let cancelarIdentidadeAluno = null;
                 select.replaceChildren(new Option('Selecione um curso',''));
                 for(const course of publicEnrollmentCatalog.courses){
                     if(matriculaAssistida&&!course.hasConsultantReferral)continue;
+                    if(parceiroMatricula&&!['prova-unica','modular'].includes(course.ejaMode))continue;
                     const name=course.ejaMode==='modular'?'EJA Ensino Médio — Modular '+(course.modularDelivery==='presencial'?'Presencial':'Online'):
                         course.ejaMode==='prova-unica'?'EJA Ensino Médio — Prova Única':course.name;
                     const option=new Option(name,course.id);
@@ -1432,7 +1434,7 @@ let cancelarIdentidadeAluno = null;
             if(poloField.required&&!poloField.value)return alert('Selecione o polo de atendimento.');const isModular=document.getElementById('mat-curso-select').selectedOptions[0]?.dataset.ejaMode==='modular';const ejaDurationMonths=isModular?Number(document.getElementById('mat-eja-modular-duration').value):null;if(isModular&&![3,6,9].includes(ejaDurationMonths))return alert('Selecione a duração do EJA Modular: 3, 6 ou 9 meses.');
             if (!matriculaAssistida&&(!senha || senha.length < 8)) return alert("Por favor, crie uma senha de acesso com no mínimo 8 caracteres.");
 
-            const singleExam=!matriculaAssistida&&document.getElementById('mat-curso-select').selectedOptions[0]?.dataset.ejaSingle==='true';
+            const singleExam=!parceiroMatricula&&!matriculaAssistida&&document.getElementById('mat-curso-select').selectedOptions[0]?.dataset.ejaSingle==='true';
             const enrollmentSource=singleExam?document.getElementById('mat-eja-source').value:'';
             const consultantId=enrollmentSource==='consultant'?document.getElementById('mat-eja-consultant').value:'';
             if(singleExam&&!enrollmentSource)return alert('Informe como ficou sabendo da EJA Prova Única.');
@@ -1471,6 +1473,7 @@ let cancelarIdentidadeAluno = null;
                     poloId:poloField.required?poloField.value:'',courseId,
                     ...(isModular?{ejaDurationMonths}:{}),
                     ...(singleExam?{enrollmentSource,consultantId}:{}),
+                    ...(parceiroMatricula?{partnerId:parceiroMatricula}:{}),
                     classId: "",
                     status: "Ativo",
                     
