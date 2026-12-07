@@ -1,3 +1,4 @@
+import {partnerSlotsWebhook} from '../server/eja-partner-slots.mjs';
 import {publishMatrizPush} from '../server/matriz-push.mjs';
 import * as ejaBilling from '../server/eja-billing.mjs';
 import {modularPaymentWebhook} from '../server/eja-modular-payment.mjs';
@@ -8,7 +9,7 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  if(!config().enabled||!process.env.ASAAS_WEBHOOK_TOKEN)return res.status(503).json({error:'Webhook não ativado.'});
  if(!tokenMatches(req.headers['asaas-access-token'],process.env.ASAAS_WEBHOOK_TOKEN))return res.status(403).json({error:'Token inválido.'});
  const b=typeof req.body==='string'?JSON.parse(req.body):req.body;if(!b||JSON.stringify(b).length>262144)return res.status(400).json({error:'Evento inválido.'});
- const {db,auth}=services();const payment=await applyWebhook(db,b);await ejaBilling.webhook(db,b);await modularPaymentWebhook(db,b);
+ const {db,auth}=services();if(await partnerSlotsWebhook(db,b))return res.status(200).json({received:true});const payment=await applyWebhook(db,b);await ejaBilling.webhook(db,b);await modularPaymentWebhook(db,b);
  if(payment.ok&&['PAYMENT_RECEIVED','PAYMENT_CONFIRMED','PAYMENT_RECEIVED_IN_CASH'].includes(b.event)){
   try {
    const link=(await db.collection('se7AsaasPayments').doc(b.payment.id).get()).data();

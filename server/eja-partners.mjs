@@ -1,3 +1,4 @@
+import {slotAction} from './eja-partner-slots.mjs';
 import {randomUUID} from 'node:crypto';
 import {validId,password} from './security.mjs';
 const collection='se7EjaPartners';
@@ -20,6 +21,7 @@ export async function partnerIdentity(db,user){
 function view(id,p){return {id,name:p.name,email:p.email,state:partnerAccess(p),trialEndsAt:p.trialEndsAt||null,plan:p.plan||'',planId:p.planId||null,licenseEndsAt:p.licenseEndsAt||null,monthlyCents:p.monthlyCents??null,active:p.active===true};}
 export async function partnerAction(db,auth,b,u){
  const action=b.action;
+ if(action.startsWith('eja-partner-slots-'))return slotAction(db,b,u,partnerAccess);
  if(action==='eja-partner-dashboard'){
   if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');
   const p=(await db.collection(collection).doc(u.uid).get()).data(),profile=view(u.uid,p||{});
