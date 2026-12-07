@@ -5,7 +5,7 @@ const fail=(status,message)=>{throw Object.assign(new Error(message),{status});}
 const clean=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
 export function partnerAccess(profile,now=Date.now()){
  if(!profile||profile.active!==true)return 'suspended';
- if(profile.state==='active')return 'active';
+ if(profile.state==='active')return !profile.licenseEndsAt||(Number.isFinite(Date.parse(profile.licenseEndsAt))&&Date.parse(profile.licenseEndsAt)>now)?'active':'expired';
  if(profile.state==='trial'&&Number.isFinite(Date.parse(profile.trialEndsAt))&&Date.parse(profile.trialEndsAt)>now)return 'trial';
  return 'expired';
 }
@@ -14,7 +14,7 @@ export async function partnerIdentity(db,user){
  if(!profile)fail(403,'Parceiro não cadastrado.');
  return {...user,role:'parceiro',profile};
 }
-function view(id,p){return {id,name:p.name,email:p.email,state:partnerAccess(p),trialEndsAt:p.trialEndsAt||null,plan:p.plan||'',active:p.active===true};}
+function view(id,p){return {id,name:p.name,email:p.email,state:partnerAccess(p),trialEndsAt:p.trialEndsAt||null,plan:p.plan||'',planId:p.planId||null,licenseEndsAt:p.licenseEndsAt||null,monthlyCents:p.monthlyCents??null,active:p.active===true};}
 export async function partnerAction(db,auth,b,u){
  const action=b.action;
  if(action==='eja-partner-dashboard'){
@@ -55,7 +55,39 @@ export async function partnerAction(db,auth,b,u){
    tx.update(ref,{demoCount:count+1});
   });return {ok:true};
  }
+ if(action==='eja-partner-license-history'){
+  if(!['master','parceiro'].includes(u.role))fail(403,'Acesso restrito.');
+  const id=u.role==='parceiro'?u.uid:validId(b.id);
+  const rows=await db.collection(collection).doc(id).collection('licenseEvents').orderBy('at','desc').limit(50).get();
+  return {rows:rows.docs.map(d=>{const p=d.data();return {id:d.id,at:p.at,kind:p.kind,plan:p.plan||'',monthlyCents:p.monthlyCents??null,licenseEndsAt:p.licenseEndsAt||null};})};
+ }
  if(u.role!=='master')fail(403,'Acesso exclusivo do Master.');
+ const plans=db.collection('se7EjaPartnerPlans');
+ if(action==='eja-partner-plans'){
+  const rows=await plans.limit(100).get();return {rows:rows.docs.map(d=>({id:d.id,...d.data()}))};
+ }
+ if(action==='eja-partner-plan-save'){
+  const name=clean(b.name,80),monthlyCents=Number(b.monthlyCents),days=Number(b.days);
+  if(name.length<2||!Number.isSafeInteger(monthlyCents)||monthlyCents<0||monthlyCents>10000000||!Number.isInteger(days)||days<1||days>366)fail(400,'Informe nome, valor em centavos e vigência de 1 a 366 dias.');
+  const ref=b.id?plans.doc(validId(b.id)):plans.doc();
+  await ref.set({name,monthlyCents,days,active:b.active!==false,updatedAt:new Date().toISOString(),updatedBy:u.uid},{merge:true});
+  return {id:ref.id};
+ }
+ if(action==='eja-partner-license-renew'){
+  const ref=db.collection(collection).doc(validId(b.id)),planRef=plans.doc(validId(b.planId));
+  const event=ref.collection('licenseEvents').doc(validId(b.requestId));
+  return db.runTransaction(async tx=>{
+   const [account,plan,previous]=await Promise.all([tx.get(ref),tx.get(planRef),tx.get(event)]);
+   if(previous.exists)return {ok:true,licenseEndsAt:previous.data().licenseEndsAt};
+   if(!account.exists||!plan.exists||plan.data().active!==true)fail(404,'Parceiro ou plano ativo não encontrado.');
+   const p=plan.data(),now=Date.now(),old=account.data(),base=old.state==='active'?Math.max(now,Date.parse(old.licenseEndsAt)||0):now;
+   const licenseEndsAt=new Date(base+p.days*86400000).toISOString(),at=new Date(now).toISOString();
+   const fields={active:true,state:'active',planId:plan.id,plan:p.name,monthlyCents:p.monthlyCents,licenseEndsAt,trialEndsAt:null};
+   tx.update(ref,{...fields,updatedAt:at,updatedBy:u.uid});
+   tx.create(event,{kind:'manual-renewal',plan:p.name,monthlyCents:p.monthlyCents,licenseEndsAt,at,actor:u.uid});
+   return {ok:true,licenseEndsAt};
+  });
+ }
  if(action==='eja-partner-list'){
   const rows=await db.collection(collection).limit(500).get();return {rows:rows.docs.map(d=>view(d.id,d.data()))};
  }
@@ -74,8 +106,10 @@ export async function partnerAction(db,auth,b,u){
   const days=Number(b.days);
   if(b.state==='trial'&&(!Number.isInteger(days)||days<1||days>90))fail(400,'Prazo inválido.');
   await db.runTransaction(async tx=>{
-   if(!(await tx.get(ref)).exists)fail(404,'Parceiro não encontrado.');
-   tx.update(ref,{active:b.state!=='suspended',state:b.state,plan:clean(b.plan,80),trialEndsAt:b.state==='trial'?new Date(Date.now()+days*86400000).toISOString():null,updatedBy:u.uid,updatedAt:new Date().toISOString()});
+   const account=await tx.get(ref);
+   if(!account.exists)fail(404,'Parceiro não encontrado.');
+   if(b.state==='active')fail(409,'Ative ou renove a licença pelo plano comercial.');
+   tx.update(ref,{active:b.state!=='suspended',state:b.state,trialEndsAt:b.state==='trial'?new Date(Date.now()+days*86400000).toISOString():null,updatedBy:u.uid,updatedAt:new Date().toISOString()});
   });return {ok:true};
  }
  fail(400,'Operação de parceiro inválida.');
