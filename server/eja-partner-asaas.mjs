@@ -1,3 +1,4 @@
+import {trialActive,trialPlan} from './eja-partner-plan-values.mjs';
 import {assertPartnerAvailable} from './eja-partner-maintenance.mjs';
 import {partnerSandbox as sandbox} from './partner-sandbox.mjs';
 import {localDate} from './eja-policy.mjs';
@@ -262,6 +263,11 @@ export async function partnerEnrollmentOffer(db,uid,{demo=false}={}){
  await assertPartnerAvailable(db,uid);
  const [p,c]=await Promise.all([db.collection('se7EjaPartners').doc(uid).get(),db.collection(collection).doc(uid).get()]);
  const partner=p.data(),account=c.data();
+ if(demo&&trialActive(partner)){
+  const complete=await trialPlan(db);
+  const pricing=partner.studentPricing||{single:{enabled:true,cashCents:120000,cardCents:140000,installmentsEnabled:true,installments:2,installmentCents:65000},modular:Object.fromEntries([3,6,9].map(n=>[n,{enabled:true,monthlyCents:20000}]))};
+  return {id:uid,name:partner.businessProfile?.tradeName||partner.businessProfile?.companyName||partner.name,mode:complete.mode,pricing,demonstration:true,available:(partner.demoCount||0)<complete.studentLimit,receivingEnabled:false};
+ }
  if(!partner||partner.active!==true||partner.state!=='active'||(partner.licenseEndsAt&&Date.parse(partner.licenseEndsAt)<=Date.now()))fail(409,'Instituição indisponível.');
  if(partner.isDemo!==true&&demo)fail(403,'Demonstração indisponível.');
  if(partner.isDemo===true&&!demo)fail(403,'Utilize o link demonstrativo.');

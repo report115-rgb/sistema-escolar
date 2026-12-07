@@ -1,4 +1,4 @@
-import {partnerPlanValues,readPartnerPlan} from './eja-partner-plan-values.mjs';
+import {partnerPlanValues,readPartnerPlan,trialActive,trialPlan} from './eja-partner-plan-values.mjs';
 import {monthlyAction} from './eja-partner-monthly.mjs';
 import {operatorAction,operatorCollection,operatorEnabled,operatorOperationAllowed} from './eja-partner-operators.mjs';
 import {assertPartnerAvailable,maintenanceAction} from './eja-partner-maintenance.mjs';
@@ -22,7 +22,7 @@ const clean=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
 export function partnerAccess(profile,now=Date.now()){
  if(!profile||profile.active!==true)return 'suspended';
  if(profile.state==='active')return !profile.licenseEndsAt||(Number.isFinite(Date.parse(profile.licenseEndsAt))&&Date.parse(profile.licenseEndsAt)>now)?'active':'expired';
- if(profile.state==='trial'&&Number.isFinite(Date.parse(profile.trialEndsAt))&&Date.parse(profile.trialEndsAt)>now)return 'trial';
+ if(trialActive(profile,now))return 'trial';
  return 'expired';
 }
 export async function partnerIdentity(db,user){
@@ -30,15 +30,17 @@ export async function partnerIdentity(db,user){
   const membership=(await db.collection(operatorCollection).doc(user.uid).get()).data();
   if(!membership?.enabled)fail(403,'Acesso do colaborador desativado.');
   const profile=(await db.collection(collection).doc(validId(membership.partnerId)).get()).data();
-  const plan=profile?.planId?(await db.collection('se7EjaPartnerPlans').doc(validId(profile.planId)).get()).data():null;
-  if(!profile||profile.isDemo||partnerAccess(profile)!=='active'||!operatorEnabled(membership,profile,Date.now(),plan))fail(403,'Acesso do colaborador indisponível. Procure o titular.');
+  const trial=trialActive(profile);
+  const plan=trial?await trialPlan(db):await readPartnerPlan(db,profile);
+  if(!profile||profile.isDemo||!['trial','active'].includes(partnerAccess(profile))||
+    (trial?membership.slot>plan.operatorLimit:!operatorEnabled(membership,profile,Date.now(),plan)))fail(403,'Acesso do colaborador indisponível. Procure o titular.');
   return {...user,uid:membership.partnerId,operatorUid:user.uid,role:'parceiro',profile};
  }
  const profile=(await db.collection(collection).doc(user.uid).get()).data();
  if(!profile)fail(403,'Parceiro não cadastrado.');
  return {...user,role:'parceiro',profile};
 }
-function view(id,p){return {id,name:p.name,email:p.email,state:partnerAccess(p),trialEndsAt:p.trialEndsAt||null,plan:p.plan||'',planId:p.planId||null,licenseEndsAt:p.licenseEndsAt||null,monthlyCents:p.monthlyCents??null,active:p.active===true,isDemo:p.isDemo===true,commercialBillingEnabled:p.commercialBillingEnabled===true,commercialNextDue:p.commercialNextDue||null,commercialBillingIssue:p.commercialBillingIssue||null};}
+function view(id,p){return {id,name:p.name,email:p.email,state:partnerAccess(p),trialEndsAt:p.trialEndsAt||null,plan:p.plan||'',planId:p.planId||null,licenseEndsAt:p.licenseEndsAt||null,monthlyCents:p.monthlyCents??null,active:p.active===true,isDemo:p.isDemo===true,commercialBillingEnabled:p.commercialBillingEnabled===true,commercialNextDue:p.commercialNextDue||null,commercialBillingIssue:p.commercialBillingIssue||null,requestedPlanId:p.requestedPlanId||null,requestedPlanName:p.requestedPlanName||null};}
 export async function partnerAction(db,auth,b,u){
  const action=b.action;
  if(u.operatorUid&&!operatorOperationAllowed(action))fail(403,'Operação exclusiva do titular da conta.');
@@ -59,6 +61,26 @@ export async function partnerAction(db,auth,b,u){
   }
   await ref.update({institutionLogo:logo,institutionLogoUpdatedAt:new Date().toISOString()});
   return {logo};
+ }
+ if(['eja-partner-trial-plans','eja-partner-trial-plan-request'].includes(action)){
+  if(u.role!=='parceiro'||u.operatorUid)fail(403,'Escolha exclusiva do titular.');
+  const ref=db.collection(collection).doc(u.uid),plans=db.collection('se7EjaPartnerPlans');
+  const eligible=p=>p?.active===true&&p.state==='trial'&&!p.isDemo&&partnerAccess(p)==='expired';
+  if(action==='eja-partner-trial-plans'){
+   const p=(await ref.get()).data();
+   if(!eligible(p))fail(403,'A escolha do plano fica disponível ao fim da demonstração.');
+   const rows=await plans.where('active','==',true).limit(100).get();
+   return {rows:rows.docs.map(doc=>{const {name,monthlyCents,days,studentLimit,mode}=doc.data();return {id:doc.id,name,monthlyCents,days,studentLimit,mode};})};
+  }
+  const planRef=plans.doc(validId(b.planId));
+  return db.runTransaction(async tx=>{
+   const [account,plan]=await Promise.all([tx.get(ref),tx.get(planRef)]);
+   if(!eligible(account.data()))fail(403,'A escolha do plano fica disponível ao fim da demonstração.');
+   const selected=plan.data();
+   if(selected?.active!==true)fail(404,'Plano indisponível.');
+   tx.update(ref,{requestedPlanId:plan.id,requestedPlanName:selected.name,requestedPlanAt:new Date().toISOString()});
+   return {ok:true};
+  });
  }
  if(action.startsWith('eja-partner-monthly-'))return monthlyAction(db,b,u);
  if(action.startsWith('eja-partner-operators-'))return operatorAction(db,auth,b,u,partnerAccess);
@@ -93,12 +115,13 @@ export async function partnerAction(db,auth,b,u){
   if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');
   const p=(await db.collection(collection).doc(u.uid).get()).data();
   const catalogPlan=await readPartnerPlan(db,p);
-  const values=partnerPlanValues(p||{},catalogPlan);
+  const trial=trialActive(p),complete=trial?await trialPlan(db):null;
+  const values=trial?{plan:complete.name,monthlyCents:null,extraCents:null}:partnerPlanValues(p||{},catalogPlan);
   const profile={...view(u.uid,p||{}),...values,isOperator:!!u.operatorUid,institutionLogo:p?.institutionLogo||'',institutionName:p?.businessProfile?.tradeName||p?.businessProfile?.companyName||p?.name||''};
   if(!['trial','active'].includes(profile.state))return {profile,rows:[]};
   if(profile.state==='trial'||p.isDemo===true){
    const rows=await db.collection(collection).doc(u.uid).collection('demoStudents').get();
-   return {profile:{...profile,...quota({...p,...values},p.usedSlots||0)},rows:rows.docs.map(d=>({id:d.id,...d.data()}))};
+   return {profile:{...profile,...quota({...p,...values,...(trial?{mode:complete.mode,studentLimit:complete.studentLimit}: {})},trial?rows.size:p.usedSlots||0),...(trial?{operatorLimit:complete.operatorLimit,serverNow:Date.now()}:{})},rows:rows.docs.map(d=>({id:d.id,...d.data()}))};
   }
   const rows=await db.collection('students').where('partnerId','==',u.uid).limit(500).get();
   const courseIds=[...new Set(rows.docs.map(d=>d.data().courseId).filter(Boolean))];
@@ -111,8 +134,8 @@ export async function partnerAction(db,auth,b,u){
  if(action==='eja-partner-student'){
   if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');
   const p=(await db.collection(collection).doc(u.uid).get()).data();
-  if(partnerAccess(p)!=='active')fail(403,'Acesso comercial inativo.');
-  const id=validId(b.id);if(p.isDemo===true){const d=(await db.collection(collection).doc(u.uid).collection('demoStudents').doc(id).get()).data();if(!d)fail(404,'Aluno demonstrativo não encontrado.');return {name:d.name,mode:d.mode,status:d.status,paymentState:'Simulação — sem cobrança',examState:d.status==='Concluído'?'Concluída':'Não iniciada',grade:d.status==='Concluído'?8:null,subjects:[]};}const s=(await db.collection('students').doc(id).get()).data();
+  if(!['trial','active'].includes(partnerAccess(p)))fail(403,'Acesso comercial inativo.');
+  const id=validId(b.id);if(p.isDemo===true||trialActive(p)){const d=(await db.collection(collection).doc(u.uid).collection('demoStudents').doc(id).get()).data();if(!d)fail(404,'Aluno demonstrativo não encontrado.');return {name:d.name,mode:d.mode,status:d.status,paymentState:'Simulação — sem cobrança',examState:d.status==='Concluído'?'Concluída':'Não iniciada',grade:d.status==='Concluído'?8:null,subjects:[]};}const s=(await db.collection('students').doc(id).get()).data();
   if(!s||s.partnerId!==u.uid)fail(404,'Matrícula não encontrada.');
   const [course,contract,attempt]=await Promise.all([db.collection('courses').doc(validId(s.courseId)).get(),db.collection('se7EjaContracts').doc(id).get(),db.collection('se7EjaAttempts').doc(id).get()]);
   const c=contract.data(),a=attempt.data(),mode=course.data()?.ejaMode||'';
@@ -131,7 +154,7 @@ export async function partnerAction(db,auth,b,u){
   const course=(await db.collection('courses').doc(courseId).get()).data();
   if(!course||course.nivel!=='Supletivo'||!['prova-unica','modular'].includes(course.ejaMode))fail(400,'Selecione uma modalidade EJA.');
   const entry=ref.collection('demoStudents').doc('form-'+requestId);
-  return db.runTransaction(async tx=>{const [account,old]=await Promise.all([tx.get(ref),tx.get(entry)]);const p=account.data();if(p?.isDemo!==true||partnerAccess(p)!=='active')fail(403,'Ficha exclusiva do parceiro demonstrativo.');if(old.exists)return {student:{id:entry.id,code:old.data().code},simulated:true};const code='TESTE-'+requestId.slice(0,8).toUpperCase();const used=p.usedSlots||0;tx.create(entry,{name:'Aluno demonstrativo '+(used+1),mode:course.ejaMode,status:'Ativo',code,enrollmentDate:new Date().toISOString().slice(0,10)});tx.update(ref,{usedSlots:used+1,studentLimit:Math.max(p.studentLimit||0,used+1)});return {student:{id:entry.id,code},simulated:true};});
+  return db.runTransaction(async tx=>{const [account,old]=await Promise.all([tx.get(ref),tx.get(entry)]);const p=account.data();const trial=trialActive(p);if(!trial&&(p?.isDemo!==true||partnerAccess(p)!=='active'))fail(403,'Ficha exclusiva do parceiro demonstrativo.');if(old.exists)return {student:{id:entry.id,code:old.data().code},simulated:true};const code='TESTE-'+requestId.slice(0,8).toUpperCase();const used=trial?p.demoCount||0:p.usedSlots||0;if(trial&&used>=(await trialPlan(db,tx)).studentLimit)fail(409,'Limite da demonstração atingido.');tx.create(entry,{name:'Aluno demonstrativo '+(used+1),mode:course.ejaMode,status:'Ativo',code,enrollmentDate:new Date().toISOString().slice(0,10)});tx.update(ref,trial?{demoCount:used+1}:{usedSlots:used+1,studentLimit:Math.max(p.studentLimit||0,used+1)});return {student:{id:entry.id,code},simulated:true};});
  }
  if(action==='eja-partner-demo-add'){
   if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');
@@ -141,7 +164,7 @@ export async function partnerAction(db,auth,b,u){
   await db.runTransaction(async tx=>{
    const p=(await tx.get(ref)).data();
    if(p.isDemo===true&&partnerAccess(p)==='active'){if(p.usedSlots>=p.studentLimit)fail(409,'Limite de vagas atingido.');tx.create(ref.collection('demoStudents').doc(),{name:'Aluno demonstrativo '+(p.usedSlots+1),mode,status:'Ativo',enrollmentDate:new Date().toISOString().slice(0,10)});tx.update(ref,{usedSlots:p.usedSlots+1});return;}if(partnerAccess(p)!=='trial')fail(403,'Simulação exclusiva do período de experiência.');
-   const count=p.demoCount||0;if(count>=30)fail(409,'Limite de simulações atingido.');
+   const count=p.demoCount||0;if(count>=(await trialPlan(db,tx)).studentLimit)fail(409,'Limite de simulações atingido.');
    tx.create(ref.collection('demoStudents').doc(),{name:'Aluno demonstrativo '+(count+1),mode,status:'Simulação',enrollmentDate:new Date().toISOString().slice(0,10)});
    tx.update(ref,{demoCount:count+1});
   });return {ok:true};
@@ -192,7 +215,7 @@ export async function partnerAction(db,auth,b,u){
    const licenseEndsAt=new Date(base+p.days*86400000).toISOString(),at=new Date(now).toISOString();
    if(!Number.isSafeInteger(p.studentLimit)||!['prova-unica','modular','both'].includes(p.mode))fail(409,'Configure a franquia e modalidade do plano antes da ativação.');
    const used=Number.isSafeInteger(old.usedSlots)?old.usedSlots:(await tx.get(db.collection('students').where('partnerId','==',ref.id))).size;
-   const fields={active:true,state:'active',planId:plan.id,plan:p.name,monthlyCents:p.monthlyCents,licenseEndsAt,trialEndsAt:null,mode:p.mode,extraCents:p.extraCents,studentLimit:Math.max(old.studentLimit||0,p.studentLimit),usedSlots:used};
+   const fields={active:true,state:'active',planId:plan.id,plan:p.name,monthlyCents:p.monthlyCents,licenseEndsAt,trialEndsAt:null,requestedPlanId:null,requestedPlanName:null,requestedPlanAt:null,mode:p.mode,extraCents:p.extraCents,studentLimit:Math.max(old.studentLimit||0,p.studentLimit),usedSlots:used};
    tx.update(ref,{...fields,updatedAt:at,updatedBy:u.uid});
    tx.create(event,{kind:'manual-renewal',plan:p.name,monthlyCents:p.monthlyCents,licenseEndsAt,at,actor:u.uid});
    return {ok:true,licenseEndsAt};

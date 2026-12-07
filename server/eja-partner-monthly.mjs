@@ -23,7 +23,7 @@ export async function monthlyAction(db,b,u){
   const uid=u.role==='master'?validId(b.id):u.uid;
   const rows=await db.collection(invoices).where('partnerId','==',uid).get();
   return {rows:rows.docs.map(d=>d.data()).sort((a,b)=>b.due.localeCompare(a.due)).slice(0,24)
-   .map(({due,amountCents,totals,state,url})=>({due,amountCents,totals,state,url:url||''}))};
+   .map(({due,amountCents,totals,state,url})=>({due,amountCents,totals,state,url:safeUrl(url)}))};
  }
  if(u.role!=='master'||b.action!=='eja-partner-monthly-toggle'||typeof b.enabled!=='boolean')fail(403,'Operação exclusiva do Master.');
  const ref=db.collection(partners).doc(validId(b.id));

@@ -1,3 +1,4 @@
+import {readPartnerPlan,trialActive,trialPlan} from './eja-partner-plan-values.mjs';
 import {followingDue,billingToday} from './eja-partner-cycle.mjs';
 import {randomUUID} from 'node:crypto';
 import {validId,password} from './security.mjs';
@@ -22,16 +23,17 @@ export async function operatorAction(db,auth,b,u,partnerAccess){
  if(u.role!=='parceiro'||u.operatorUid)fail(403,'Gestão exclusiva do titular da conta.');
  const partnerRef=db.collection('se7EjaPartners').doc(u.uid),operators=db.collection(operatorCollection);
  const p=(await partnerRef.get()).data();
- if(!p||p.isDemo||partnerAccess(p)!=='active')fail(403,'Gestão disponível para parceiros com plano ativo.');
+ if(!p||p.isDemo||!['trial','active'].includes(partnerAccess(p)))fail(403,'Gestão disponível para parceiros com plano ativo.');
+ const trial=trialActive(p);
  const scoped=operators.where('partnerId','==',u.uid);
  if(b.action==='eja-partner-operators-list'){
-  const [rows,plan]=await Promise.all([scoped.get(),db.collection('se7EjaPartnerPlans').doc(validId(p.planId)).get()]);
-  const quota=planOperatorQuota(p,plan.data());
-  return {included:quota,consolidated:p.commercialBillingEnabled===true,monthlyCents:(p.commercialBillingEnabled?plan.data()?.operatorAdmissionCents:plan.data()?.operatorMonthlyCents)||null,rows:rows.docs
+  const [rows,plan]=await Promise.all([scoped.get(),trial?trialPlan(db):readPartnerPlan(db,p)]);
+  const quota=planOperatorQuota(p,plan);
+  return {included:quota,trial,consolidated:!trial&&p.commercialBillingEnabled===true,monthlyCents:trial?null:(p.commercialBillingEnabled?plan?.operatorAdmissionCents:plan?.operatorMonthlyCents)||null,rows:rows.docs
    .filter(d=>d.data().enabled).map(d=>{
     const row=d.data();
     return {id:d.id,name:row.name,email:row.email,slot:row.slot,extra:row.slot>quota,
-     active:operatorEnabled(row,p,Date.now(),plan.data()),recurring:!!row.recurringFrom,paidUntil:row.paidUntil||null,orderId:row.orderId||null};
+     active:trial?row.slot<=quota:operatorEnabled(row,p,Date.now(),plan),recurring:!!row.recurringFrom,paidUntil:row.paidUntil||null,orderId:row.orderId||null};
    }).sort((a,b)=>a.slot-b.slot)};
  }
  if(b.action==='eja-partner-operators-remove'){
@@ -55,13 +57,15 @@ export async function operatorAction(db,auth,b,u,partnerAccess){
   return await db.runTransaction(async tx=>{
    const [account,current]=await Promise.all([tx.get(partnerRef),tx.get(scoped)]);
    const partner=account.data();
-   if(!partner||partner.isDemo||partnerAccess(partner)!=='active')fail(403,'Plano indisponível.');
+   if(!partner||partner.isDemo||!['trial','active'].includes(partnerAccess(partner)))fail(403,'Plano indisponível.');
    const used=new Set(current.docs.filter(d=>d.data().enabled).map(d=>d.data().slot));
    const slot=Array.from({length:100},(_,i)=>i+1).find(i=>!used.has(i));
    if(!slot)fail(409,'Limite de usuários atingido.');
-   const plan=await tx.get(db.collection('se7EjaPartnerPlans').doc(validId(partner.planId)));
-   const requiresPayment=slot>planOperatorQuota(partner,plan.data());
-   if(requiresPayment&&!((partner.commercialBillingEnabled?plan.data()?.operatorAdmissionCents:plan.data()?.operatorMonthlyCents)>0))
+   const trial=trialActive(partner);
+   const plan=trial?await trialPlan(db,tx):await readPartnerPlan(db,partner,tx);
+   const requiresPayment=slot>planOperatorQuota(partner,plan);
+   if(trial&&requiresPayment)fail(409,'Limite de usuários da demonstração atingido.');
+   if(requiresPayment&&!((partner.commercialBillingEnabled?plan?.operatorAdmissionCents:plan?.operatorMonthlyCents)>0))
     fail(409,'O valor do usuário adicional ainda não foi definido no plano.');
    tx.create(operators.doc(uid),{partnerId:u.uid,name,email,slot,enabled:true,createdAt:new Date().toISOString()});
    tx.update(partnerRef,{operatorsUpdatedAt:new Date().toISOString()});
