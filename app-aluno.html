@@ -2227,12 +2227,40 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                                     ` : `
                                         ${!/CANCELADO|ESTORNADO|CONTESTADO/i.test(f.status||'') && !f.renegotiationLock && !f.asaasPaymentId && f.invoiceUrl && f.invoiceUrl !== '#' ? `
                                             <div class="pt-1 border-t border-slate-100 dark:border-slate-800 flex justify-end">
-                                                <a href="${f.invoiceUrl}" target="_blank" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-[10px] shadow">Baixar Boleto</a>
+                                                <a href="${SE7Cadastro.escape(f.invoiceUrl)}" target="_blank" rel="noopener noreferrer" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-[10px] shadow">${f.partnerManaged?'Abrir cobrança':'Baixar Boleto'}</a>
                                             </div>
                                         ` : ''}
                                     `}
                                 </div>
                             `);
+                            if(f.partnerManaged&&!window.SE7AdminPortal?.active&&(f.canEmit||f.canSync)){
+                                const button=document.createElement('button'),message=document.createElement('p');
+                                button.type='button';
+                                button.className='self-end px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold';
+                                button.textContent=f.canEmit?'Gerar cobrança':'Consultar pagamento';
+                                message.setAttribute('role','status');
+                                button.onclick=async()=>{
+                                    button.disabled=true;
+                                    message.textContent='Consultando a instituição…';
+                                    try {
+                                        await SE7.api(f.canEmit?'student-partner-charge-emit':'student-partner-charge-sync',{term:f.term});
+                                        const result=await SE7.api('student-partner-invoices');
+                                        renderizarFaturasAluno(result.rows);
+                                        void window.SE7ExamsStudent?.refresh();
+                                    } catch(error) {
+                                        message.textContent=error.message;
+                                        const result=await SE7.api('student-partner-invoices').catch(()=>null);
+                                        const latest=result?.rows.find(row=>row.term===f.term);
+                                        if(latest?.canSync){
+                                            f.canEmit=false;
+                                            button.textContent='Consultar pagamento';
+                                        }
+                                    } finally {
+                                        button.disabled=false;
+                                    }
+                                };
+                                target.lastElementChild.append(button,message);
+                            }
                         });
             const empty=(el,message)=>{if(!el.children.length){const p=document.createElement('p');p.className='text-xs text-slate-500 dark:text-slate-400';p.textContent=message;el.append(p);}};
             empty(paid,'Nenhuma mensalidade paga registrada.');

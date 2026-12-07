@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createCipheriv,createHash,hkdfSync} from 'node:crypto';
+import {financeFixture} from './finance-fixture.mjs';
+import {partnerStudentInvoices,partnerStudentCharge,partnerChargeAction,receivePartnerWebhook,reservePartnerCharges} from '../server/eja-partner-asaas.mjs';
+import {schedulingAction} from '../server/eja-reschedule.mjs';
+
+test('emissão, baixa e reagendamento consultam somente a conta individual da matrícula',async t=>{
+ const db=financeFixture();
+ db.getAll=(...refs)=>Promise.all(refs.map(ref=>ref.get()));
+ const key=Buffer.alloc(32,7);
+ const settings={SE7_PARTNER_ASAAS_ENCRYPTION_KEY:key.toString('base64'),SE7_PARTNER_BILLING_ENABLED:'true',SE7_PARTNER_ASAAS_MODE:'sandbox',ASAAS_API_KEY:'central'};
+ for(const [name,value] of Object.entries(settings)){
+  const previous=process.env[name];
+  process.env[name]=value;
+  t.after(()=>{if(previous===undefined)delete process.env[name];else process.env[name]=previous;});
+ }
+ const uid='parceiro_alfa',other='parceiro_beta',sid='aluno1',studentAuth={role:'aluno',uid:'login1',studentId:sid};
+ const account='se7PartnerAsaasPrivate/'+uid;
+ const tax='12345678000100',cpf='12345678901',iv=Buffer.alloc(12,1);
+ const cipher=createCipheriv('aes-256-gcm',key,iv);
+ cipher.setAAD(Buffer.from(uid));
+ const ciphertext=Buffer.concat([cipher.update('individual-alfa'),cipher.final()]);
+ db.data.set(account,{encrypted:{iv:iv.toString('base64'),tag:cipher.getAuthTag().toString('base64'),ciphertext:ciphertext.toString('base64')},webhookId:'hook',state:'webhook_configured',approval:'APPROVED',taxId:tax,environment:'sandbox'});
+ db.data.set('se7EjaPartners/'+uid,{active:true,state:'active',licenseEndsAt:'2099-01-01',businessProfile:{taxId:tax}});
+ db.data.set('students/'+sid,{partnerId:uid,se7AuthUid:'login1',status:'Ativo',cpf,fullname:'Aluno Teste',courseId:'single',enrollmentDate:'2000-01-01',controleEJA:{dataInicio:'2000-02-03T08:00:00-03:00'},partnerFinance:{billingType:'PIX'}});
+ db.data.set('students/aluno2',{partnerId:other,se7AuthUid:'login2',status:'Ativo'});
+ db.data.set('courses/single',{nivel:'Supletivo',ejaMode:'prova-unica'});
+ await db.runTransaction(tx=>reservePartnerCharges(tx,db,uid,sid,[{term:1,amountCents:8000,dueDate:'2090-01-01'}]));
+ await db.runTransaction(tx=>reservePartnerCharges(tx,db,other,'aluno2',[{term:1,amountCents:9100,dueDate:'2090-01-01'}]));
+ const calls=[],payments=new Map();
+ t.mock.method(globalThis,'fetch',async(input,options)=>{
+  const url=new URL(input),method=options.method,path=url.pathname,body=JSON.parse(options.body||'null');
+  calls.push({method,path});
+  assert.equal(url.hostname,'api-sandbox.asaas.com');
+  assert.equal(options.headers.access_token,'individual-alfa');
+  if(path==='/v3/myAccount/commercialInfo/')return Response.json({cpfCnpj:tax});
+  if(path==='/v3/customers/cus_1')return Response.json({id:'cus_1',cpfCnpj:cpf});
+  if(path==='/v3/customers')return Response.json({data:[{id:'cus_1',cpfCnpj:cpf}]});
+  if(path==='/v3/payments'&&method==='GET')return Response.json({data:[]});
+  if(path==='/v3/payments'&&method==='POST'){
+   const id='pay_'+(payments.size+1),p={...body,id,status:'PENDING',invoiceUrl:'https://sandbox.asaas.com/i/'+id};
+   payments.set(id,p);return Response.json(p);
+  }
+  assert.ok(payments.has(path.split('/').at(-1)));
+  return Response.json(payments.get(path.split('/').at(-1)));
+ });
+ await assert.rejects(partnerStudentInvoices(db,{...studentAuth,studentId:'aluno2'}),{status:403});
+ await assert.rejects(partnerStudentCharge(db,{...studentAuth,uid:'login2'},1,true),{status:403});
+ await assert.rejects(partnerChargeAction(db,{action:'eja-partner-charges-emit',studentId:sid,chargeId:sid+'_1'},{role:'parceiro',uid:other}),{status:404});
+ assert.equal(calls.length,0);
+ assert.deepEqual((await partnerStudentInvoices(db,studentAuth)).rows.map(x=>[x.amount,x.canEmit]),[[80,true]]);
+
+ const issued=await partnerStudentCharge(db,studentAuth,1,true);
+ assert.equal(issued.state,'pending');
+ assert.equal(payments.get('pay_1').billingType,'PIX');
+ await partnerStudentCharge(db,studentAuth,1,true);
+ assert.equal(calls.filter(c=>c.method==='POST'&&c.path==='/v3/payments').length,1);
+ const webhookToken=partner=>createHash('sha256').update(Buffer.from(hkdfSync('sha256',key,Buffer.from(partner),Buffer.from('se7-partner-webhook-v1'),32))).digest('hex');
+ const event={id:'evt_1',event:'PAYMENT_CONFIRMED',payment:{id:'pay_1',status:'CONFIRMED'}};
+ await assert.rejects(receivePartnerWebhook(db,uid,webhookToken(other),event),{status:403});
+ await receivePartnerWebhook(db,uid,webhookToken(uid),event);
+ assert.notEqual(db.data.get('students/'+sid).partnerFinance.paymentState,'confirmed');
+ const payment=payments.get('pay_1');
+ Object.assign(payment,{status:'CONFIRMED',paymentDate:'2026-12-07',value:81});
+ await assert.rejects(partnerStudentCharge(db,studentAuth,1,false),{status:409});
+ payment.value=80;
+ await receivePartnerWebhook(db,uid,webhookToken(uid),event);
+ assert.equal(db.data.get('students/'+sid).controleEJA.apostilaAtiva,true);
+ assert.equal(db.data.get('students/'+sid).partnerFinance.paymentState,'confirmed');
+ assert.equal(db.data.get('students/aluno2').partnerFinance,undefined);
+
+ const reschedule={action:'eja-reschedule-request',acceptFee:true};
+ assert.deepEqual(await schedulingAction(db,reschedule,studentAuth,sid),{term:'r1'});
+ assert.deepEqual(await schedulingAction(db,reschedule,studentAuth,sid),{term:'r1'});
+ const fee=await partnerStudentCharge(db,studentAuth,'r1',true);
+ assert.equal(fee.amountCents,3000);
+ assert.equal(payments.get('pay_2').billingType,'BOLETO');
+ assert.equal((await partnerStudentInvoices(db,studentAuth)).rows.length,1);
+ assert.deepEqual(db.writes.filter(path=>/^(financeLogs|se7EjaBillingJobs)\//.test(path)),[]);
+ Object.assign(payments.get('pay_2'),{status:'RECEIVED',paymentDate:'2026-12-07'});
+ await partnerStudentCharge(db,studentAuth,'r1',false);
+ assert.equal(db.data.get('se7EjaReschedules/'+sid).fees.r1.state,'confirmed');
+ payment.status='REFUNDED';
+ await partnerStudentCharge(db,studentAuth,1,false);
+ assert.equal(db.data.get('students/'+sid).controleEJA.apostilaAtiva,false);
+});

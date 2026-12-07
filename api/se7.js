@@ -1,4 +1,5 @@
-import {partnerStudentInvoices,partnerEnrollmentOffer,preparePartnerEnrollment,reservePartnerCharges,partnerPaymentSchedule} from '../server/eja-partner-asaas.mjs';
+import {partnerSandboxConfig} from '../server/partner-sandbox.mjs';
+import {partnerStudentCharge,partnerStudentInvoices,partnerEnrollmentOffer,preparePartnerEnrollment,reservePartnerCharges,partnerPaymentSchedule} from '../server/eja-partner-asaas.mjs';
 import {matrizPushAction,publishMatrizPush,publishConsultantEnrollment} from '../server/matriz-push.mjs';
 import {academicRegister} from '../server/academic-registers.mjs';
 import {consultantArtworkAction} from '../server/eja-consultant-artwork.mjs';
@@ -83,7 +84,7 @@ const PROJECT='sistema-escolar-nuvem';
 const APIKEY='AIzaSyBeJ-fqzwiQt0PZEKQ6e8zAPSuh7WRuaHo';
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
 const at=()=>F.serverTimestamp();
-async function authPassword(email,senha){const r=await fetch(`${process.env.NODE_ENV==='test'&&process.env.FIREBASE_AUTH_EMULATOR_HOST?'http://'+process.env.FIREBASE_AUTH_EMULATOR_HOST+'/identitytoolkit.googleapis.com/v1':'https://identitytoolkit.googleapis.com/v1'}/accounts:signInWithPassword?key=${APIKEY}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,password:senha,returnSecureToken:true}),signal:AbortSignal.timeout(10000)});const d=await r.json();return r.ok?d:null;}
+async function authPassword(email,senha){const r=await fetch(`${process.env.NODE_ENV==='test'&&process.env.FIREBASE_AUTH_EMULATOR_HOST?'http://'+process.env.FIREBASE_AUTH_EMULATOR_HOST+'/identitytoolkit.googleapis.com/v1':'https://identitytoolkit.googleapis.com/v1'}/accounts:signInWithPassword?key=${partnerSandboxConfig()?.apiKey||APIKEY}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,password:senha,returnSecureToken:true}),signal:AbortSignal.timeout(10000)});const d=await r.json();return r.ok?d:null;}
 async function limits(db,req,action,account=''){
  const ip=req.headers['x-vercel-forwarded-for']||req.headers['x-forwarded-for']||req.socket?.remoteAddress||'unknown';const bucket=Math.floor(Date.now()/900000);
  for(const [key,max] of [[`ip:${ip}`,action.startsWith('audit:')?300:action.startsWith('gateway:')?600:action.startsWith('email-send:')?2000:action.startsWith('asaas-bulk:')?180:action==='signup'?8:40],...(account?[[`account:${account}`,12]]:[])]){
@@ -190,6 +191,11 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
  const u=delegated||await identity(auth,db,req);req.se7AuditIdentity=u;if(u.role==='preceptor'&&action!=='session'&&!action.startsWith('internship-'))fail(403,'Acesso exclusivo ao ambiente de estágio.');await limits(db,req,'gateway:'+u.uid);
  if(u.role==='parceiro'&&action==='session')return {role:u.role,profile:{uid:u.uid,nome:u.profile.name,perfil:u.role}};
  if(action==='student-partner-invoices')return partnerStudentInvoices(db,u);
+ if(['student-partner-charge-emit','student-partner-charge-sync'].includes(action)){
+  if(delegated)fail(403,'Operação não permitida em sessão delegada.');
+  if(!Number.isInteger(b.term))fail(400,'Parcela inválida.');
+  return partnerStudentCharge(db,u,b.term,action.endsWith('-emit'));
+ }
  if(action.startsWith('eja-partner-')){if(delegated)fail(403,'Operação não permitida em sessão delegada.');return partnerAction(db,auth,b,u);}
  if(u.role==='parceiro')fail(403,'Acesso exclusivo ao painel de parceiros.');
  if(action==='matriz-push-manual-payment'){
@@ -636,7 +642,7 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
   }finally{await unlock(ref,lock);}
  }
  master(u);
- if(action==='health'){return {ok:true,project:PROJECT,uid:u.uid};}
+ if(action==='health'){return {ok:true,project:partnerSandboxConfig()?.projectId||PROJECT,uid:u.uid};}
  if(action==='migrate-students'){
   const limit=30;let query=db.collection('students').orderBy('__name__').limit(limit);if(b.after)query=query.startAfter(validId(b.after));const snap=await query.get();const results=[];
   for(const d of snap.docs){try{await prepareStudent(db,d);results.push({id:d.id,ok:true});}catch(e){results.push({id:d.id,ok:false,error:e.message});}}
@@ -695,7 +701,7 @@ export default async function handler(req,res){
  let requestedAction='';
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
  try {
-  const native=scannerCors(req,res);if(req.method==='OPTIONS'&&native){res.status(204).end();return;}if(req.method!=='POST')fail(405,'Use POST.');const origin=req.headers.origin;if(!['https://sistema-escolar-ten-mu.vercel.app','https://sistema-escolar-se7-escola.vercel.app','https://sistema-escolar-git-main-se7-escola.vercel.app'].includes(origin)&&!native)fail(403,'Origem não autorizada.');
+  const native=scannerCors(req,res);if(req.method==='OPTIONS'&&native){res.status(204).end();return;}if(req.method!=='POST')fail(405,'Use POST.');const origin=req.headers.origin;const sandbox=partnerSandboxConfig();if(sandbox?origin!==sandbox.origin:(!['https://sistema-escolar-ten-mu.vercel.app','https://sistema-escolar-se7-escola.vercel.app','https://sistema-escolar-git-main-se7-escola.vercel.app'].includes(origin)&&!native))fail(403,'Origem não autorizada.');
   if(!String(req.headers['content-type']||'').startsWith('application/json'))fail(415,'Envie JSON.');let b;try{b=typeof req.body==='string'?JSON.parse(req.body):req.body;}catch{fail(400,'JSON inválido.');}if(!b||Array.isArray(b)||typeof b.action!=='string'||JSON.stringify(b).length>(['internship-agreement-file-upload','internship-student-term-file-upload','eja-certificate-upload'].includes(b.action)?2900000:(b.action==='internship-preceptor-document-upload'||b.action==='internship-document-upload'||b.action==='portal-admin'&&b.callAction==='internship-document-upload')?750000:b.action.startsWith('internship-payroll-')?750000:b.action==='materials-save'?2900000:b.action==='collaborator-save'?350000:b.action==='notices-save'||b.action==='exam-scan-preview'||b.action==='payroll-receipt-save'||b.action==='expenses-pay'||b.action==='expenses-receipt-save'||b.action==='attendance-justification-save'?750000:['internship-evaluate','internship-evaluation-draft-save','internship-criteria-save'].includes(b.action)?50000:b.action==='eja-consultant-artwork-save'?860000:b.action==='eja-enrollment-save'?1100000:b.action==='exam-save'?250000:(['profile-save','staff-profile-save','student-avatar-save','eja-consultant-photo-save'].includes(b.action)||(b.action==='eja-consultant-preview'&&b.operation==='photo-save')||(b.action==='portal-admin'&&b.callAction==='student-avatar-save'))?100000:12000))fail(400,'Requisição inválida.');
   requestedAction=b.action==='portal-admin'?String(b.callAction||''):b.action;
   if(!nativeRequestAllowed(req,b))fail(403,'Operação não permitida para o leitor de avaliações.');

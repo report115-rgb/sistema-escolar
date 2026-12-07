@@ -1,3 +1,4 @@
+import {reservePartnerReschedule} from './eja-partner-asaas.mjs';
 import {readInbox,writeInbox} from './eja-inbox.mjs';
 import {addDays,localDate,windowFor} from './eja-policy.mjs';
 const fail=(status,m)=>{throw Object.assign(Error(m),{status});};
@@ -10,7 +11,7 @@ export function scheduleView(c,s,m={},attempt=null,now=new Date()){
 }
 export function feeContract(meta,term,student){const f=meta?.fees?.[term];if(!feeTerm(term)||!f)fail(404,'Taxa não solicitada.');return {paymentMode:'boleto',studentName:student.fullname,firstCents:f.amountCents,secondCents:f.amountCents,firstDueDate:f.dueDate,secondDueDate:f.dueDate,cardInstallments:0};}
 export async function schedulingAction(db,b,u,sid,student){const cr=db.collection('se7EjaContracts').doc(sid),mr=db.collection('se7EjaReschedules').doc(sid),ar=db.collection('se7EjaAttempts').doc(sid),sr=db.collection('students').doc(sid);let result;const now=new Date();
- await db.runTransaction(async tx=>{const [cs,ms,a,ss]=await Promise.all([tx.get(cr),tx.get(mr),tx.get(ar),tx.get(sr)]);const c=cs.data(),m=ms.data()||{},s=ss.data(),v=scheduleView(c,s,m,a.exists?a.data():null,now);if(!['Ativo','Ativa'].includes(s.status))fail(403,'Matrícula indisponível.');if(a.exists&&a.data()?.state==='finished'&&a.data()?.approved===true)fail(409,'Prova concluída e aprovada: reagendamento bloqueado.');if(a.exists&&!(b.action==='eja-admin-rebook'&&a.data()?.state==='finished'))fail(409,'Uma prova em andamento não pode ser substituída.');if(s.partnerId&&s.partnerFinance?.paymentState!=='confirmed')fail(403,'Aguarde a confirmação do primeiro pagamento.');if(s.partnerId&&b.action==='eja-reschedule-request')fail(409,'Consulte sua instituição parceira para reagendar.');if(c&&c.paymentState!=='confirmed')fail(403,'Aguarde a confirmação do primeiro pagamento.');
+ await db.runTransaction(async tx=>{const [cs,ms,a,ss]=await Promise.all([tx.get(cr),tx.get(mr),tx.get(ar),tx.get(sr)]);const c=cs.data(),m=ms.data()||{},s=ss.data(),v=scheduleView(c,s,m,a.exists?a.data():null,now);if(!['Ativo','Ativa'].includes(s.status))fail(403,'Matrícula indisponível.');if(a.exists&&a.data()?.state==='finished'&&a.data()?.approved===true)fail(409,'Prova concluída e aprovada: reagendamento bloqueado.');if(a.exists&&!(b.action==='eja-admin-rebook'&&a.data()?.state==='finished'))fail(409,'Uma prova em andamento não pode ser substituída.');if(s.partnerId&&s.partnerFinance?.paymentState!=='confirmed')fail(403,'Aguarde a confirmação do primeiro pagamento.');if(c&&c.paymentState!=='confirmed')fail(403,'Aguarde a confirmação do primeiro pagamento.');
 
  if(b.action==='eja-admin-rebook'){
   if(u.role!=='master')fail(403,'Somente o Master pode autorizar isenção de reagendamento.');
@@ -32,7 +33,11 @@ export async function schedulingAction(db,b,u,sid,student){const cr=db.collectio
   result={scheduled:true,waived:true,date:b.date,previousArchived:a.exists};return;
  }
  if(b.action==='eja-reschedule-request'){
- if(u.role!=='aluno'||b.acceptFee!==true)fail(403,'O aluno deve confirmar a taxa de R$ 30,00.');if(!v.missed)fail(409,'A taxa só é necessária após perder a data sem iniciar a prova.');if(v.fee){result={term:v.fee.term};return;}const cycle=Math.max(0,...Object.keys(m.fees||{}).map(t=>Number(t.slice(1))||0))+1;if(cycle>9999)fail(409,'Solicite revisão do cadastro.');const term='r'+cycle,due=addDays(localDate(now),2),fee={amountCents:3000,dueDate:due,examKey:v.exam.date,state:'pending',requestedAt:now.toISOString()};tx.set(mr,{fees:{[term]:fee}},{merge:true});const id='eja_'+sid+'_'+term;tx.create(db.collection('se7EjaBillingJobs').doc(id),{studentId:sid,term,state:'pending',phase:'customer',createdAt:now.toISOString()});tx.create(db.collection('financeLogs').doc(id),{studentId:sid,studentName:s.fullname,description:'EJA — taxa de reagendamento da prova',amount:30,date:due,status:'PENDENTE',ejaManaged:true,ejaTerm:term});result={term};return;
+ if(u.role!=='aluno'||b.acceptFee!==true)fail(403,'O aluno deve confirmar a taxa de R$ 30,00.');if(!v.missed)fail(409,'A taxa só é necessária após perder a data sem iniciar a prova.');if(v.fee){result={term:v.fee.term};return;}if(s.partnerId&&process.env.SE7_PARTNER_BILLING_ENABLED!=='true')fail(503,'Emissão individual aguardando homologação.');const cycle=Math.max(0,...Object.keys(m.fees||{}).map(t=>Number(t.slice(1))||0))+1;if(cycle>9999)fail(409,'Solicite revisão do cadastro.');const term='r'+cycle,due=addDays(localDate(now),2),fee={amountCents:3000,dueDate:due,examKey:v.exam.date,state:'pending',requestedAt:now.toISOString(),...(s.partnerId?{partnerId:s.partnerId}:{})};tx.set(mr,{fees:{[term]:fee}},{merge:true});if(s.partnerId){
+  reservePartnerReschedule(tx,db,s.partnerId,sid,term,fee);
+  result={term};return;
+ }
+ const id='eja_'+sid+'_'+term;tx.create(db.collection('se7EjaBillingJobs').doc(id),{studentId:sid,term,state:'pending',phase:'customer',createdAt:now.toISOString()});tx.create(db.collection('financeLogs').doc(id),{studentId:sid,studentName:s.fullname,description:'EJA — taxa de reagendamento da prova',amount:30,date:due,status:'PENDENTE',ejaManaged:true,ejaTerm:term});result={term};return;
  }
  const exam=windowFor(b.date);if(b.date<localDate(now)||now>=new Date(exam.cutoffAt))fail(409,'Escolha uma data futura disponível.');
  if(b.action==='eja-schedule-propose'){

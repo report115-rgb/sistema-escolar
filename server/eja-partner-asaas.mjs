@@ -1,3 +1,5 @@
+import {partnerSandbox as sandbox} from './partner-sandbox.mjs';
+import {localDate} from './eja-policy.mjs';
 import {createCipheriv,createDecipheriv,randomBytes,hkdfSync,createHash,timingSafeEqual} from 'node:crypto';
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
 const digits=v=>String(v||'').replace(/\D/g,'');
@@ -5,12 +7,19 @@ const collection='se7PartnerAsaasPrivate';
 function key(){const secret=process.env.SE7_PARTNER_ASAAS_ENCRYPTION_KEY;if(!secret||Buffer.from(secret,'base64').length!==32)fail(503,'Proteção de credenciais ainda não configurada. Contate o suporte SE7.');return Buffer.from(secret,'base64');}
 function seal(value,uid){const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',key(),iv);c.setAAD(Buffer.from(uid));const ciphertext=Buffer.concat([c.update(value,'utf8'),c.final()]);return {iv:iv.toString('base64'),tag:c.getAuthTag().toString('base64'),ciphertext:ciphertext.toString('base64')};}
 function unseal(v,uid){const c=createDecipheriv('aes-256-gcm',key(),Buffer.from(v.iv,'base64'));c.setAAD(Buffer.from(uid));c.setAuthTag(Buffer.from(v.tag,'base64'));return Buffer.concat([c.update(Buffer.from(v.ciphertext,'base64')),c.final()]).toString('utf8');}
-async function request(token,path,method='GET',body){let response;try{response=await fetch('https://api.asaas.com/v3'+path,{method,headers:{access_token:token,'Content-Type':'application/json','User-Agent':'SE7-Gestao-Academica/1.0'},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(12000),redirect:'error'});}catch{fail(503,'Não foi possível consultar o Asaas. Tente novamente.');}if(!response.ok)fail(response.status===401||response.status===403?400:502,'O Asaas não autorizou a consulta. Confira a chave e as permissões.');return response.json();}
+
+function assertAsaasEnvironment(db){
+ if(sandbox()&&db.projectId==='sistema-escolar-nuvem')fail(503,'Sandbox requer um Firebase de homologação separado.');
+}
+async function request(token,path,method='GET',body){let response;try{response=await fetch((sandbox()?'https://api-sandbox.asaas.com/v3':'https://api.asaas.com/v3')+path,{method,headers:{access_token:token,'Content-Type':'application/json','User-Agent':'SE7-Gestao-Academica/1.0'},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(12000),redirect:'error'});}catch{fail(503,'Não foi possível consultar o Asaas. Tente novamente.');}if(!response.ok)fail(response.status===401||response.status===403?400:502,'O Asaas não autorizou a consulta. Confira a chave e as permissões.');return response.json();}
 export async function integrationAction(db,b,u,access){
  if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');
  const uid=u.uid,pr=db.collection('se7EjaPartners').doc(uid),ref=db.collection(collection).doc(uid),p=(await pr.get()).data();if(!p)fail(404,'Parceiro não encontrado.');
  const old=(await ref.get()).data();
- const view=x=>({state:x?.state||'not_connected',approval:x?.approval||null,checkedAt:x?.checkedAt||null,webhookConfigured:!!x?.webhookId,webhookVerified:!!x?.lastEventAt,receivingEnabled:false,demonstration:p.isDemo===true});
+ assertAsaasEnvironment(db);
+ const environment=sandbox()?'sandbox':'production';
+ if(old?.encrypted&&(old.environment||'production')!==environment)fail(409,'Conta vinculada a outro ambiente Asaas.');
+ const view=x=>({state:x?.state||'not_connected',approval:x?.approval||null,checkedAt:x?.checkedAt||null,webhookConfigured:!!x?.webhookId,webhookVerified:!!x?.lastEventAt,receivingEnabled:!p.isDemo&&x?.state==='webhook_configured'&&process.env.SE7_PARTNER_BILLING_ENABLED==='true',demonstration:p.isDemo===true});
  if(b.action==='eja-partner-asaas-get')return view(old);
  if(!['active','trial'].includes(access(p)))fail(403,'Licença indisponível.');
  if(p.isDemo){if(b.action==='eja-partner-asaas-simulate'){const state={state:'demo_validated',approval:'SIMULAÇÃO',checkedAt:new Date().toISOString()};await ref.set(state);return view(state);}fail(403,'Não envie credenciais reais no ambiente demonstrativo.');}
@@ -20,15 +29,21 @@ export async function integrationAction(db,b,u,access){
  if(token.length<20||token.length>512||/\s/.test(token)||token===process.env.ASAAS_API_KEY)fail(400,'Informe uma chave de produção própria da instituição.');
  const tax=digits(p.businessProfile?.taxId);if(tax.length!==14)fail(409,'Preencha o CNPJ da instituição antes de conectar.');
  const [info,status]=await Promise.all([request(token,'/myAccount/commercialInfo/'),request(token,'/myAccount/status/')]);
+ if(!sandbox()&&process.env.ASAAS_API_KEY){
+  const central=await request(process.env.ASAAS_API_KEY,'/myAccount/commercialInfo/');
+  if(!digits(central.cpfCnpj)||digits(central.cpfCnpj)===tax)fail(409,'A conta central não pode ser vinculada ao parceiro.');
+ }
  if(digits(info.cpfCnpj)!==tax)fail(409,'O CNPJ da conta Asaas não corresponde ao cadastro da instituição.');
  const approval=String(status.general||'UNKNOWN');
  const fingerprint=createHash('sha256').update(token).digest('hex');
  // Reserve the account CNPJ to one partner. A different API key for the same account cannot bypass this index.
  const owner=db.collection('se7PartnerAsaasOwners').doc(tax);
- await db.runTransaction(async tx=>{const [o,current]=await Promise.all([tx.get(owner),tx.get(ref)]);if(o.exists&&o.data().uid!==uid)fail(409,'Conta já vinculada a outro parceiro.');if(current.exists&&current.data().taxId&&current.data().taxId!==tax)fail(409,'Alteração de titularidade requer suporte SE7.');tx.set(owner,{uid});tx.set(ref,{state:'validating',approval,checkedAt:new Date().toISOString(),encrypted:seal(token,uid),taxId:tax,fingerprint},{merge:true});});
+ await db.runTransaction(async tx=>{const [o,current]=await Promise.all([tx.get(owner),tx.get(ref)]);if(o.exists&&o.data().uid!==uid)fail(409,'Conta já vinculada a outro parceiro.');if(current.exists&&current.data().taxId&&current.data().taxId!==tax)fail(409,'Alteração de titularidade requer suporte SE7.');tx.set(owner,{uid});tx.set(ref,{state:'validating',approval,checkedAt:new Date().toISOString(),encrypted:seal(token,uid),taxId:tax,fingerprint,environment},{merge:true});});
  if(approval!=='APPROVED'){await ref.set({state:'pending_approval'},{merge:true});return view((await ref.get()).data());}
  const webhookToken=createHash('sha256').update(Buffer.from(hkdfSync('sha256',key(),Buffer.from(uid),Buffer.from('se7-partner-webhook-v1'),32))).digest('hex');
- const url='https://sistema-escolar-se7-escola.vercel.app/api/asaas-webhook?partner='+encodeURIComponent(uid);
+ const origin=sandbox()?process.env.SE7_PARTNER_ASAAS_SANDBOX_ORIGIN:'https://sistema-escolar-se7-escola.vercel.app';
+ if(!origin||!/^https:\/\/[a-z0-9.-]+$/i.test(origin)||sandbox()&&/^https:\/\/sistema-escolar(?:-|\.)/i.test(origin))fail(503,'Endereço de homologação Asaas indisponível.');
+ const url=origin+'/api/asaas-webhook?partner='+encodeURIComponent(uid);
  const email=p.businessProfile?.contactEmail||p.email;if(!email||!/^\S+@\S+\.\S+$/.test(email))fail(409,'Informe um e-mail de contato válido.');
  const events=['PAYMENT_CREATED','PAYMENT_UPDATED','PAYMENT_CONFIRMED','PAYMENT_RECEIVED','PAYMENT_OVERDUE','PAYMENT_DELETED','PAYMENT_REFUNDED','PAYMENT_REFUND_IN_PROGRESS','PAYMENT_CHARGEBACK_REQUESTED','PAYMENT_CHARGEBACK_DISPUTE'];
  const body={name:'SE7 Gestão Acadêmica',url,email,enabled:true,interrupted:false,sendType:'SEQUENTIALLY',authToken:webhookToken,events};
@@ -42,6 +57,7 @@ export async function integrationAction(db,b,u,access){
 }
 
 export async function receivePartnerWebhook(db,uid,provided,b){
+ assertAsaasEnvironment(db);
  if(typeof uid!=='string'||!/^parceiro_[A-Za-z0-9_-]{1,130}$/.test(uid))fail(400,'Parceiro inválido.');
  const ref=db.collection(collection).doc(uid),d=(await ref.get()).data();
  if(!d?.encrypted||typeof provided!=='string')fail(403,'Webhook não autorizado.');
@@ -51,7 +67,7 @@ export async function receivePartnerWebhook(db,uid,provided,b){
  // Ignore unrelated payments. Only record notifications; never mark tuition as paid without a registered local charge.
  const event=ref.collection('events').doc(createHash('sha256').update(b.id).digest('hex'));
  await db.runTransaction(async tx=>{const old=await tx.get(event);if(old.exists)return;const paymentId=typeof b.payment?.id==='string'?b.payment.id.slice(0,160):'';tx.create(event,{event:b.event.slice(0,100),paymentId,receivedAt:new Date().toISOString(),state:'received_unreconciled'});tx.update(ref,{lastEventAt:new Date().toISOString()});});
- const reconciled=await reconcilePartnerEvent(db,uid,b.payment?.id);if(reconciled)await event.set({state:'reconciled'},{merge:true});
+ const reconciled=await reconcilePartnerEvent(db,uid,b.payment?.id,b.payment?.externalReference);if(reconciled)await event.set({state:'reconciled'},{merge:true});
  return true;
 }
 
@@ -73,13 +89,22 @@ export function partnerPaymentSchedule(pricing,mode,months,choice,firstDate){
  return Array.from({length:count},(_,i)=>{const start=new Date(Date.UTC(year,month-1+i,1,12)),last=new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+1,0,12)).getUTCDate();start.setUTCDate(Math.min(day,last));return {term:i+1,amountCents:cents,dueDate:start.toISOString().slice(0,10)};});
 }
 async function ownAccount(db,uid,{emit=false}={}){
+ assertAsaasEnvironment(db);
  const [p,d]=await Promise.all([db.collection('se7EjaPartners').doc(uid).get(),db.collection(collection).doc(uid).get()]);const profile=p.data(),account=d.data();
  if(!profile||profile.isDemo||!account?.encrypted||!account.webhookId||account.approval!=='APPROVED'||account.state!=='webhook_configured')fail(409,'Conta individual não validada.');
- if(emit&&(profile.active!==true||profile.state!=='active'||Date.parse(profile.licenseEndsAt)<=Date.now()))fail(403,'Licença indisponível.');
+ if((account.environment||'production')!==(sandbox()?'sandbox':'production'))fail(409,'Conta vinculada a outro ambiente Asaas.');
+ if(emit&&(profile.active!==true||profile.state!=='active'||!(Date.parse(profile.licenseEndsAt)>Date.now())))fail(403,'Licença indisponível.');
  if(emit&&process.env.SE7_PARTNER_BILLING_ENABLED!=='true')fail(503,'Emissão individual aguardando homologação.');
  const token=unseal(account.encrypted,uid);if(token===process.env.ASAAS_API_KEY)fail(403,'Conta central não autorizada para parceiros.');
  const info=await request(token,'/myAccount/commercialInfo/');if(digits(info.cpfCnpj)!==account.taxId||account.taxId!==digits(profile.businessProfile?.taxId))fail(409,'Titularidade divergente.');
  return {token,profile,account};
+}
+export function reservePartnerReschedule(tx,db,uid,sid,term,fee){
+ const id=safeId(sid)+'_'+safeId(term);
+ tx.create(ledger(db,uid).doc(id),{
+  partnerId:uid,studentId:sid,term,kind:'reschedule',amountCents:fee.amountCents,
+  dueDate:fee.dueDate,state:'reserved',externalReference:'se7-partner:'+uid+':'+id,createdAt:fee.requestedAt
+ });
 }
 export async function reservePartnerCharges(tx,db,uid,sid,schedule){
  safeId(uid);safeId(sid);if(!Array.isArray(schedule)||!schedule.length||schedule.length>12)fail(400,'Plano inválido.');
@@ -97,11 +122,15 @@ async function partnerCustomer(db,uid,sid,student,token){
 async function reconcileCharge(db,uid,ref,p,syncStarted){
  const row=(await ref.get()).data();if(!row||row.partnerId!==uid||p.externalReference!==row.externalReference||p.customer!==row.customerId||paymentCents(p)!==row.amountCents||p.dueDate!==row.dueDate)fail(409,'Cobrança divergente. Nenhuma baixa efetuada.');
  const id=safeId(p.id),reverse=db.collection(collection).doc(uid).collection('payments').doc(id);
- return db.runTransaction(async tx=>{const [live,link]=await Promise.all([tx.get(ref),tx.get(reverse)]);const d=live.data();if(!d||d.partnerId!==uid||d.customerId!==p.customer||d.externalReference!==p.externalReference||d.paymentId&&d.paymentId!==id||link.exists&&link.data().chargeId!==ref.id)fail(409,'Vínculo divergente.');
+ return db.runTransaction(async tx=>{const [live,link]=await Promise.all([tx.get(ref),tx.get(reverse)]);const d=live.data();if(!d||d.partnerId!==uid||d.amountCents!==paymentCents(p)||d.dueDate!==p.dueDate||d.customerId!==p.customer||d.externalReference!==p.externalReference||d.paymentId&&d.paymentId!==id||link.exists&&link.data().chargeId!==ref.id)fail(409,'Vínculo divergente.');
  if((d.syncStarted||0)>syncStarted)return publicCharge(d);
  const studentRef=db.collection('students').doc(safeId(d.studentId));const student=(await tx.get(studentRef)).data();if(!student||student.partnerId!==uid)fail(409,'Matrícula divergente.');
  const course=(await tx.get(db.collection('courses').doc(safeId(student.courseId)))).data();
- const next={paymentId:id,state:p.deleted?'cancelled':paid(p)?'paid':p.status==='OVERDUE'?'overdue':p.status==='REFUNDED'?'refunded':'pending',asaasStatus:String(p.status||''),invoiceUrl:safeURL(p.invoiceUrl),bankSlipUrl:safeURL(p.bankSlipUrl),paymentDate:paid(p)?String(p.clientPaymentDate||p.paymentDate||''):'',syncStarted};const paymentDate=next.paymentDate,validDate=/^\d{4}-\d{2}-\d{2}$/.test(paymentDate)&&!Number.isNaN(Date.parse(paymentDate+'T12:00:00Z'))&&new Date(paymentDate+'T12:00:00Z').toISOString().slice(0,10)===paymentDate;
+ const feeRef=d.kind==='reschedule'?db.collection('se7EjaReschedules').doc(d.studentId):null;
+ const fee=feeRef?(await tx.get(feeRef)).data()?.fees?.[d.term]:null;
+ if(feeRef&&(!fee||fee.partnerId!==uid||fee.amountCents!==d.amountCents))fail(409,'Taxa de reagendamento divergente.');
+ const next={paymentId:id,state:p.deleted?'cancelled':paid(p)?'paid':p.status==='OVERDUE'?'overdue':p.refunded||p.status==='REFUNDED'?'refunded':p.chargeback||String(p.status).startsWith('CHARGEBACK')?'disputed':'pending',asaasStatus:String(p.status||''),invoiceUrl:safeURL(p.invoiceUrl),bankSlipUrl:safeURL(p.bankSlipUrl),paymentDate:paid(p)?String(p.clientPaymentDate||p.paymentDate||''):'',syncStarted};const paymentDate=next.paymentDate,validDate=/^\d{4}-\d{2}-\d{2}$/.test(paymentDate)&&!Number.isNaN(Date.parse(paymentDate+'T12:00:00Z'))&&new Date(paymentDate+'T12:00:00Z').toISOString().slice(0,10)===paymentDate;
+ if(feeRef)tx.update(feeRef,{['fees.'+d.term+'.state']:next.state==='paid'&&validDate?'confirmed':'pending',['fees.'+d.term+'.dueDate']:d.dueDate});
  if(d.term===1&&course?.nivel==='Supletivo'&&['prova-unica','modular'].includes(course.ejaMode)){
  const confirmed=next.state==='paid'&&validDate;const previous=student.partnerFinance||{};const patch={partnerFinance:{...previous,paymentState:confirmed?'confirmed':'pending',firstPaymentId:id,firstPaymentConfirmedDate:confirmed?(previous.firstPaymentConfirmedDate||paymentDate):previous.firstPaymentConfirmedDate||null}};
  if(course.ejaMode==='prova-unica')patch.controleEJA={...(student.controleEJA||{}),apostilaAtiva:confirmed};
@@ -111,27 +140,49 @@ async function reconcileCharge(db,uid,ref,p,syncStarted){
 }
 function publicCharge(d){return {id:d.studentId+'_'+d.term,term:d.term,amountCents:d.amountCents,dueDate:d.dueDate,state:d.state,paymentDate:d.paymentDate||'',invoiceUrl:d.invoiceUrl||'',bankSlipUrl:d.bankSlipUrl||''};}
 export async function partnerChargeAction(db,b,u){
- if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');const uid=safeId(u.uid),sid=safeId(b.studentId);const st=(await db.collection('students').doc(sid).get()).data();if(!st||st.partnerId!==uid)fail(404,'Matrícula não encontrada.');
+ if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');
+ if(!['eja-partner-charges-list','eja-partner-charges-emit','eja-partner-charges-sync'].includes(b.action))fail(400,'Operação inválida.');
+ const uid=safeId(u.uid),sid=safeId(b.studentId);const st=(await db.collection('students').doc(sid).get()).data();if(!st||st.partnerId!==uid)fail(404,'Matrícula não encontrada.');
  if(b.action==='eja-partner-charges-list'){const rows=await ledger(db,uid).where('studentId','==',sid).limit(20).get();return {rows:rows.docs.map(d=>publicCharge(d.data())).sort((a,b)=>a.term-b.term)};}
  const ref=ledger(db,uid).doc(safeId(b.chargeId)),row=(await ref.get()).data();if(!row||row.studentId!==sid||row.partnerId!==uid)fail(404,'Cobrança não encontrada.');
- const {token}=await ownAccount(db,uid,{emit:b.action==='eja-partner-charges-emit'}),syncStarted=Date.now();
+ return processCharge(db,uid,sid,st,ref,row,{
+  emit:b.action==='eja-partner-charges-emit',billingType:b.billingType
+ });
+}
+async function processCharge(db,uid,sid,st,ref,row,{emit,billingType,authUid}){
+ const {token}=await ownAccount(db,uid,{emit:emit&&!row.paymentId&&row.state==='reserved'}),syncStarted=Date.now();
  if(row.paymentId)return reconcileCharge(db,uid,ref,await request(token,'/payments/'+safeId(row.paymentId)),syncStarted);
- if(b.action!=='eja-partner-charges-emit'&&b.action!=='eja-partner-charges-sync')fail(400,'Operação inválida.');
  const existing=await request(token,'/payments?externalReference='+encodeURIComponent(row.externalReference)+'&limit=2');const matches=(existing.data||[]).filter(x=>x.externalReference===row.externalReference);if(existing.hasMore||matches.length>1)fail(409,'Cobranças duplicadas. Confira no Asaas.');
  if(matches.length===1)return reconcileCharge(db,uid,ref,matches[0],syncStarted);
- if(b.action==='eja-partner-charges-sync'||row.state!=='reserved')fail(409,'Emissão não confirmada. Não repita a cobrança.');
- if(!['PIX','BOLETO'].includes(b.billingType))fail(400,'Escolha Pix ou boleto.');
+ if(!emit||row.state!=='reserved')fail(409,'Emissão não confirmada. Não repita a cobrança.');
+ if(!['PIX','BOLETO'].includes(billingType))fail(400,'Escolha Pix ou boleto.');
  const customerId=await partnerCustomer(db,uid,sid,st,token);
- await db.runTransaction(async tx=>{const live=(await tx.get(ref)).data();if(live?.state!=='reserved')fail(409,'Emissão já iniciada.');tx.update(ref,{state:'sending',customerId,billingType:b.billingType});});
- const payment=await request(token,'/payments','POST',{customer:customerId,billingType:b.billingType,value:row.amountCents/100,dueDate:row.dueDate,description:'EJA — parcela '+row.term,externalReference:row.externalReference});
+ const dueDate=await db.runTransaction(async tx=>{
+  const [charge,currentStudent]=await Promise.all([tx.get(ref),tx.get(db.collection('students').doc(sid))]);
+  const live=charge.data(),student=currentStudent.data();
+  if(live?.state!=='reserved'||live.partnerId!==uid||live.studentId!==sid)fail(409,'Emissão já iniciada.');
+  if(student?.partnerId!==uid||student.portalBlocked||!['Ativo','Ativa'].includes(student.status))fail(403,'Matrícula indisponível.');
+  if(authUid&&(student.se7AuthUid!==authUid||student.portalMustChangePassword||student.se7AuthLock))fail(403,'Acesso alterado. Entre novamente.');
+  if(live.kind==='reschedule'&&student.partnerFinance?.paymentState!=='confirmed')fail(403,'Aguarde a confirmação do primeiro pagamento.');
+  const today=localDate(new Date());
+  const date=live.dueDate<today?today:live.dueDate;
+  tx.update(ref,{state:'sending',customerId,billingType,dueDate:date});
+  return date;
+ });
+ const payment=await request(token,'/payments','POST',{customer:customerId,billingType,value:row.amountCents/100,dueDate,description:row.kind==='reschedule'?'EJA — taxa de reagendamento da prova':'EJA — parcela '+row.term,externalReference:row.externalReference});
  return reconcileCharge(db,uid,ref,payment,syncStarted);
 }
-async function reconcilePartnerEvent(db,uid,paymentId){
+async function reconcilePartnerEvent(db,uid,paymentId,externalReference){
  if(!paymentId||!/^[-_A-Za-z0-9]{1,160}$/.test(paymentId))return false;
  const link=(await db.collection(collection).doc(uid).collection('payments').doc(paymentId).get()).data();
- if(!link)return false;
+ const prefix='se7-partner:'+uid+':';
+ const chargeId=link?.chargeId||(typeof externalReference==='string'&&externalReference.startsWith(prefix)?externalReference.slice(prefix.length):'');
+ if(!/^[-_A-Za-z0-9]{1,160}$/.test(chargeId))return false;
+ const ref=ledger(db,uid).doc(chargeId);
+ const row=(await ref.get()).data();
+ if(!row||row.partnerId!==uid||!row.customerId||!link&&row.externalReference!==externalReference)return false;
  const {token}=await ownAccount(db,uid);const syncStarted=Date.now();const p=await request(token,'/payments/'+paymentId);
- await reconcileCharge(db,uid,ledger(db,uid).doc(safeId(link.chargeId)),p,syncStarted);return true;
+ await reconcileCharge(db,uid,ref,p,syncStarted);return true;
 }
 
 export async function partnerEnrollmentOffer(db,uid,{demo=false}={}){
@@ -155,12 +206,43 @@ export async function preparePartnerEnrollment(db,uid,course,data){
  return {schedule,quote,choice:data.partnerPaymentChoice,billingType:data.partnerBillingType,firstDate};
 }
 
- // Read-only student projection: never expose provider credentials or central invoice identifiers.
+async function partnerStudent(db,u){
+ if(u.role!=='aluno'||!u.studentId)fail(403,'Acesso exclusivo do aluno autenticado.');
+ const sid=safeId(u.studentId);
+ const student=(await db.collection('students').doc(sid).get()).data();
+ if(!student||student.se7AuthUid!==u.uid||student.portalMustChangePassword||student.portalBlocked||
+    student.se7AuthLock||(student.portalSessionVersion||0)!==(u.portalVersion||0)||!student.partnerId)
+  fail(403,'Matrícula de parceiro não autorizada.');
+ return {sid,student,uid:safeId(student.partnerId)};
+}
 export async function partnerStudentInvoices(db,u){
- if(u.role!=='aluno'||!u.studentId||u.student?.portalMustChangePassword)fail(403,'Acesso exclusivo do aluno autenticado.');
- const sid=safeId(u.studentId),student=(await db.collection('students').doc(sid).get()).data();
- if(!student||student.se7AuthUid!==u.uid||student.portalMustChangePassword||!student.partnerId)fail(403,'Matrícula de parceiro não autorizada.');
- const uid=safeId(student.partnerId),snap=await ledger(db,uid).where('studentId','==',sid).limit(20).get();
- const states={paid:'PAGO',overdue:'VENCIDO',cancelled:'CANCELADO',refunded:'ESTORNADO',pending:'PENDENTE',reserved:'PENDENTE',sending:'PENDENTE'};
- return {rows:snap.docs.map(d=>d.data()).filter(d=>d.studentId===sid&&d.partnerId===uid&&Number.isInteger(d.term)&&Number.isSafeInteger(d.amountCents)&&d.amountCents>0).sort((a,b)=>a.term-b.term).map(d=>({id:'partner_'+sid+'_'+d.term,studentId:sid,description:'EJA — parcela '+d.term,amount:d.amountCents/100,date:d.dueDate,status:states[d.state]||'EM ANÁLISE',dataPagamento:d.state==='paid'?d.paymentDate||'':'',formaPagamento:d.billingType==='PIX'?'Pix':'Boleto',invoiceUrl:['pending','overdue'].includes(d.state)?safeURL(d.invoiceUrl||d.bankSlipUrl):'',partnerManaged:true}))};
+ const {sid,uid,student}=await partnerStudent(db,u);
+ const charges=ledger(db,uid);
+ const docs=await db.getAll(...Array.from({length:12},(_,i)=>charges.doc(sid+'_'+(i+1))));
+ const states={paid:'PAGO',overdue:'VENCIDO',cancelled:'CANCELADO',refunded:'ESTORNADO',disputed:'CONTESTADO',pending:'PENDENTE',reserved:'PENDENTE',sending:'PENDENTE'};
+ return {rows:docs.filter(d=>d.exists).map(d=>d.data())
+  .filter(d=>d.studentId===sid&&d.partnerId===uid&&Number.isInteger(d.term)&&Number.isSafeInteger(d.amountCents)&&d.amountCents>0)
+  .sort((a,b)=>a.term-b.term).map(d=>({
+   id:'partner_'+sid+'_'+d.term,term:d.term,studentId:sid,description:'EJA — parcela '+d.term,
+   amount:d.amountCents/100,date:d.dueDate,status:states[d.state]||'EM ANÁLISE',
+   dataPagamento:d.state==='paid'?d.paymentDate||'':'',
+   formaPagamento:(d.billingType||student.partnerFinance?.billingType)==='PIX'?'Pix':'Boleto',
+   invoiceUrl:['pending','overdue'].includes(d.state)?safeURL(d.invoiceUrl||d.bankSlipUrl):'',
+   canEmit:d.state==='reserved'&&process.env.SE7_PARTNER_BILLING_ENABLED==='true'&&['Ativo','Ativa'].includes(student.status),
+   canSync:!!d.paymentId||d.state==='sending',partnerManaged:true
+  }))};
+}
+export async function partnerStudentCharge(db,u,term,emit){
+ const {sid,uid,student}=await partnerStudent(db,u);
+ if(!(Number.isInteger(term)&&term>=1&&term<=12)&&!(typeof term==='string'&&/^r[1-9]\d{0,3}$/.test(term)))fail(400,'Parcela inválida.');
+ const ref=ledger(db,uid).doc(sid+'_'+term);
+ const row=(await ref.get()).data();
+ if(!row||row.studentId!==sid||row.partnerId!==uid||row.term!==term)fail(404,'Cobrança não encontrada.');
+ const billingType=row.kind==='reschedule'?'BOLETO':student.partnerFinance?.billingType;
+ return processCharge(db,uid,sid,student,ref,row,{emit,billingType,authUid:u.uid});
+}
+export async function partnerReschedulePaymentUrl(db,uid,sid,term){
+ const row=(await ledger(db,uid).doc(safeId(sid)+'_'+safeId(term)).get()).data();
+ if(row?.partnerId!==uid||row.studentId!==sid||row.kind!=='reschedule'||!['pending','overdue'].includes(row.state))return '';
+ return safeURL(row.invoiceUrl||row.bankSlipUrl);
 }
