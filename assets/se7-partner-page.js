@@ -8,16 +8,22 @@ function field(label,input){const l=node('label',label);l.append(input);return l
 function input(type,value,attrs={}){const n=node('input','');n.type=type;n.value=value??'';for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;}
 function button(label,fn){const b=node('button',label);b.type='button';b.onclick=()=>run(async()=>{if(b.disabled)return;b.disabled=true;try{await fn();}finally{b.disabled=false;}});return b;}
 async function history(id,target){const {rows}=await partnerApi('license-history',id?{id}:{});target.replaceChildren(node('h3','Histórico de licenças'));for(const r of rows)target.append(node('p',date(r.at)+' · '+r.plan+' · '+money(r.monthlyCents)+' · Vigência até '+date(r.licenseEndsAt)));if(!rows.length)target.append(node('p','Nenhuma renovação registrada.'));}
+function planIcon(name){
+ const icon=node('i','','fa-solid fa-'+name);
+ icon.setAttribute('aria-hidden','true');
+ return icon;
+}
 async function master(){
  const [{rows},{rows:plans}]=await Promise.all([api('list'),api('plans')]);window.partnerMasterData={rows,plans};refreshMasterOverview(rows,plans);
  let area=$('commercial-plans');if(!area){area=node('section','');area.id='commercial-plans';$('companies').before(area);}
- area.replaceChildren(node('h2','Planos comerciais'));
- function editor(p={}){
-  const item=node('div','','item'),name=input('text',p.name,{maxlength:80}),price=input('number',p.monthlyCents==null?'':(p.monthlyCents/100).toFixed(2),{min:0,max:100000,step:0.01}),days=input('number',p.days||30,{min:1,max:366,step:1}),active=input('checkbox','');active.checked=p.active!==false;const mode=node('select','');for(const [v,t] of [['prova-unica','EJA Prova Única'],['modular','EJA Modular'],['both','EJA Completo']])mode.append(new Option(t,v));mode.value=p.mode||'both';const limit=input('number',p.studentLimit??'',{min:1,max:100000,step:1}),extra=input('number',p.extraCents==null?'':(p.extraCents/100).toFixed(2),{min:0.01,max:100000,step:0.01});
+ const includedByMode={both:4,modular:3,'prova-unica':2};
+ function editor(p,dialog){
+  const item=node('form','','plan-editor-form'),name=input('text',p.name,{maxlength:80}),price=input('number',p.monthlyCents==null?'':(p.monthlyCents/100).toFixed(2),{min:0,max:100000,step:0.01}),days=input('number',p.days||30,{min:1,max:366,step:1}),active=input('checkbox','');active.checked=p.active!==false;const mode=node('select','');for(const [v,t] of [['prova-unica','EJA Prova Única'],['modular','EJA Modular'],['both','EJA Completo']])mode.append(new Option(t,v));mode.value=p.mode||'both';const limit=input('number',p.studentLimit??'',{min:1,max:100000,step:1}),extra=input('number',p.extraCents==null?'':(p.extraCents/100).toFixed(2),{min:0.01,max:100000,step:0.01});
   const operatorPrice=input('number',p.operatorMonthlyCents?p.operatorMonthlyCents/100:'',{min:0.01,max:100000,step:0.01});
-  const defaults={both:4,modular:3,'prova-unica':2};
-  const operatorLimit=input('number',p.operatorLimit??defaults[mode.value],{min:0,max:100,step:1,required:''});
-  mode.addEventListener('change',()=>{if(p.operatorLimit===undefined)operatorLimit.value=defaults[mode.value];});
+  item.noValidate=true;
+  for(const field of [name,price,days,limit,extra])field.required=true;
+  const operatorLimit=input('number',p.operatorLimit??includedByMode[mode.value],{min:0,max:100,step:1,required:''});
+  mode.addEventListener('change',()=>{if(p.operatorLimit===undefined)operatorLimit.value=includedByMode[mode.value];});
   const studentAdmission=input('number',p.studentAdmissionCents?p.studentAdmissionCents/100:'',{min:.01,max:100000,step:.01});
   const operatorAdmission=input('number',p.operatorAdmissionCents?p.operatorAdmissionCents/100:'',{min:.01,max:100000,step:.01});
   const cents=field=>Math.round(Number(field.value)*100);
@@ -36,23 +42,73 @@ async function master(){
   const previous=node('details','','commercial-plan-addons');
   previous.append(node('summary','Valores do fluxo atual'),field('Compra de vaga extra (R$)',extra),
    field('Pix de 30 dias por usuário extra (R$)',operatorPrice));
+  const feedback=node('p','','slot-message plan-editor-feedback');feedback.setAttribute('role','status');
+  const controls=node('div','','plan-editor-actions');
+  const cancel=node('button','Cancelar','partner-secondary');cancel.type='button';
+  const save=node('button',p.id?'Salvar alterações':'Cadastrar plano');save.type='submit';
+  cancel.onclick=()=>dialog.close();
+  controls.append(cancel,save);
   item.append(field('Nome do plano',name),field('Mensalidade base (R$)',price),field('Vigência em dias',days),
-   field('Modalidade',mode),field('Vagas de alunos incluídas',limit),
-   field('Usuários incluídos, além do titular',operatorLimit),admission,previous,field('Disponível',active),
-   button(p.id?'Salvar plano':'Cadastrar plano',async()=>{
-    if(!name.value.trim()||!price.value||![price,days,limit,extra,operatorPrice,operatorLimit,studentAdmission,operatorAdmission].every(i=>i.checkValidity()))
-     throw Error('Confira os campos do plano.');
+   field('Modalidade',mode),field('Vagas de alunos incluídas',limit),field('Usuários incluídos, além do titular',operatorLimit),
+   admission,previous,field('Disponível',active),feedback,controls);
+  dialog.addEventListener('cancel',event=>{if(save.disabled)event.preventDefault();});
+  item.onsubmit=async event=>{
+   event.preventDefault();
+   if(save.disabled)return;
+   if(!extra.checkValidity()||!operatorPrice.checkValidity())previous.open=true;
+   if(!name.value.trim()||!item.reportValidity()){
+    feedback.textContent='Confira os campos do plano.';
+    return;
+   }
+   save.disabled=cancel.disabled=true;
+   feedback.textContent='';
+   try{
     await api('plan-save',{...(p.id?{id:p.id}:{}),name:name.value,monthlyCents:cents(price),
      days:Number(days.value),mode:mode.value,studentLimit:Number(limit.value),extraCents:cents(extra),
      operatorMonthlyCents:cents(operatorPrice),active:active.checked,addonConfig:{
       operatorLimit:Number(operatorLimit.value),studentAdmissionCents:cents(studentAdmission),operatorAdmissionCents:cents(operatorAdmission)
      }});
+    dialog.close();
     await master();
-    status.textContent='Configuração do plano salva.';
-   }));
+    status.textContent='Plano salvo.';
+   }catch(error){
+    (dialog.open?feedback:status).textContent=error.message;
+   }finally{save.disabled=cancel.disabled=false;}
+  };
   return item;
  }
- const addPlan=node('details','');addPlan.append(node('summary','+ Cadastrar plano'),editor());area.append(addPlan);for(const p of plans){const entry=node('details','');entry.append(node('summary',p.name+' · '+money(p.monthlyCents)+' / '+p.days+' dias · '+(p.studentLimit??'—')+' vagas · '+(p.operatorLimit??({both:4,modular:3,'prova-unica':2})[p.mode]??0)+' usuários'),editor(p));area.append(entry);}
+ function openPlanEditor(p={}){
+  const dialog=node('dialog','','slot-dialog commercial-plan-editor');
+  dialog.setAttribute('aria-labelledby','commercial-plan-editor-title');
+  const title=node('h2',p.id?'Editar plano':'Novo plano');title.id='commercial-plan-editor-title';
+  dialog.append(title,editor(p,dialog));
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  document.body.append(dialog);
+  dialog.showModal();
+ }
+ const toolbar=node('div','','plan-catalog-toolbar');
+ const create=button('Novo plano',async()=>openPlanEditor());
+ create.prepend(planIcon('plus'));
+ toolbar.append(create);
+ const list=node('div','','plan-catalog-grid');
+ for(const p of plans){
+  const card=node('article','','plan-summary');
+  const titleRow=node('div','','plan-summary-title');
+  titleRow.append(planIcon('clipboard-list'),node('h2',p.name),
+   node('span',p.active?'Disponível':'Indisponível','commercial-state'+(p.active?'':' is-active')));
+  const priceRow=node('p','','plan-summary-price');
+  priceRow.append(node('strong',money(p.monthlyCents)),node('span',' / '+p.days+' dias'));
+  const limits=node('div','','plan-summary-limits');
+  for(const [icon,text] of [['graduation-cap',(p.studentLimit??'—')+' vagas'],['users',(p.operatorLimit??includedByMode[p.mode]??0)+' usuários']]){
+   const limit=node('span','');limit.append(planIcon(icon),document.createTextNode(text));limits.append(limit);
+  }
+  const edit=button('Editar plano',async()=>openPlanEditor(p));
+  edit.className='partner-secondary';edit.prepend(planIcon('pen-to-square'));
+  edit.setAttribute('aria-label','Editar plano '+p.name);
+  card.append(titleRow,priceRow,limits,edit);list.append(card);
+ }
+ if(!plans.length)list.append(node('p','Nenhum plano cadastrado.','muted'));
+ area.replaceChildren(toolbar,list);
  $('companies').replaceChildren(node('h2','Parceiros cadastrados'));
  for(const p of rows){
   const item=node('div','','item');item.append(node('strong',p.name),node('p',p.email+' · '+(labels[p.state]||p.state)+' · '+(p.plan||'Sem plano')+' · '+money(p.monthlyCents)+' · Vencimento: '+date(p.licenseEndsAt||p.trialEndsAt)));
