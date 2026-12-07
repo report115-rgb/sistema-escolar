@@ -1,6 +1,8 @@
 (()=>{'use strict';function se7EjaVisual(name){const n=String(name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();const rules=[[/biolog|ciencia.*natureza/,['🧬','Natureza','#10b981','#063d36']],[/fisic/,['⚛️','Natureza','#22c55e','#123c35']],[/quimic/,['🧪','Natureza','#2dd4bf','#103e42']],[/matematic|algebra|geometri/,['🧮','Exatas','#a78bfa','#35265e']],[/histori/,['🏛️','Humanas','#f59e0b','#513814']],[/geograf/,['🌍','Humanas','#fbbf24','#473617']],[/filosof/,['💡','Humanas','#facc15','#473b17']],[/sociolog/,['👥','Humanas','#fb923c','#503116']],[/espanhol|espan|castelh/,['🗣️','Linguagens','#60a5fa','#153859']],[/arte|artes|artist/,['🎨','Linguagens','#f472b6','#53233d']],[/portugues|lingua portuguesa|redacao|literatura/,['📖','Linguagens','#38bdf8','#123c56']]];for(const [rx,v]of rules)if(rx.test(n))return{icon:v[0],area:v[1],color:v[2],background:v[3]};return{icon:'📚',area:'Disciplina',color:'#a5b4fc',background:'#293759'};}
 const E=(t,text)=>{const e=document.createElement(t);if(text!==undefined)e.textContent=text;return e;},money=v=>(v/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),br=v=>v?v.split('-').reverse().join('/'):'—';const billingFlights=new Map();let catalog=null,current=null,resumed=false,attempt=null,answers={},sequence=0,dirty=false,flight=null,saveTimer=null,clock=null,offset=0,finishing=false;
 const api=SE7.api.bind(SE7);
+const enrollmentParams=new URLSearchParams(location.search);
+const partnerEnrollment=enrollmentParams.get('matricula')==='parceiro'||enrollmentParams.has('parceiro');
 let paymentSelection=null, paymentCourseId='';
 function selectedSingleExam(){
  const id=document.getElementById('mat-curso-select')?.value;
@@ -21,12 +23,12 @@ function choice(){
  return {ejaPaymentMode:mode==='pix'?'cash':mode,...(mode==='pix'?{ejaCashPaymentType:'PIX'}:{}),ejaCardInstallments:installments,ejaPricingRevision:revision};
 }
 SE7.api=async(action,data={},auth=true)=>{
- if(action==='signup'){
+ if(action==='signup'&&!partnerEnrollment&&!data.student?.partnerId){
   const selected=choice();
   if(selected)data={...data,student:{...data.student,...selected}};
  }
  const result=await api(action,data,auth);
- if(action==='catalog'){catalog=result;queueMicrotask(paymentChoice);}
+ if(action==='catalog'&&!partnerEnrollment){catalog=result;queueMicrotask(paymentChoice);}
  return result;
 };
 
