@@ -246,22 +246,29 @@ async function maintenancePanel(target){
  for(const p of partners)scope.append(new Option(p.name,p.id));
  const start=input('datetime-local','',{required:''});
  const end=input('datetime-local','',{required:''});
- const immediate=input('checkbox','');
- const message=input('text','',{maxlength:240,placeholder:'Opcional'});
+ const mode=node('select','');
+ mode.append(new Option('Agendar início e fim','scheduled'),
+  new Option('Iniciar agora com horário de término','immediate'),
+  new Option('Iniciar agora sem prazo de término','indefinite'));
  const form=node('form','','maintenance-form');
- const startField=field('Início',start);
- immediate.onchange=()=>{start.disabled=immediate.checked;startField.hidden=immediate.checked;};
- const save=node('button','Salvar manutenção');save.type='submit';
- form.append(field('Abrangência',scope),field('Iniciar imediatamente',immediate),
-  startField,field('Fim',end),field('Mensagem aos parceiros',message),save);
+ const startField=field('Início',start),endField=field('Término',end);
+ const save=node('button','Agendar manutenção');save.type='submit';
+ mode.onchange=()=>{
+  startField.hidden=start.disabled=mode.value!=='scheduled';
+  endField.hidden=end.disabled=mode.value==='indefinite';
+  save.textContent=mode.value==='scheduled'?'Agendar manutenção':'Ativar bloqueio';
+ };
+ form.append(field('Abrangência',scope),field('Tipo de bloqueio',mode),startField,endField,save);
  form.onsubmit=event=>{
   event.preventDefault();
   run(async()=>{
    if(save.disabled)return;
    if(rows.some(row=>row.scope===scope.value)&&!confirm('Substituir a manutenção atual desta abrangência?'))return;
+   if(mode.value!=='scheduled'&&!confirm('Ativar o bloqueio imediatamente para '+scope.selectedOptions[0].text+'?'))return;
    save.disabled=true;
    try{
-    await api('maintenance-save',{scope:scope.value,immediate:immediate.checked,startsAt:start.value,endsAt:end.value,message:message.value});
+    await api('maintenance-save',{scope:scope.value,immediate:mode.value==='immediate',
+     indefinite:mode.value==='indefinite',startsAt:start.value,endsAt:end.value});
     await maintenancePanel(target);
     status.textContent='Manutenção salva.';
    }finally{save.disabled=false;}
@@ -273,8 +280,8 @@ async function maintenancePanel(target){
   const item=node('div','','item');
   const name=row.scope==='all'?'Todos os parceiros':partners.find(p=>p.id===row.scope)?.name||row.scope;
   item.append(node('strong',name+' · '+(row.active?'Em andamento':'Agendada')),
-   node('p',maintenanceDate.format(new Date(row.startsAt))+' até '+maintenanceDate.format(new Date(row.endsAt))),
-   node('p',row.message),button(row.active?'Encerrar manutenção':'Cancelar agendamento',async()=>{
+   node('p',maintenanceDate.format(new Date(row.startsAt))+' até '+(row.endsAt?maintenanceDate.format(new Date(row.endsAt)):'liberação manual')),
+   button(row.active?'Encerrar manutenção':'Cancelar agendamento',async()=>{
     if(!confirm('Remover esta manutenção?'))return;
     await api('maintenance-cancel',{scope:row.scope});
     await maintenancePanel(target);
@@ -282,40 +289,56 @@ async function maintenancePanel(target){
   list.append(item);
  }
  if(!rows.length)list.append(node('p','Nenhuma manutenção programada.','muted'));
- target.replaceChildren(node('h2','Agendar manutenção'),node('p','Horário de Brasília (UTC−3). O acesso é liberado automaticamente no fim do período.','muted'),form,list);
+ target.replaceChildren(node('h2','Agendar manutenção'),node('p','Horário de Brasília (UTC−3). Com término definido, o acesso volta automaticamente. Sem prazo, use Encerrar manutenção para liberar.','muted'),form,list);
 }
 async function watchPartnerMaintenance(){
- const panel=node('section','','partner-content');
- panel.id='partner-maintenance-notice';
- panel.hidden=true;
- const body=node('div','');
+ const panel=node('dialog','','partner-maintenance-screen');
+ panel.setAttribute('aria-labelledby','maintenance-title');
+ panel.addEventListener('cancel',event=>event.preventDefault());
+ const card=node('div','','partner-maintenance-card');
+ const symbol=node('img','');symbol.src='/assets/se7-brand-symbol.svg';symbol.alt='SE7';
+ const title=node('h2','Sistema em manutenção');title.id='maintenance-title';
+ const message=node('p','');
+ const returnText=node('p','','muted');
+ const feedback=node('p','');feedback.setAttribute('role','status');feedback.className='maintenance-feedback';
+ const actions=node('div','','maintenance-screen-actions');
+ const verify=button('Verificar liberação',async()=>{
+  feedback.textContent='Verificando…';
+  try{await check();feedback.textContent=panel.open?'A manutenção continua em andamento.':'';}
+  catch{feedback.textContent='Não foi possível verificar agora. Tente novamente.';}
+ });
  const exit=button('Sair',async()=>{await firebase.auth().signOut();location.reload();});
- panel.append(node('h2','Manutenção programada'),body,exit);
- $('partner').before(panel);
- let ready=false,checking=false;
- async function check(){
-  if(checking)return;
-  checking=true;
-  try{
-   const {maintenance}=await api('maintenance-status');
-   if(maintenance){
+ exit.className='partner-secondary';
+ actions.append(verify,exit);
+ card.append(symbol,title,message,returnText,actions,feedback);
+ panel.append(card);
+ document.body.append(panel);
+ let ready=false,checking;
+ async function update(){
+  const {maintenance}=await api('maintenance-status');
+  if(maintenance){
+   document.body.classList.remove('consultant-nav-open');
+   message.textContent=maintenance.message;
+   returnText.textContent=maintenance.endsAt
+    ?'Previsão de retorno: '+maintenanceDate.format(new Date(maintenance.endsAt))+' (horário de Brasília).'
+    :'Aguardando liberação da equipe.';
+   if(!panel.open){
     for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
-    $('partner').hidden=true;
-    document.body.classList.add('partner-maintenance-active');
-    document.body.classList.remove('consultant-nav-open');
-    body.replaceChildren(node('p',maintenance.message),node('p','Retorno previsto para '+maintenanceDate.format(new Date(maintenance.endsAt))+' (horário de Brasília).','muted'));
-    panel.hidden=false;
-   }else{
-    if(!ready){
-     await partner();
-     setupWorkspace('parceiro');
-     ready=true;
-    }
-    panel.hidden=true;
-    document.body.classList.remove('partner-maintenance-active');
-    $('partner').hidden=false;
+    panel.showModal();
    }
-  }finally{checking=false;}
+   return;
+  }
+  if(!ready){
+   await partner();
+   setupWorkspace('parceiro');
+   ready=true;
+  }
+  $('partner').hidden=false;
+  if(panel.open)panel.close();
+ }
+ function check(){
+  if(!checking)checking=update().finally(()=>{checking=null;});
+  return checking;
  }
  const tick=()=>{if(document.visibilityState!=='hidden')void check().catch(()=>{});};
  setInterval(tick,30000);

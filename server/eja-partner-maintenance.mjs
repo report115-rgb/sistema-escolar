@@ -1,8 +1,9 @@
 const collection='se7EjaPartnerMaintenance';
 const zone='-03:00';
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
-const active=(item,now)=>item&&Date.parse(item.startsAt)<=now&&now<Date.parse(item.endsAt);
-const publicWindow=({startsAt,endsAt,message})=>({startsAt,endsAt,message});
+const maintenanceMessage='Estamos realizando melhorias no ambiente comercial. Por favor, aguarde.';
+const active=(item,now)=>item&&Date.parse(item.startsAt)<=now&&(item.endsAt===null||now<Date.parse(item.endsAt));
+const publicWindow=({startsAt,endsAt})=>({startsAt,endsAt,message:maintenanceMessage});
 
 export async function partnerMaintenance(db,partnerId,reader=null,now=Date.now()){
  const ref=db.collection(collection);
@@ -32,8 +33,11 @@ export async function maintenanceAction(db,b,u,now=Date.now()){
  if(u.role!=='master')fail(403,'Configuração exclusiva do Master.');
  const ref=db.collection(collection);
  if(b.action==='eja-partner-maintenance-list'){
-  const rows=await ref.where('endsAt','>',new Date(now).toISOString()).get();
-  return {rows:rows.docs.map(doc=>({scope:doc.id,...publicWindow(doc.data()),active:!!active(doc.data(),now)}))};
+  const [timed,indefinite]=await Promise.all([
+   ref.where('endsAt','>',new Date(now).toISOString()).get(),
+   ref.where('endsAt','==',null).get()
+  ]);
+  return {rows:[...timed.docs,...indefinite.docs].map(doc=>({scope:doc.id,...publicWindow(doc.data()),active:!!active(doc.data(),now)}))};
  }
  const scope=b.scope;
  if(scope!=='all'&&(typeof scope!=='string'||!/^parceiro_[A-Za-z0-9_-]{1,130}$/.test(scope)))fail(400,'Selecione um parceiro válido.');
@@ -42,15 +46,14 @@ export async function maintenanceAction(db,b,u,now=Date.now()){
   return {ok:true};
  }
  if(b.action!=='eja-partner-maintenance-save')fail(400,'Operação inválida.');
- const start=b.immediate===true?now:parseTime(b.startsAt);
- const end=parseTime(b.endsAt);
- if(end<=now||end<=start||b.immediate!==true&&start<now)fail(400,'Informe um período futuro válido ou selecione início imediato.');
- const message=typeof b.message==='string'?b.message.trim():'';
- if(message.length>240)fail(400,'Use até 240 caracteres na mensagem.');
+ const indefinite=b.indefinite===true,immediate=indefinite||b.immediate===true;
+ const start=immediate?now:parseTime(b.startsAt);
+ const end=indefinite?null:parseTime(b.endsAt);
+ if(!indefinite&&(end<=now||end<=start||(!immediate&&start<now)))
+  fail(400,'Informe um período futuro válido ou selecione início imediato.');
  await db.runTransaction(async tx=>{
   if(scope!=='all'&&!(await tx.get(db.collection('se7EjaPartners').doc(scope))).exists)fail(404,'Parceiro não encontrado.');
-  tx.set(ref.doc(scope),{startsAt:new Date(start).toISOString(),endsAt:new Date(end).toISOString(),
-   message:message||'O ambiente comercial está em manutenção programada. Tente novamente mais tarde.',updatedBy:u.uid});
+  tx.set(ref.doc(scope),{startsAt:new Date(start).toISOString(),endsAt:end===null?null:new Date(end).toISOString(),updatedBy:u.uid});
  });
  return {ok:true};
 }
