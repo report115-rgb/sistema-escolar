@@ -2646,7 +2646,7 @@ const nomesAbasPortal={home:'Início',financeiro:'Financeiro',notas:'Notas',freq
 async function carregarPainelAcessosPortal() {
     if(!podeGerenciarPortal()) return alert('Painel restrito ao master.');
     const box=document.getElementById('portal-acessos-lista');box.textContent='Consultando Firebase…';
-    try {const snap=await db.collection('students').get({source:'server'});portalAlunosPainel=snap.docs.map(d=>({id:d.id,...d.data()}));renderizarPainelAcessosPortal();}
+    try {const snap=await db.collection('students').get({source:'server'});portalAlunosPainel=snap.docs.filter(d=>!d.data().partnerId).map(d=>({id:d.id,...d.data()}));renderizarPainelAcessosPortal();}
     catch(e){box.textContent='Não foi possível carregar os acessos: '+e.message;}
 }
 function renderizarPainelAcessosPortal() {
@@ -3541,7 +3541,7 @@ document.getElementById('input-inst-inep').value = data.inep || '';
 
             db.collection("students").onSnapshot((snapshot) => {
                 students = [];
-                snapshot.forEach(doc => students.push({ id: doc.id, ...doc.data() }));
+                snapshot.forEach(doc => {const data=doc.data();if(!data.partnerId)students.push({ id: doc.id, ...data });});
                 
                 // ORDENAÇÃO GLOBAL ALFABÉTICA DA LISTA DE ALUNOS
                 students.sort((a, b) => {

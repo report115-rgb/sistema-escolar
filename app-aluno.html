@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <script>
-        if(window.parent!==window&&new URLSearchParams(location.search).get('matricula')==='consultor'){
+        if(window.parent!==window&&new URLSearchParams(location.search).get('matricula')&&['consultor','parceiro'].includes(new URLSearchParams(location.search).get('matricula'))){
             document.documentElement.classList.add('se7-matricula-embutida');
         }
     </script>
@@ -1064,7 +1064,7 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
         const parametrosMatricula=new URLSearchParams(location.search);
         const parceiroMatricula=parametrosMatricula.get('parceiro')||'';
         const matriculaAssistida=document.documentElement.classList.contains('se7-matricula-embutida');
-        const consultorSelecionado=matriculaAssistida?parametrosMatricula.get('consultor'):null;
+        const parceiroAssistido=matriculaAssistida&&parametrosMatricula.get('matricula')==='parceiro';const consultorSelecionado=matriculaAssistida?parametrosMatricula.get('consultor'):null;
         window.addEventListener('DOMContentLoaded', async () => {
             window.addEventListener('resize',ajustarNomeCarteirinha);
             ajustarAlturaAcessoAluno();
@@ -1097,11 +1097,11 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
                 loading.hidden=false;
                 try{
                     const session=await SE7.api('session');
-                    if(session.role!=='consultor'&&!(session.role==='master'&&consultorSelecionado))throw new Error('Entre como consultor ou selecione um consultor no Matriz.');
+                    if(parceiroAssistido?session.role!=='parceiro':session.role!=='consultor'&&!(session.role==='master'&&consultorSelecionado))throw new Error('Entre como consultor ou selecione um consultor no Matriz.');
                     document.getElementById('mat-voltar').style.visibility='hidden';
                     document.getElementById('mat-senha').parentElement.hidden=true;
                     document.getElementById('mat-whatsapp-opt-in').closest('label').hidden=true;
-                    document.getElementById('mat-ficha-instrucoes').textContent=session.role==='master'
+                    document.getElementById('mat-ficha-instrucoes').textContent=parceiroAssistido?'Preencha os dados do aluno. A matrícula será vinculada à sua empresa.':session.role==='master'
                         ?'Preencha os dados do aluno. A matrícula será vinculada ao consultor selecionado.'
                         :'Preencha os dados do aluno. A matrícula será vinculada à sua conta de consultor.';
                     document.getElementById('mat-submit').textContent='Finalizar matrícula';
@@ -1316,8 +1316,8 @@ let cancelarIdentidadeAluno = null;
                 publicEnrollmentCatalog=await SE7.api('catalog',{},false);
                 select.replaceChildren(new Option('Selecione um curso',''));
                 for(const course of publicEnrollmentCatalog.courses){
-                    if(matriculaAssistida&&!course.hasConsultantReferral)continue;
-                    if(parceiroMatricula&&!['prova-unica','modular'].includes(course.ejaMode))continue;
+                    if(matriculaAssistida&&!parceiroAssistido&&!course.hasConsultantReferral)continue;
+                    if((parceiroMatricula||parceiroAssistido)&&!['prova-unica','modular'].includes(course.ejaMode))continue;
                     const name=course.ejaMode==='modular'?'EJA Ensino Médio — Modular '+(course.modularDelivery==='presencial'?'Presencial':'Online'):
                         course.ejaMode==='prova-unica'?'EJA Ensino Médio — Prova Única':course.name;
                     const option=new Option(name,course.id);
@@ -1483,9 +1483,9 @@ let cancelarIdentidadeAluno = null;
                 };
 
                 if(matriculaAssistida){
-                    const criado=await SE7.api('eja-consultant-enroll',{student:novoAlunoData,...(consultorSelecionado?{consultantId:consultorSelecionado}:{})});
+                    const criado=await SE7.api(parceiroAssistido?'eja-partner-enroll':'eja-consultant-enroll',{student:novoAlunoData,...(!parceiroAssistido&&consultorSelecionado?{consultantId:consultorSelecionado}:{})});
                     mostrarMatriculaAssistida(criado,cpf,whatsapp);
-                    window.parent.postMessage({type:'se7-consultant-enrollment-saved'},location.origin);
+                    window.parent.postMessage({type:parceiroAssistido?'se7-partner-enrollment-saved':'se7-consultant-enrollment-saved'},location.origin);
                     return;
                 }
                 const criado=await SE7.api('signup',{student:novoAlunoData,password:senha},false);await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.SESSION);await firebase.auth().signInWithCustomToken(criado.customToken);alunoRecemMatriculadoTemp=(await SE7.api('session')).profile;novoAlunoData.code=criado.student.code;
