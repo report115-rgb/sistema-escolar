@@ -347,7 +347,11 @@ async function watchPartnerMaintenance(){
   try{await check();feedback.textContent=panel.open?'A manutenção continua em andamento.':'';}
   catch{feedback.textContent='Não foi possível verificar agora. Tente novamente.';}
  });
- const exit=button('Sair',async()=>{await firebase.auth().signOut();location.reload();});
+ const exit=button(previewPartnerId?'Voltar à gestão':'Sair',async()=>{
+  if(previewPartnerId){location.href='/app-parceiro.html';return;}
+  await firebase.auth().signOut();
+  location.reload();
+ });
  exit.className='partner-secondary';
  actions.append(verify,exit);
  card.append(symbol,title,message,returnText,actions,feedback);
@@ -355,7 +359,7 @@ async function watchPartnerMaintenance(){
  document.body.append(panel);
  let ready=false,checking;
  async function update(){
-  const {maintenance}=await api('maintenance-status');
+  const {maintenance}=await partnerApi('maintenance-status');
   if(maintenance){
    document.body.classList.remove('consultant-nav-open');
    message.textContent=maintenance.message;
@@ -386,7 +390,7 @@ async function watchPartnerMaintenance(){
  await check();
 }
 function refreshMasterOverview(rows,plans){const area=$('master-metrics');if(!area)return;area.replaceChildren();for(const [label,n] of [['Parceiros',rows.length],['Ativos',rows.filter(p=>p.state==='active').length],['Em experiência',rows.filter(p=>p.state==='trial').length],['Expirados',rows.filter(p=>p.state==='expired').length],['Planos disponíveis',plans.filter(p=>p.active).length]]){const m=node('div',label,'metric');m.append(node('strong',String(n)));area.append(m);}}
-async function restore(){const u=await SE7.ready();$('login').hidden=!!u;$('logout').hidden=!u;if(!u)return;const s=await SE7.api('session');if(s.role==='master'){previewPartnerId=new URLSearchParams(location.search).get('preview');if(previewPartnerId){$('partner').hidden=false;await partner();setupWorkspace('parceiro');}else{$('master').hidden=false;await master();setupWorkspace('master');refreshMasterOverview(window.partnerMasterData.rows,window.partnerMasterData.plans);}}else if(s.role==='parceiro'){await watchPartnerMaintenance();}else throw Error('Conta sem acesso ao painel de parceiros.');}
+async function restore(){const u=await SE7.ready();$('login').hidden=!!u;$('logout').hidden=!u;if(!u)return;const s=await SE7.api('session');if(s.role==='master'){previewPartnerId=new URLSearchParams(location.search).get('preview');if(previewPartnerId){await watchPartnerMaintenance();}else{$('master').hidden=false;await master();setupWorkspace('master');refreshMasterOverview(window.partnerMasterData.rows,window.partnerMasterData.plans);}}else if(s.role==='parceiro'){await watchPartnerMaintenance();}else throw Error('Conta sem acesso ao painel de parceiros.');}
 $('loginForm').onsubmit=e=>{e.preventDefault();run(async()=>{const f=new FormData(e.target);await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL);await firebase.auth().signInWithEmailAndPassword(f.get('email'),f.get('password'));location.reload();});};
 $('logout').onclick=()=>run(async()=>{await firebase.auth().signOut();location.reload();});
 $('create').onsubmit=e=>{e.preventDefault();run(async()=>{const f=Object.fromEntries(new FormData(e.target));await api('create',f);e.target.reset();$('partner-create-dialog')?.close();await master();status.textContent='Parceiro cadastrado.';});};

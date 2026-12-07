@@ -51,3 +51,19 @@ test('bloqueio sem datas inicia imediatamente, aparece na lista e só termina po
  await maintenanceAction(db,{action:'eja-partner-maintenance-cancel',scope:'all'},master,later);
  assert.equal(await partnerMaintenance(db,'parceiro_alfa',null,later),null);
 });
+
+test('visualização do Master mostra o mesmo bloqueio do parceiro e preserva a gestão',async()=>{
+ const db=financeFixture(),uid='parceiro_alfa',master={role:'master',uid:'master'};
+ db.data.set('se7EjaPartners/'+uid,{name:'Alfa',active:true,state:'active',isDemo:true});
+ db.data.set('se7EjaPartnerMaintenance/all',{startsAt:'2000-01-01T00:00:00.000Z',endsAt:null});
+ const status={action:'eja-partner-maintenance-status',previewPartnerId:uid};
+ const preview=await partnerAction(db,null,status,master);
+ const own=await partnerAction(db,null,{action:status.action},{role:'parceiro',uid});
+ assert.deepEqual(preview,own);
+ assert.equal(preview.maintenance.endsAt,null);
+ await assert.rejects(partnerAction(db,null,{action:'eja-partner-dashboard',previewPartnerId:uid},master),{status:503});
+ await assert.rejects(partnerAction(db,null,status,{role:'parceiro',uid}),{status:403});
+ await assert.rejects(partnerAction(db,null,{action:'eja-partner-maintenance-cancel',scope:'all',previewPartnerId:uid},master),{status:403});
+ await partnerAction(db,null,{action:'eja-partner-maintenance-cancel',scope:'all'},master);
+ assert.equal((await partnerAction(db,null,status,master)).maintenance,null);
+});
