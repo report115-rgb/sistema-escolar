@@ -134,7 +134,7 @@ async function asaasPanel(target){
  signup.href='https://www.asaas.com/';
  signup.target='_blank';
  signup.rel='noopener noreferrer';
- signup.append(icon('fa-arrow-up-right-from-square'),node('span','Abrir conta'));
+ signup.append(icon('fa-arrow-up-right-from-square'),node('span','Abrir conta Asaas'));
  const guide=button('',async()=>asaasGuide());
  guide.className='partner-back';
  guide.append(icon('fa-circle-question'),node('span','Passo a passo'));
