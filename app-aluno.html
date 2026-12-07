@@ -1313,6 +1313,7 @@ let cancelarIdentidadeAluno = null;
         document.getElementById('mat-curso-select').addEventListener('change',updatePublicEnrollmentPolo);
         async function carregarCursosNoSelect(){
             const select=document.getElementById('mat-curso-select');
+            const selected=select.value;
             try{
                 publicEnrollmentCatalog=await SE7.api('catalog',{},false);if(enrollmentPartnerId){partnerOffer=await SE7.api('partner-enrollment-offer',{partnerId:enrollmentPartnerId,demonstration:demoMatricula},false);document.getElementById('mat-ficha-instrucoes').textContent=(demoMatricula?'DEMONSTRAÇÃO — ':'Matrícula vinculada a ')+partnerOffer.name+(demoMatricula?' — nenhum cadastro real.':' — valores e recebimentos próprios da instituição.');}
                 select.replaceChildren(new Option('Selecione um curso',''));
@@ -1326,6 +1327,7 @@ let cancelarIdentidadeAluno = null;
                     option.dataset.ejaSingle=String(course.hasConsultantReferral===true);
                     select.add(option);
                 }
+                if([...select.options].some(option=>option.value===selected))select.value=selected;
                 atualizarDuracaoMatriculaEja();
                 renderPartnerPayment();
                 updateEjaReferral();
@@ -1339,16 +1341,51 @@ let cancelarIdentidadeAluno = null;
 
 
         function renderPartnerPayment(){
-          if(!partnerOffer||demoMatricula)return;
-          const course=document.getElementById('mat-curso-select'),duration=document.getElementById('mat-eja-modular-duration');let box=document.getElementById('mat-partner-payment');
-          if(!box){box=document.createElement('div');box.id='mat-partner-payment';box.className='space-y-2';const label=document.createElement('label');label.textContent='Condições de pagamento da instituição';const choice=document.createElement('select');choice.id='mat-partner-choice';choice.className=course.className;const type=document.createElement('select');type.id='mat-partner-type';type.className=course.className;type.add(new Option('Pix','PIX'));type.add(new Option('Boleto','BOLETO'));box.append(label,choice,type);document.getElementById('mat-eja-modular-duration-box').after(box);}
-          const mode=course.selectedOptions[0]?.dataset.ejaMode,choice=document.getElementById('mat-partner-choice'),previous=choice.value;choice.replaceChildren(new Option('Selecione a condição',''));box.hidden=!mode;
+          if(!partnerOffer)return;
+          const course=document.getElementById('mat-curso-select'),duration=document.getElementById('mat-eja-modular-duration');
+          let box=document.getElementById('mat-partner-payment');
+          if(!box){
+            box=document.createElement('div');box.id='mat-partner-payment';box.className='space-y-2';
+            const label=document.createElement('label');label.htmlFor='mat-partner-choice';label.textContent='Condições de pagamento da instituição';
+            const choice=document.createElement('select');choice.id='mat-partner-choice';choice.className=course.className;
+            const type=document.createElement('select');type.id='mat-partner-type';type.className=course.className;
+            type.setAttribute('aria-label','Forma de pagamento');
+            type.add(new Option('Pix','PIX'));type.add(new Option('Boleto','BOLETO'));
+            type.hidden=demoMatricula;
+            const note=document.createElement('p');note.setAttribute('role','status');
+            box.append(label,choice,type,note);
+            document.getElementById('mat-eja-modular-duration-box').after(box);
+          }
+          const mode=course.selectedOptions[0]?.dataset.ejaMode,choice=document.getElementById('mat-partner-choice'),previous=choice.value;
+          choice.replaceChildren(new Option('Selecione a condição',''));box.hidden=!mode;
           const money=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-          function add(title,key,count,cents){if(!Number.isSafeInteger(cents)||cents<=0)return;const o=new Option(title,key);o.dataset.quote=Array(count).fill(cents).join(',');choice.add(o);}
-          if(mode==='prova-unica'){const p=partnerOffer.pricing.single||{};if(p.enabled){add('À vista — '+money(p.cashCents),'cash',1,p.cashCents);if(p.installmentsEnabled)add(p.installments+' x '+money(p.installmentCents),'installments',p.installments,p.installmentCents);}}
-          if(mode==='modular'){for(const o of duration.options)if(o.value)o.disabled=!partnerOffer.pricing.modular?.[o.value]?.enabled;if(duration.selectedOptions[0]?.disabled)duration.value='';const p=partnerOffer.pricing.modular?.[duration.value];if(p?.enabled){add(duration.value+' mensalidades de '+money(p.monthlyCents),'installments',Number(duration.value),p.monthlyCents);if(p.cashEnabled)add('À vista — '+money(p.cashCents),'cash',1,p.cashCents);}}
-          if([...choice.options].some(o=>o.value===previous))choice.value=previous;
-          if(!partnerOffer.receivingEnabled||!partnerOffer.available){box.hidden=false;let note=box.querySelector('p');if(!note){note=document.createElement('p');box.append(note);}note.textContent='Matrículas reais temporariamente indisponíveis nesta instituição.';}
+          function add(title,key,count,cents){
+            if(!Number.isSafeInteger(count)||count<1||count>12||!Number.isSafeInteger(cents)||cents<=0)return;
+            const option=new Option(title,key);option.dataset.quote=Array(count).fill(cents).join(',');choice.add(option);
+          }
+          if(mode==='prova-unica'){
+            const price=partnerOffer.pricing.single;
+            if(price?.enabled){add('À vista — '+money(price.cashCents),'cash',1,price.cashCents);if(price.installmentsEnabled)add(price.installments+' x '+money(price.installmentCents),'installments',price.installments,price.installmentCents);}
+          }
+          if(mode==='modular'){
+            for(const option of duration.options)if(option.value){
+              const price=partnerOffer.pricing.modular?.[option.value];
+              option.disabled=!demoMatricula&&!price?.enabled;
+              option.textContent=option.value+' meses'+(price?.enabled&&Number.isSafeInteger(price.monthlyCents)?' · '+money(price.monthlyCents)+' por mês':'');
+            }
+            if(duration.selectedOptions[0]?.disabled)duration.value='';
+            const price=partnerOffer.pricing.modular?.[duration.value];
+            if(price?.enabled){
+              add(duration.value+' mensalidades de '+money(price.monthlyCents),'installments',Number(duration.value),price.monthlyCents);
+              if(price.cashEnabled)add('À vista — '+money(price.cashCents),'cash',1,price.cashCents);
+            }
+          }
+          if([...choice.options].some(option=>option.value===previous))choice.value=previous;
+          const note=box.querySelector('p');
+          note.textContent=choice.options.length===1
+            ?(mode==='modular'&&!duration.value?'Selecione a duração para conferir os valores.':'Nenhum valor configurado para esta opção.')
+            :demoMatricula?'Valores de teste. Nenhuma cobrança será criada.'
+             :!partnerOffer.receivingEnabled||!partnerOffer.available?'Matrículas reais temporariamente indisponíveis nesta instituição.':'';
         }
         document.getElementById('mat-curso-select').addEventListener('change',renderPartnerPayment);
         document.getElementById('mat-eja-modular-duration').addEventListener('change',renderPartnerPayment);
@@ -1519,7 +1556,12 @@ let cancelarIdentidadeAluno = null;
                 document.getElementById('modal-sucesso-matricula').style.display = 'flex';if(criado.ejaEnabled){await entrarAposMatricula();return;}
 
             } catch(e) {
-                alert("Erro ao realizar matrícula no sistema: " + e.message);
+                if(enrollmentPartnerId&&!demoMatricula&&/valores foram atualizados|Preços alterados/i.test(e.message)){
+                    await carregarCursosNoSelect();
+                    const choice=document.getElementById('mat-partner-choice');
+                    if(choice)choice.value='';
+                    alert('Os valores foram atualizados. Confira as condições e selecione o pagamento novamente.');
+                }else alert("Erro ao realizar matrícula no sistema: " + e.message);
             } finally {
                 submit.disabled=false;
             }

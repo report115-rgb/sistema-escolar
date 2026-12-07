@@ -1,3 +1,4 @@
+import {partnerPlanValues,readPartnerPlan} from './eja-partner-plan-values.mjs';
 import {billingToday,firstDue} from './eja-partner-cycle.mjs';
 import {planOperatorQuota,operatorCollection} from './eja-partner-operators.mjs';
 import * as asaas from './asaas.mjs';
@@ -85,9 +86,9 @@ export async function slotAction(db,b,u,access){
    if(old.partnerId!==uid||old.quantity!==quantity||(old.operatorId||null)!==operatorId)fail(409,'Solicitação divergente.');
    return {order:old,id,created:false};
   }
-  let unitPrice=p.extraCents,person;
+  const plan=await readPartnerPlan(db,p,tx);
+  let unitPrice=partnerPlanValues(p,plan).extraCents,person;
   const consolidated=p.commercialBillingEnabled===true;
-  const plan=operatorId||consolidated?(await tx.get(db.collection('se7EjaPartnerPlans').doc(validId(p.planId)))).data():null;
   if(consolidated&&!operatorId){
    unitPrice=plan?.studentAdmissionCents;
    if(unitPrice!==b.expectedUnitCents)fail(409,'O preço da adesão mudou. Atualize a página.');
@@ -105,7 +106,10 @@ export async function slotAction(db,b,u,access){
    }
    unitPrice=consolidated?plan?.operatorAdmissionCents:plan?.operatorMonthlyCents;
    if(unitPrice!==b.operatorMonthlyCents)fail(409,'O valor da mensalidade mudou. Atualize a lista de usuários.');
-  }else if(!Number.isSafeInteger(p.studentLimit))fail(409,'Plano sem franquia configurada.');
+  }else{
+   if(!Number.isSafeInteger(p.studentLimit))fail(409,'Plano sem franquia configurada.');
+   if(b.expectedUnitCents!==undefined&&unitPrice!==b.expectedUnitCents)fail(409,'O preço da vaga mudou. Atualize a página.');
+  }
   if(!Number.isSafeInteger(unitPrice)||unitPrice<1)fail(409,'Plano sem preço adicional configurado.');
   const amountCents=quantity*unitPrice;
   if(!Number.isSafeInteger(amountCents)||amountCents>10000000)fail(400,'Valor da compra acima do limite.');

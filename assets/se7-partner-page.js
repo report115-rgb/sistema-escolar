@@ -108,7 +108,7 @@ async function institutionPanel(target){
  const msg=node('p','','wide');msg.setAttribute('role','status');if(!readOnly){const save=node('button','Salvar configurações');save.type='submit';save.className='wide';form.append(save);form.onsubmit=e=>{e.preventDefault();run(async()=>{save.disabled=true;try{await partnerApi('profile-save',{profile:Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value]))});msg.textContent='Dados salvos com sucesso.';}finally{save.disabled=false;}});};}else msg.textContent='Visualização administrativa somente para consulta.';form.append(msg);target.append(form);
 }
 async function financialPanel(target){
- const {pricing:p,allowed}=await partnerApi('pricing-get');target.replaceChildren(node('h2','Configuração financeira'),node('p','Defina os valores cobrados dos seus alunos. Não altera a mensalidade da plataforma nem o valor das vagas adicionais.','muted'),node('p','Recebimento próprio ainda não conectado. A emissão real de cobranças de alunos do parceiro está bloqueada.','quota-alert warning'));
+ const {pricing:p,allowed}=await partnerApi('pricing-get');target.replaceChildren(node('h2','Configuração financeira'),node('p','Defina os valores cobrados dos seus alunos. Não altera a mensalidade da plataforma nem o valor das vagas adicionais.','muted'));
  const readOnly=!!previewPartnerId&&!demoProfile,form=node('form','','partner-settings-form'),sections={};
  function block(title){const box=node('section','','wide pricing-section');box.append(node('h3',title));form.append(box);return box;}
  function checkbox(box,label,value){const n=input('checkbox','');n.checked=value===true;n.disabled=readOnly;box.append(field(label,n));return n;}
@@ -284,7 +284,9 @@ function institutionLogoSettings(){
  const card=node('section','','institution-logo-settings');
  const preview=node('div','','commercial-logo-preview');
  showInstitutionLogo(preview,institutionLogo);
- card.append(node('h3','Logomarca da instituição'),preview);
+ const row=node('div','','institution-logo-row');
+ row.append(preview);
+ card.append(node('h3','Logomarca da instituição'),row);
  if(previewPartnerId&&!demoProfile){
   card.append(node('p','O titular pode trocar a logomarca no painel da instituição.','muted'));
   return card;
@@ -293,41 +295,31 @@ function institutionLogoSettings(){
  picker.hidden=true;
  const feedback=node('p','','slot-message');
  feedback.setAttribute('role','status');
- const select=button(institutionLogo?'Trocar logomarca':'Acrescentar logomarca',()=>picker.click());
- const save=node('button','Salvar logomarca');
- save.type='button';save.disabled=true;
- const remove=button('Remover logomarca',async()=>persist(''));
- remove.className='partner-secondary';
- remove.hidden=!institutionLogo;
- picker.onchange=()=>{
-  const file=picker.files[0];
-  save.disabled=!file;
-  feedback.textContent=file?'Selecionado: '+file.name:'';
- };
- async function persist(logo){
-  const result=await partnerApi('brand-save',{logo});
-  institutionLogo=result.logo;
-  const avatar=$('partner-header-avatar');
-  if(avatar)showInstitutionLogo(avatar,institutionLogo);
-  showInstitutionLogo(preview,institutionLogo);
-  picker.value='';
-  save.disabled=true;
-  select.textContent=institutionLogo?'Trocar logomarca':'Acrescentar logomarca';
-  remove.hidden=!institutionLogo;
-  feedback.textContent=institutionLogo?'Logomarca salva.':'Logomarca removida.';
+ const select=node('button',institutionLogo?'Trocar logo':'Adicionar logo');
+ select.type='button';select.onclick=()=>picker.click();
+ const remove=node('button','Remover','partner-secondary');
+ remove.type='button';remove.hidden=!institutionLogo;
+ async function persist(operation){
+  select.disabled=remove.disabled=true;
+  feedback.textContent='Salvando…';
+  try{
+   const result=await partnerApi('brand-save',{logo:await operation()});
+   institutionLogo=result.logo;
+   const avatar=$('partner-header-avatar');
+   if(avatar)showInstitutionLogo(avatar,institutionLogo);
+   showInstitutionLogo(preview,institutionLogo);
+   select.textContent=institutionLogo?'Trocar logo':'Adicionar logo';
+   remove.hidden=!institutionLogo;
+   feedback.textContent=institutionLogo?'Logomarca salva.':'Logomarca removida.';
+  }catch(error){feedback.textContent=error.message;}
+  finally{picker.value='';select.disabled=remove.disabled=false;}
  }
- save.onclick=async()=>{
-  if(save.disabled||!picker.files[0])return;
-  save.disabled=true;
-  select.disabled=true;
-  remove.disabled=true;
-  try{await persist(await encodeInstitutionLogo(picker.files[0]));}
-  catch(error){feedback.textContent=error.message;save.disabled=false;}
-  finally{select.disabled=false;remove.disabled=false;}
- };
- const actions=node('div','','commercial-inline-actions');
- actions.append(select,save,remove);
- card.append(node('p','A imagem aparece no cabeçalho do painel da sua instituição.','muted'),picker,actions,feedback);
+ picker.onchange=()=>{const file=picker.files[0];if(file)void persist(()=>encodeInstitutionLogo(file));};
+ remove.onclick=()=>void persist(()=> '');
+ const actions=node('div','','institution-logo-actions');
+ actions.append(select,remove);
+ row.append(actions);
+ card.append(picker,feedback);
  return card;
 }
 function mountMaintenanceBell(header,openMaintenance){

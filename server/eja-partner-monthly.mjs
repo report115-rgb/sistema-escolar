@@ -1,3 +1,4 @@
+import {partnerPlanValues,readPartnerPlan} from './eja-partner-plan-values.mjs';
 import {billingToday,firstDue,followingDue} from './eja-partner-cycle.mjs';
 import * as asaas from './asaas.mjs';
 import {validId} from './security.mjs';
@@ -33,7 +34,8 @@ export async function monthlyAction(db,b,u){
    const asaasConfig=asaas.config();
    if(!asaasConfig.enabled||!asaasConfig.configured||!asaasConfig.creationEnabled)
     fail(503,'A emissão de cobranças no Asaas central precisa estar ativa.');
-   if(account.active!==true||account.state!=='active'||!Number.isSafeInteger(account.monthlyCents)||account.monthlyCents<1)
+   const {monthlyCents}=partnerPlanValues(account,await readPartnerPlan(db,account,tx));
+   if(account.active!==true||account.state!=='active'||!Number.isSafeInteger(monthlyCents)||monthlyCents<1)
     fail(409,'Vincule um plano ativo com mensalidade ao parceiro.');
    partnerPayerTaxId(account.businessProfile?.taxId);
   }
@@ -86,7 +88,9 @@ export async function issueMonthly(db,uid,due,today){
     const user=(await tx.get(db.collection('se7EjaPartnerOperators').doc(order.operatorId))).data();
     return user?.enabled&&user.partnerId===uid?order:null;
    }));
-   const totals=monthlyTotals(partner.monthlyCents,eligible.filter(Boolean),due);
+   const {monthlyCents}=partnerPlanValues(partner,await readPartnerPlan(db,partner,tx));
+   if(!Number.isSafeInteger(monthlyCents)||monthlyCents<1)fail(409,'Mensalidade do plano indisponível.');
+   const totals=monthlyTotals(monthlyCents,eligible.filter(Boolean),due);
    if(!Number.isSafeInteger(totals.total)||totals.total<1||totals.total>10000000)fail(409,'Valor da mensalidade inválido.');
    const tax=partnerPayerTaxId(partner.businessProfile?.taxId);
    const next={partnerId:uid,due,totals,amountCents:totals.total,state:'reserved',tax};

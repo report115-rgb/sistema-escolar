@@ -20,8 +20,9 @@ test('fechamento do dia 10 usa horário de Brasília e separa adesão de mensali
 
 test('boleto único por parceiro e vencimento, com baixa reconciliada no Asaas',async t=>{
  const db=financeFixture(),uid='parceiro_boleto',due='2026-12-10',partner='se7EjaPartners/'+uid;
- db.data.set(partner,{active:true,state:'active',commercialBillingEnabled:true,commercialNextDue:due,monthlyCents:50000,
+ db.data.set(partner,{active:true,state:'active',commercialBillingEnabled:true,commercialNextDue:due,planId:'plano_atualizado',monthlyCents:50000,
   licenseEndsAt:'2026-12-10T03:00:00.000Z',businessProfile:{taxId:'52998224725'}});
+ db.data.set('se7EjaPartnerPlans/plano_atualizado',{monthlyCents:55000});
  db.data.set('se7EjaPartnerSlotOrders/new',{partnerId:uid,state:'paid',recurringCents:10000,recurringFrom:due});
  db.data.set('se7EjaPartnerSlotOrders/legacy',{partnerId:uid,state:'paid',amountCents:80000});
  for(const [name,value] of Object.entries({ASAAS_ENABLED:'true',ASAAS_CREATE_ENABLED:'true',ASAAS_API_KEY:'test',ASAAS_WEBHOOK_TOKEN:'test'})){
@@ -35,7 +36,7 @@ test('boleto único por parceiro e vencimento, com baixa reconciliada no Asaas',
   if(url.pathname==='/v3/payments'&&options.method==='POST'){
    posts++;
    const body=JSON.parse(options.body);
-   assert.equal(body.value,600);assert.equal(body.dueDate,due);assert.equal(body.billingType,'BOLETO');
+   assert.equal(body.value,650);assert.equal(body.dueDate,due);assert.equal(body.billingType,'BOLETO');
    payment={...body,id:'pay_test',status:'PENDING',bankSlipUrl:'https://asaas.com/b/pdf/test'};
    return Response.json(payment);
   }
@@ -51,7 +52,7 @@ test('boleto único por parceiro e vencimento, com baixa reconciliada no Asaas',
  await partnerMonthlyWebhook(db,{payment});
  const invoice=db.data.get('se7EjaPartnerMonthlyInvoices/'+uid+'_'+due);
  assert.equal(invoice.state,'paid');
- assert.equal(invoice.amountCents,60000);
+ assert.equal(invoice.amountCents,65000);
  assert.equal(db.data.get(partner).commercialPaidDue,due);
  assert.equal(db.data.get(partner).licenseEndsAt,'2027-01-11T02:59:59.000Z');
 });

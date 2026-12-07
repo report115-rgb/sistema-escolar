@@ -1,3 +1,4 @@
+import {partnerPlanValues,readPartnerPlan} from './eja-partner-plan-values.mjs';
 import {monthlyAction} from './eja-partner-monthly.mjs';
 import {operatorAction,operatorCollection,operatorEnabled,operatorOperationAllowed} from './eja-partner-operators.mjs';
 import {assertPartnerAvailable,maintenanceAction} from './eja-partner-maintenance.mjs';
@@ -90,19 +91,21 @@ export async function partnerAction(db,auth,b,u){
  if(action.startsWith('eja-partner-slots-'))return slotAction(db,b,u,partnerAccess);
  if(action==='eja-partner-dashboard'){
   if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');
-  const p=(await db.collection(collection).doc(u.uid).get()).data(),profile={...view(u.uid,p||{}),isOperator:!!u.operatorUid,institutionLogo:p?.institutionLogo||'',institutionName:p?.businessProfile?.tradeName||p?.businessProfile?.companyName||p?.name||''};
+  const p=(await db.collection(collection).doc(u.uid).get()).data();
+  const catalogPlan=await readPartnerPlan(db,p);
+  const values=partnerPlanValues(p||{},catalogPlan);
+  const profile={...view(u.uid,p||{}),...values,isOperator:!!u.operatorUid,institutionLogo:p?.institutionLogo||'',institutionName:p?.businessProfile?.tradeName||p?.businessProfile?.companyName||p?.name||''};
   if(!['trial','active'].includes(profile.state))return {profile,rows:[]};
   if(profile.state==='trial'||p.isDemo===true){
    const rows=await db.collection(collection).doc(u.uid).collection('demoStudents').get();
-   return {profile:{...profile,...quota(p,p.usedSlots||0)},rows:rows.docs.map(d=>({id:d.id,...d.data()}))};
+   return {profile:{...profile,...quota({...p,...values},p.usedSlots||0)},rows:rows.docs.map(d=>({id:d.id,...d.data()}))};
   }
   const rows=await db.collection('students').where('partnerId','==',u.uid).limit(500).get();
   const courseIds=[...new Set(rows.docs.map(d=>d.data().courseId).filter(Boolean))];
   const courses=new Map(await Promise.all(courseIds.map(async id=>[id,(await db.collection('courses').doc(validId(id)).get()).data()])));
   const result=rows.docs.map(d=>{const s=d.data(),course=courses.get(s.courseId);return {id:d.id,name:s.fullname||'',courseId:s.courseId||'',mode:course?.ejaMode||'',courseName:course?.name||'',status:s.status||'',enrollmentDate:s.enrollmentDate||'',academic:s.ejaResult?{approved:s.ejaResult.approved===true,grade:s.ejaResult.grade??null}:null,modularFinanceState:s.ejaModularFinanceState||''};});
-  const finance=p.commercialBillingEnabled?(await db.collection('se7EjaPartnerPlans').doc(validId(p.planId)).get()).data():null;
-  const capacity=quota(p,Number.isSafeInteger(p.usedSlots)?p.usedSlots:rows.size);
-  if(p.commercialBillingEnabled)capacity.extraCents=finance?.studentAdmissionCents||null;
+  const capacity=quota({...p,...values},Number.isSafeInteger(p.usedSlots)?p.usedSlots:rows.size);
+  if(p.commercialBillingEnabled)capacity.extraCents=catalogPlan?.studentAdmissionCents||null;
   return {profile:{...profile,...capacity},rows:result};
  }
  if(action==='eja-partner-student'){
@@ -197,7 +200,10 @@ export async function partnerAction(db,auth,b,u){
  }
  if(action==='eja-partner-demo-delete'){const ref=db.collection(collection).doc(demoId);const p=(await ref.get()).data();if(p?.isDemo!==true)fail(404,'Cadastro demonstrativo não encontrado.');await ref.update({active:false,state:'suspended'});await auth.deleteUser(demoId).catch(e=>{if(e.code!=='auth/user-not-found')throw e;});await db.recursiveDelete(ref);return {ok:true};}
  if(action==='eja-partner-list'){
-  await seedDemo(db,auth,u.uid);const rows=await db.collection(collection).limit(500).get();return {rows:rows.docs.map(d=>view(d.id,d.data()))};
+  await seedDemo(db,auth,u.uid);const rows=await db.collection(collection).limit(500).get();
+  const sample=new Map(rows.docs.map(doc=>[doc.data().planId,doc.data()]));
+  const catalog=new Map(await Promise.all([...sample].map(async([id,p])=>[id,await readPartnerPlan(db,p)])));
+  return {rows:rows.docs.map(doc=>{const p=doc.data();return {...view(doc.id,p),...partnerPlanValues(p,catalog.get(p.planId))};})};
  }
  if(action==='eja-partner-create'){
   const name=clean(b.name,120),email=clean(b.email,200).toLowerCase(),days=Number(b.days);
