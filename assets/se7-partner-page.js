@@ -282,25 +282,52 @@ async function encodeInstitutionLogo(file){
 }
 function institutionLogoSettings(){
  const card=node('section','','institution-logo-settings');
- const heading=node('h3','Logomarca da instituição');
  const preview=node('div','','commercial-logo-preview');
  showInstitutionLogo(preview,institutionLogo);
- card.append(heading,preview);
- if(previewPartnerId)return card;
+ card.append(node('h3','Logomarca da instituição'),preview);
+ if(previewPartnerId&&!demoProfile){
+  card.append(node('p','O titular pode trocar a logomarca no painel da instituição.','muted'));
+  return card;
+ }
  const picker=input('file','',{accept:'image/png,image/jpeg,image/webp'});
- async function save(logo){
-  const result=await api('brand-save',{logo});
+ picker.hidden=true;
+ const feedback=node('p','','slot-message');
+ feedback.setAttribute('role','status');
+ const select=button(institutionLogo?'Trocar logomarca':'Acrescentar logomarca',()=>picker.click());
+ const save=node('button','Salvar logomarca');
+ save.type='button';save.disabled=true;
+ const remove=button('Remover logomarca',async()=>persist(''));
+ remove.className='partner-secondary';
+ remove.hidden=!institutionLogo;
+ picker.onchange=()=>{
+  const file=picker.files[0];
+  save.disabled=!file;
+  feedback.textContent=file?'Selecionado: '+file.name:'';
+ };
+ async function persist(logo){
+  const result=await partnerApi('brand-save',{logo});
   institutionLogo=result.logo;
   const avatar=$('partner-header-avatar');
   if(avatar)showInstitutionLogo(avatar,institutionLogo);
   showInstitutionLogo(preview,institutionLogo);
   picker.value='';
-  status.textContent='Logomarca atualizada.';
+  save.disabled=true;
+  select.textContent=institutionLogo?'Trocar logomarca':'Acrescentar logomarca';
+  remove.hidden=!institutionLogo;
+  feedback.textContent=institutionLogo?'Logomarca salva.':'Logomarca removida.';
  }
+ save.onclick=async()=>{
+  if(save.disabled||!picker.files[0])return;
+  save.disabled=true;
+  select.disabled=true;
+  remove.disabled=true;
+  try{await persist(await encodeInstitutionLogo(picker.files[0]));}
+  catch(error){feedback.textContent=error.message;save.disabled=false;}
+  finally{select.disabled=false;remove.disabled=false;}
+ };
  const actions=node('div','','commercial-inline-actions');
- actions.append(button('Salvar logomarca',async()=>save(await encodeInstitutionLogo(picker.files[0]))),
-  button('Remover logomarca',async()=>{if(institutionLogo)await save('');}));
- card.append(node('p','A imagem aparece no cabeçalho do painel da sua instituição.','muted'),field('Enviar logomarca',picker),actions);
+ actions.append(select,save,remove);
+ card.append(node('p','A imagem aparece no cabeçalho do painel da sua instituição.','muted'),picker,actions,feedback);
  return card;
 }
 function mountMaintenanceBell(header,openMaintenance){

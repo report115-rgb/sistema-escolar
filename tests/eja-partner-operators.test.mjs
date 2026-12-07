@@ -69,6 +69,11 @@ test('logomarca pertence ao parceiro titular e permanece isolada no painel',asyn
  await assert.rejects(partnerAction(db,null,{action,logo:'data:image/svg+xml,test'},owner),{status:400});
  await assert.rejects(partnerAction(db,null,{action,logo},master),{status:403});
  await assert.rejects(partnerAction(db,null,{action,logo,previewPartnerId:owner.uid},master),{status:403});
+ const demoId='parceiro_se7_homologacao';
+ db.data.set('se7EjaPartners/'+demoId,{state:'trial',active:true,isDemo:true,trialEndsAt:'2099-01-01',name:'Teste'});
+ assert.deepEqual(await partnerAction(db,null,{action,logo,previewPartnerId:demoId},master),{logo});
+ assert.equal(db.data.get('se7EjaPartners/'+demoId).institutionLogo,logo);
+ assert.equal(db.data.get('se7EjaPartners/'+owner.uid).institutionLogo,undefined);
  await assert.rejects(partnerAction(db,null,{action,logo},{...owner,operatorUid:'op'}),{status:403});
  assert.deepEqual(await partnerAction(db,null,{action,logo},owner),{logo});
  const dashboard={action:'eja-partner-dashboard'};
