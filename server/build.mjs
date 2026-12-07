@@ -7,7 +7,7 @@ const {updateVersions}=await import('./versioning.mjs');
 await updateVersions();
 import {mkdir,copyFile,cp,rm,readFile,writeFile} from 'node:fs/promises';
 await rm('public',{recursive:true,force:true});await mkdir('public',{recursive:true});
-for(const f of ['index.html','app-aluno.html','app-preceptor.html','app-consultor.html','app-financeiro.html','totem.html','administracao-auth.html','validar-relatorio.html','validar-acordo.html','validar-convenio.html','validar-estagio.html'])await copyFile(f,'public/'+f);
+for(const f of ['index.html','app-aluno.html','app-preceptor.html','app-consultor.html','app-parceiro.html','app-financeiro.html','totem.html','administracao-auth.html','validar-relatorio.html','validar-acordo.html','validar-convenio.html','validar-estagio.html'])await copyFile(f,'public/'+f);
 const matriz=await readFile('index.html','utf8');
 await writeFile('public/matriz-se7-index.html',matriz.replace('/matriz.webmanifest','/matriz-se7.webmanifest'));
 await copyFile('app-aluno.html','public/aluno-se7.html');
