@@ -60,13 +60,23 @@ test('titular tem franquia própria; adicional libera somente após confirmaçã
  await assert.rejects(partnerIdentity(db,{uid:rows[2].id}),{status:403});
 });
 
-test('logomarca pertence ao Master autenticado e rejeita formatos inválidos',async()=>{
- const db=financeFixture(),master={uid:'master',role:'master'},action='eja-partner-brand-save';
+test('logomarca pertence ao parceiro titular e permanece isolada no painel',async()=>{
+ const db=financeFixture(),master={uid:'master',role:'master'};
+ const owner={uid:'parceiro_a',role:'parceiro'},other={uid:'parceiro_b',role:'parceiro'};
+ const action='eja-partner-brand-save';
+ for(const u of [owner,other])db.data.set('se7EjaPartners/'+u.uid,{state:'trial',active:true,trialEndsAt:'2099-01-01',name:u.uid});
  const logo='data:image/webp;base64,'+Buffer.from('RIFF0000WEBP').toString('base64');
- await assert.rejects(partnerAction(db,null,{action,logo:'data:image/svg+xml,test'},master),{status:400});
- await assert.rejects(partnerAction(db,null,{action,logo},{uid:'parceiro_a',role:'parceiro'}),{status:403});
- assert.deepEqual(await partnerAction(db,null,{action,logo},master),{logo});
- assert.equal((await partnerAction(db,null,{action:'eja-partner-brand-get'},master)).logo,logo);
+ await assert.rejects(partnerAction(db,null,{action,logo:'data:image/svg+xml,test'},owner),{status:400});
+ await assert.rejects(partnerAction(db,null,{action,logo},master),{status:403});
+ await assert.rejects(partnerAction(db,null,{action,logo,previewPartnerId:owner.uid},master),{status:403});
+ await assert.rejects(partnerAction(db,null,{action,logo},{...owner,operatorUid:'op'}),{status:403});
+ assert.deepEqual(await partnerAction(db,null,{action,logo},owner),{logo});
+ const dashboard={action:'eja-partner-dashboard'};
+ assert.equal((await partnerAction(db,null,dashboard,owner)).profile.institutionLogo,logo);
+ assert.equal((await partnerAction(db,null,dashboard,other)).profile.institutionLogo,'');
+ assert.equal((await partnerAction(db,null,{...dashboard,previewPartnerId:owner.uid},master)).profile.institutionLogo,logo);
+ await partnerAction(db,null,{action,logo:''},owner);
+ assert.equal((await partnerAction(db,null,dashboard,owner)).profile.institutionLogo,'');
 });
 
 test('Master configura franquia operacional e taxas de adesão sem emitir cobrança',async()=>{

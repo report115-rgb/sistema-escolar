@@ -42,10 +42,12 @@ export async function partnerAction(db,auth,b,u){
  const action=b.action;
  if(u.operatorUid&&!operatorOperationAllowed(action))fail(403,'Operação exclusiva do titular da conta.');
  if(b.previewPartnerId!==undefined){if(u.role!=='master')fail(403,'Visualização exclusiva do Master.');if(!['eja-partner-maintenance-status','eja-partner-dashboard','eja-partner-student','eja-partner-license-history','eja-partner-slots-history','eja-partner-demo-expand','eja-partner-demo-add','eja-partner-demo-enroll','eja-partner-profile-get','eja-partner-profile-save','eja-partner-pricing-get','eja-partner-pricing-save','eja-partner-asaas-get','eja-partner-asaas-simulate'].includes(action))fail(403,'Visualização somente para consulta.');const id=validId(b.previewPartnerId);const profile=(await db.collection(collection).doc(id).get()).data();if(!profile)fail(404,'Parceiro não encontrado.');if(['eja-partner-demo-expand','eja-partner-demo-add','eja-partner-demo-enroll','eja-partner-profile-save','eja-partner-pricing-save','eja-partner-asaas-simulate'].includes(action)&&profile.isDemo!==true)fail(403,'Simulação exclusiva do cadastro de teste.');u={...u,uid:id,role:'parceiro',profile};}
- if(['eja-partner-brand-get','eja-partner-brand-save'].includes(action)){
-  if(u.role!=='master')fail(403,'Configuração exclusiva do Master.');
-  const ref=db.collection('se7EjaPartnerSettings').doc(u.uid);
-  if(action==='eja-partner-brand-get')return {logo:(await ref.get()).data()?.logo||''};
+ if(action.startsWith('eja-partner-maintenance-'))return maintenanceAction(db,b,u);
+ if(u.role==='parceiro')await assertPartnerAvailable(db,u.uid);
+ if(action==='eja-partner-brand-save'){
+  if(u.role!=='parceiro'||u.operatorUid)fail(403,'Configuração exclusiva do titular da instituição.');
+  const ref=db.collection(collection).doc(u.uid);
+  if(!['trial','active'].includes(partnerAccess((await ref.get()).data())))fail(403,'Licença indisponível.');
   const logo=b.logo;
   if(typeof logo!=='string'||logo.length>10000||logo&&!/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(logo))
    fail(400,'Selecione uma imagem válida para a logomarca.');
@@ -54,11 +56,9 @@ export async function partnerAction(db,auth,b,u){
    if(bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP')
     fail(400,'Formato de imagem inválido.');
   }
-  await ref.set({logo,updatedAt:new Date().toISOString()},{merge:true});
+  await ref.update({institutionLogo:logo,institutionLogoUpdatedAt:new Date().toISOString()});
   return {logo};
  }
- if(action.startsWith('eja-partner-maintenance-'))return maintenanceAction(db,b,u);
- if(u.role==='parceiro')await assertPartnerAvailable(db,u.uid);
  if(action.startsWith('eja-partner-monthly-'))return monthlyAction(db,b,u);
  if(action.startsWith('eja-partner-operators-'))return operatorAction(db,auth,b,u,partnerAccess);
  if(action.startsWith('eja-partner-charges-'))return partnerChargeAction(db,b,u);
@@ -90,7 +90,7 @@ export async function partnerAction(db,auth,b,u){
  if(action.startsWith('eja-partner-slots-'))return slotAction(db,b,u,partnerAccess);
  if(action==='eja-partner-dashboard'){
   if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');
-  const p=(await db.collection(collection).doc(u.uid).get()).data(),profile={...view(u.uid,p||{}),isOperator:!!u.operatorUid};
+  const p=(await db.collection(collection).doc(u.uid).get()).data(),profile={...view(u.uid,p||{}),isOperator:!!u.operatorUid,institutionLogo:p?.institutionLogo||''};
   if(!['trial','active'].includes(profile.state))return {profile,rows:[]};
   if(profile.state==='trial'||p.isDemo===true){
    const rows=await db.collection(collection).doc(u.uid).collection('demoStudents').get();
