@@ -1340,55 +1340,139 @@ let cancelarIdentidadeAluno = null;
         }
 
 
+        let partnerPaymentSelection=null;
+        const partnerPaymentMoney=cents=>(cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+        function partnerPaymentOptions(mode,months){
+          const options=[];
+          function add(key,count,cents){
+            if(!Number.isSafeInteger(count)||count<1||count>12||!Number.isSafeInteger(cents)||cents<=0)return;
+            const amount=partnerPaymentMoney(cents);
+            options.push({key,quote:Array(count).fill(cents).join(','),
+              label:count===1?'À vista — '+amount:count+' × '+amount+' (total '+partnerPaymentMoney(count*cents)+')'});
+          }
+          const price=mode==='prova-unica'?partnerOffer?.pricing.single:partnerOffer?.pricing.modular?.[months];
+          if(!price?.enabled)return options;
+          if(mode==='prova-unica'){
+            add('cash',1,price.cashCents);
+            if(price.installmentsEnabled)add('installments',price.installments,price.installmentCents);
+          }else{
+            add('installments',Number(months),price.monthlyCents);
+            if(price.cashEnabled)add('cash',1,price.cashCents);
+          }
+          return options;
+        }
+        function confirmedPartnerPayment(){
+          const selection=partnerPaymentSelection;
+          const course=document.getElementById('mat-curso-select');
+          const mode=course.selectedOptions[0]?.dataset.ejaMode;
+          const months=mode==='modular'?document.getElementById('mat-eja-modular-duration').value:'';
+          if(!selection||selection.courseId!==course.value||selection.months!==months)return null;
+          const current=partnerPaymentOptions(mode,months).find(option=>option.key===selection.key);
+          return current?.quote===selection.quote?selection:null;
+        }
         function renderPartnerPayment(){
           if(!partnerOffer)return;
           const course=document.getElementById('mat-curso-select'),duration=document.getElementById('mat-eja-modular-duration');
           let box=document.getElementById('mat-partner-payment');
           if(!box){
-            box=document.createElement('div');box.id='mat-partner-payment';box.className='space-y-2';
-            const label=document.createElement('label');label.htmlFor='mat-partner-choice';label.textContent='Condições de pagamento da instituição';
-            const choice=document.createElement('select');choice.id='mat-partner-choice';choice.className=course.className;
-            const type=document.createElement('select');type.id='mat-partner-type';type.className=course.className;
-            type.setAttribute('aria-label','Forma de pagamento');
-            type.add(new Option('Pix','PIX'));type.add(new Option('Boleto','BOLETO'));
-            type.hidden=demoMatricula;
+            box=document.createElement('section');box.id='mat-partner-payment';box.className='se7-eja-panel';
+            const title=document.createElement('h3');title.textContent='Pagamento da instituição';
             const note=document.createElement('p');note.setAttribute('role','status');
-            box.append(label,choice,type,note);
+            const open=document.createElement('button');open.type='button';open.className='se7-eja-button';
+            open.onclick=openPartnerPaymentDialog;
+            box.append(title,note,open);
             document.getElementById('mat-eja-modular-duration-box').after(box);
           }
-          const mode=course.selectedOptions[0]?.dataset.ejaMode,choice=document.getElementById('mat-partner-choice'),previous=choice.value;
-          choice.replaceChildren(new Option('Selecione a condição',''));box.hidden=!mode;
-          const money=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-          function add(title,key,count,cents){
-            if(!Number.isSafeInteger(count)||count<1||count>12||!Number.isSafeInteger(cents)||cents<=0)return;
-            const option=new Option(title,key);option.dataset.quote=Array(count).fill(cents).join(',');choice.add(option);
-          }
-          if(mode==='prova-unica'){
-            const price=partnerOffer.pricing.single;
-            if(price?.enabled){add('À vista — '+money(price.cashCents),'cash',1,price.cashCents);if(price.installmentsEnabled)add(price.installments+' x '+money(price.installmentCents),'installments',price.installments,price.installmentCents);}
-          }
+          const mode=course.selectedOptions[0]?.dataset.ejaMode;
+          box.hidden=!mode;
           if(mode==='modular'){
             for(const option of duration.options)if(option.value){
               const price=partnerOffer.pricing.modular?.[option.value];
-              option.disabled=!demoMatricula&&!price?.enabled;
-              option.textContent=option.value+' meses'+(price?.enabled&&Number.isSafeInteger(price.monthlyCents)?' · '+money(price.monthlyCents)+' por mês':'');
+              option.disabled=!price?.enabled;
+              option.textContent=option.value+' meses'+(price?.enabled&&Number.isSafeInteger(price.monthlyCents)?' · '+partnerPaymentMoney(price.monthlyCents)+' por mês':'');
             }
             if(duration.selectedOptions[0]?.disabled)duration.value='';
-            const price=partnerOffer.pricing.modular?.[duration.value];
-            if(price?.enabled){
-              add(duration.value+' mensalidades de '+money(price.monthlyCents),'installments',Number(duration.value),price.monthlyCents);
-              if(price.cashEnabled)add('À vista — '+money(price.cashCents),'cash',1,price.cashCents);
-            }
           }
-          if([...choice.options].some(option=>option.value===previous))choice.value=previous;
-          const note=box.querySelector('p');
-          note.textContent=choice.options.length===1
-            ?(mode==='modular'&&!duration.value?'Selecione a duração para conferir os valores.':'Nenhum valor configurado para esta opção.')
-            :demoMatricula?'Valores de teste. Nenhuma cobrança será criada.'
-             :!partnerOffer.receivingEnabled||!partnerOffer.available?'Matrículas reais temporariamente indisponíveis nesta instituição.':'';
+          const selection=confirmedPartnerPayment();
+          box.querySelector('p').textContent=selection?selection.label+' · '+(selection.type==='PIX'?'Pix':'Boleto'):
+            'Selecione e confirme uma condição de pagamento para continuar.';
+          box.querySelector('button').textContent=selection?'Alterar pagamento':'Escolher pagamento';
         }
-        document.getElementById('mat-curso-select').addEventListener('change',renderPartnerPayment);
-        document.getElementById('mat-eja-modular-duration').addEventListener('change',renderPartnerPayment);
+
+        function openPartnerPaymentDialog(){
+          const course=document.getElementById('mat-curso-select');
+          const mode=course.selectedOptions[0]?.dataset.ejaMode;
+          if(!partnerOffer||!mode||document.getElementById('partner-payment-dialog'))return;
+          const courseId=course.value,previous=confirmedPartnerPayment();
+          const duration=document.getElementById('mat-eja-modular-duration');
+          const dialog=document.createElement('dialog');dialog.id='partner-payment-dialog';
+          dialog.className='se7-eja-panel se7-enrollment-payment-dialog';
+          dialog.setAttribute('aria-labelledby','partner-payment-title');
+          const form=document.createElement('form');
+          const header=document.createElement('div');header.className='se7-enrollment-payment-header';
+          const title=document.createElement('h3');title.id='partner-payment-title';
+          title.textContent=mode==='modular'?'Pagamento da EJA Modular':'Pagamento da EJA Prova Única';
+          const close=document.createElement('button');close.type='button';close.className='se7-eja-button';close.textContent='×';
+          close.setAttribute('aria-label','Fechar formas de pagamento');close.onclick=()=>dialog.close();
+          header.append(title,close);form.append(header);
+          const durationChoice=duration.cloneNode(true);durationChoice.removeAttribute('id');durationChoice.value=duration.value;
+          if(mode==='modular'){
+            const label=document.createElement('label');label.textContent='Duração do curso';
+            durationChoice.required=true;label.append(durationChoice);form.append(label);
+          }
+          const optionsBox=document.createElement('div');
+          const feedback=document.createElement('p');feedback.setAttribute('role','status');
+          const paymentLabel=document.createElement('label');paymentLabel.textContent='Forma de pagamento';
+          const paymentType=document.createElement('select');paymentType.className=course.className;
+          paymentType.add(new Option('Pix','PIX'));paymentType.add(new Option('Boleto','BOLETO'));
+          paymentType.value=previous?.type||'PIX';paymentLabel.append(paymentType);
+          const confirm=document.createElement('button');confirm.type='submit';
+          confirm.className='se7-eja-button';confirm.textContent='Confirmar forma de pagamento';
+          const enabled=demoMatricula||(partnerOffer.receivingEnabled&&partnerOffer.available);
+          form.append(optionsBox,paymentLabel,feedback,confirm);
+          function draw(){
+            const months=mode==='modular'?durationChoice.value:'',options=partnerPaymentOptions(mode,months);
+            optionsBox.replaceChildren();
+            for(const option of options){
+              const label=document.createElement('label');label.className='se7-eja-payment-option';
+              const radio=document.createElement('input');radio.type='radio';radio.name='partner-payment-choice';
+              radio.value=option.key;radio.required=true;radio.checked=previous?.months===months&&previous.key===option.key;
+              const detail=document.createElement('span');detail.textContent=option.label;
+              label.append(radio,detail);optionsBox.append(label);
+            }
+            paymentLabel.hidden=!options.length;
+            confirm.disabled=!enabled||!options.length;
+            feedback.textContent=!options.length?(mode==='modular'&&!months?'Escolha a duração do curso.':'A instituição ainda não configurou preços para essa opção.'):
+              !enabled?'Matrículas reais temporariamente indisponíveis nesta instituição.':
+              demoMatricula?'Demonstração. Nenhuma cobrança será criada.':'';
+          }
+          durationChoice.onchange=draw;
+          form.onsubmit=event=>{
+            event.preventDefault();
+            if(!enabled||course.value!==courseId||!form.reportValidity())return;
+            const months=mode==='modular'?durationChoice.value:'';
+            const selected=form.querySelector('input[name="partner-payment-choice"]:checked');
+            const option=partnerPaymentOptions(mode,months).find(item=>item.key===selected?.value);
+            if(!option)return;
+            if(mode==='modular')duration.value=months;
+            partnerPaymentSelection={...option,courseId,months,type:paymentType.value};
+            renderPartnerPayment();
+            dialog.close();
+          };
+          dialog.addEventListener('close',()=>{
+            dialog.remove();
+            document.querySelector('#mat-partner-payment button')?.focus({preventScroll:true});
+          },{once:true});
+          draw();
+          dialog.append(form);document.body.append(dialog);dialog.showModal();
+        }
+        function requestPartnerPayment(){
+          partnerPaymentSelection=null;
+          renderPartnerPayment();
+          openPartnerPaymentDialog();
+        }
+        document.getElementById('mat-curso-select').addEventListener('change',requestPartnerPayment);
+        document.getElementById('mat-eja-modular-duration').addEventListener('change',requestPartnerPayment);
 
         let ultimoCepPreenchido = '';
         let versaoConsultaCep = 0;
@@ -1485,6 +1569,11 @@ let cancelarIdentidadeAluno = null;
             if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return alert("Informe um e-mail válido ou deixe o campo em branco.");
             if (!cep || !rua || !numero || !bairro || !cidade) return alert("Por favor, preencha o endereço completo (CEP, número, etc.).");
             if(!courseId)return alert('Selecione o curso para realizar a matrícula.');
+            const partnerChoice=enrollmentPartnerId?confirmedPartnerPayment():null;
+            if(enrollmentPartnerId&&(!partnerChoice||(!demoMatricula&&(!partnerOffer?.receivingEnabled||!partnerOffer.available)))){
+                openPartnerPaymentDialog();
+                return;
+            }
             const poloField=document.getElementById('mat-polo-select');
             if(poloField.required&&!poloField.value)return alert('Selecione o polo de atendimento.');const isModular=document.getElementById('mat-curso-select').selectedOptions[0]?.dataset.ejaMode==='modular';const ejaDurationMonths=isModular?Number(document.getElementById('mat-eja-modular-duration').value):null;if(isModular&&![3,6,9].includes(ejaDurationMonths))return alert('Selecione a duração do EJA Modular: 3, 6 ou 9 meses.');
             if (!matriculaAssistida&&(!senha || senha.length < 8)) return alert("Por favor, crie uma senha de acesso com no mínimo 8 caracteres.");
@@ -1505,7 +1594,6 @@ let cancelarIdentidadeAluno = null;
                 const novaMatriculaCodigo = `MAT-2026-${randomNum}`;
                 const enderecoCompleto = `${rua}, nº ${numero}, ${bairro} - ${cidade}/${estado} (CEP: ${cep})`;
 
-                const partnerChoice=document.getElementById('mat-partner-choice');if(enrollmentPartnerId&&!demoMatricula&&(!partnerOffer?.receivingEnabled||!partnerOffer.available||!partnerChoice?.value))throw Error('Selecione uma condição de pagamento disponível da instituição.');
                 const novoAlunoData = {
                     code: novaMatriculaCodigo,
                     fullname: nome,
@@ -1530,7 +1618,7 @@ let cancelarIdentidadeAluno = null;
                     ...(isModular?{ejaDurationMonths}:{}),
                     ...(singleExam?{enrollmentSource,consultantId}:{}),
                     ...(enrollmentPartnerId?{partnerId:enrollmentPartnerId}:{}),
-                    ...(enrollmentPartnerId&&!demoMatricula?{partnerPaymentChoice:partnerChoice.value,partnerQuote:partnerChoice.selectedOptions[0]?.dataset.quote,partnerBillingType:document.getElementById('mat-partner-type').value}:{}),
+                    ...(enrollmentPartnerId&&!demoMatricula?{partnerPaymentChoice:partnerChoice.key,partnerQuote:partnerChoice.quote,partnerBillingType:partnerChoice.type}:{}),
                     classId: "",
                     status: "Ativo",
                     
@@ -1558,8 +1646,8 @@ let cancelarIdentidadeAluno = null;
             } catch(e) {
                 if(enrollmentPartnerId&&!demoMatricula&&/valores foram atualizados|Preços alterados/i.test(e.message)){
                     await carregarCursosNoSelect();
-                    const choice=document.getElementById('mat-partner-choice');
-                    if(choice)choice.value='';
+                    partnerPaymentSelection=null;
+                    renderPartnerPayment();
                     alert('Os valores foram atualizados. Confira as condições e selecione o pagamento novamente.');
                 }else alert("Erro ao realizar matrícula no sistema: " + e.message);
             } finally {
