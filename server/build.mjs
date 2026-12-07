@@ -14,6 +14,21 @@ const matriz=await readFile('index.html','utf8');
 await writeFile('public/matriz-se7-index.html',matriz.replace('/matriz.webmanifest','/matriz-se7.webmanifest'));
 await copyFile('app-aluno.html','public/aluno-se7.html');
 await cp('assets','public/assets',{recursive:true});
+// Keep the institutional welcome artwork and base styles sourced from Matriz.
+const welcomeMarkup=matriz.match(/<div id="se7-welcome"[\s\S]*?\r?\n<\/div>/)?.[0];
+const welcomeBase=matriz.match(/\/\* Boas-vindas após autenticação:[^\n]*\*\/[\s\S]*?(?=<\/style>)/)?.[0];
+if(!welcomeMarkup||!welcomeBase)throw new Error('Tela de boas-vindas da Matriz ausente.');
+const welcomeTheme=(await readFile('assets/se7-welcome.css','utf8')).replaceAll('body:not(.se7-matriz)','body:not(.se7-welcome-host)');
+await writeFile('public/assets/se7-welcome-standard.css',welcomeBase+'\n'+welcomeTheme);
+for(const file of ['app-parceiro.html','app-preceptor.html']){
+ const path='public/'+file;
+ const html=await readFile(path,'utf8');
+ await writeFile(path,html
+  .replace('</head>','<link rel="stylesheet" href="/assets/se7-welcome-standard.css"><script src="/assets/se7-welcome-screen.js"></script></head>')
+  .replace(/<body(?:\s[^>]*)?>/,body=>body.includes('class="')?body.replace('class="','class="se7-welcome-host '):body.replace('<body','<body class="se7-welcome-host"'))
+  .replace('</body>',welcomeMarkup+'</body>'));
+}
+
 for(const f of ['matriz.webmanifest','matriz-se7.webmanifest','matriz-sw.js','app-financeiro.webmanifest','app-aluno.webmanifest','aluno-se7.webmanifest','app-aluno-sw.js','corretor-provas.html','corretor-provas.webmanifest','corretor-provas-icon.svg','corretor-provas-sw.js'])await copyFile(f,'public/'+f);
 
 if(sandbox){

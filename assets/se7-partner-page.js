@@ -501,22 +501,12 @@ function openMaintenanceEditor(target,rows,partners){
  document.body.append(dialog);
  dialog.showModal();
 }
-const partnerWelcomeKey=id=>'se7-partner-welcome:'+id;
-async function showPartnerWelcome(){
+const partnerWelcomeId=id=>'partner:'+id;
+function showPartnerWelcome(){
  const id=previewPartnerId||firebase.auth().currentUser?.uid;
  if(!id||!partnerInstitutionName)return;
- try{
-  const key=partnerWelcomeKey(id);
-  if(sessionStorage.getItem(key))return;
-  sessionStorage.setItem(key,'1');
- }catch{}
- const screen=node('section','','partner-entry-welcome');
- screen.setAttribute('role','status');
- const brand=node('img','');brand.src='/assets/se7-brand-light.svg';brand.alt='SE7 Gestão Acadêmica';
- screen.append(brand,node('p','Boas-vindas'),node('h2',partnerInstitutionName));
- document.body.append(screen);
- try{await new Promise(resolve=>setTimeout(resolve,1100));}
- finally{screen.remove();}
+ return window.SE7Welcome?.show({id:partnerWelcomeId(id),name:partnerInstitutionName,
+  title:'Painel de Parceiros EJA',role:'Instituição parceira',footer:'Parceiros EJA'});
 }
 async function watchPartnerMaintenance(){
  const panel=node('dialog','','partner-maintenance-screen');
@@ -711,7 +701,7 @@ async function restore(){
  }
 }
 $('partner-retry').onclick=()=>location.reload();
-$('loginForm').onsubmit=e=>{e.preventDefault();run(async()=>{const f=new FormData(e.target);await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL);const {user}=await firebase.auth().signInWithEmailAndPassword(f.get('email'),f.get('password'));try{sessionStorage.removeItem(partnerWelcomeKey(user.uid));}catch{}location.reload();});};
+$('loginForm').onsubmit=e=>{e.preventDefault();run(async()=>{const f=new FormData(e.target);await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL);const {user}=await firebase.auth().signInWithEmailAndPassword(f.get('email'),f.get('password'));window.SE7Welcome?.reset(partnerWelcomeId(user.uid));location.reload();});};
 $('logout').onclick=()=>run(async()=>{await firebase.auth().signOut();location.reload();});
 $('create').onsubmit=e=>{e.preventDefault();run(async()=>{const f=Object.fromEntries(new FormData(e.target));await api('create',f);e.target.reset();$('partner-create-dialog')?.close();await master();status.textContent='Parceiro cadastrado.';});};
 for(const [id,mode] of [['single','prova-unica'],['modular','modular']])$(id).onclick=()=>run(async()=>{if(previewPartnerId&&!demoProfile)throw Error('Visualização somente para consulta.');await partnerApi('demo-add',{mode});await partner();});
