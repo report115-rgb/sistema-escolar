@@ -1355,11 +1355,11 @@ let cancelarIdentidadeAluno = null;
           if(mode==='prova-unica'){
             add('cash',1,price.cashCents);
             if(price.installmentsEnabled)add('installments',price.installments,price.installmentCents);
-            add('card',1,price.installmentsEnabled?price.installments*price.installmentCents:price.cashCents);
+            add('card',1,price.cardCents??(price.installmentsEnabled?price.installments*price.installmentCents:price.cashCents));
           }else{
             add('installments',Number(months),price.monthlyCents);
             if(price.cashEnabled)add('cash',1,price.cashCents);
-            add('card',1,Number(months)*price.monthlyCents);
+            add('card',1,price.cardCents??Number(months)*price.monthlyCents);
           }
           return options;
         }

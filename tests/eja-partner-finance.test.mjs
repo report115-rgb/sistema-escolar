@@ -29,6 +29,7 @@ test('emissão, baixa e reagendamento consultam somente a conta individual da ma
  await db.runTransaction(tx=>reservePartnerCharges(tx,db,uid,sid,[{term:1,amountCents:8000,dueDate:'2090-01-01'}]));
  await db.runTransaction(tx=>reservePartnerCharges(tx,db,other,'aluno2',[{term:1,amountCents:9100,dueDate:'2090-01-01'}]));
  const calls=[],payments=new Map();
+ const checkoutPayments=[];
  t.mock.method(globalThis,'fetch',async(input,options)=>{
   const url=new URL(input),method=options.method,path=url.pathname,body=JSON.parse(options.body||'null');
   calls.push({method,path});
@@ -37,6 +38,13 @@ test('emissão, baixa e reagendamento consultam somente a conta individual da ma
   if(path==='/v3/myAccount/commercialInfo/')return Response.json({cpfCnpj:tax});
   if(path==='/v3/customers/cus_1')return Response.json({id:'cus_1',cpfCnpj:cpf});
   if(path==='/v3/customers')return Response.json({data:[{id:'cus_1',cpfCnpj:cpf}]});
+  if(path==='/v3/checkouts'&&method==='POST'){
+   assert.deepEqual(body.chargeTypes,['DETACHED','INSTALLMENT']);
+   assert.equal(body.installment.maxInstallmentCount,12);
+   assert.equal(body.items[0].value,1400);
+   return Response.json({id:'checkout_1'});
+  }
+  if(url.searchParams.get('checkoutSession')==='checkout_1')return Response.json({data:checkoutPayments});
   if(path==='/v3/payments'&&method==='GET')return Response.json({data:[]});
   if(path==='/v3/payments'&&method==='POST'){
    const id='pay_'+(payments.size+1),p={...body,id,status:'PENDING',invoiceUrl:'https://sandbox.asaas.com/i/'+id};
@@ -95,6 +103,24 @@ test('emissão, baixa e reagendamento consultam somente a conta individual da ma
  assert.equal(payments.get('pay_3').billingType,'CREDIT_CARD');
  assert.equal(cardCharge.invoiceUrl,'https://sandbox.asaas.com/i/pay_3');
 
+ const hostedSid='aluno_checkout',hostedAuth={uid:'login_checkout',role:'aluno',studentId:hostedSid};
+ db.data.set('students/'+hostedSid,{...db.data.get('students/'+cardSid),se7AuthUid:hostedAuth.uid});
+ await db.runTransaction(tx=>reservePartnerCharges(tx,db,uid,hostedSid,[{term:1,amountCents:140000,dueDate:'2090-01-01',hostedCard:true}]));
+ const checkout=await partnerStudentCharge(db,hostedAuth,1,true);
+ assert.equal(checkout.invoiceUrl,'https://sandbox.asaas.com/checkoutSession/show?id=checkout_1');
+ assert.equal((await partnerStudentInvoices(db,hostedAuth)).rows[0].canSync,true);
+ await partnerStudentCharge(db,hostedAuth,1,true);
+ assert.equal(calls.filter(c=>c.path==='/v3/checkouts').length,1);
+ const installment={installment:'ins_1',customer:'cus_1',checkoutSession:'checkout_1',billingType:'CREDIT_CARD',value:700,status:'CONFIRMED',paymentDate:'2026-12-07'};
+ checkoutPayments.push({...installment,id:'pay_card_1'});
+ assert.equal((await partnerStudentCharge(db,hostedAuth,1,false)).state,'pending');
+ checkoutPayments.push({...installment,id:'pay_card_2'});
+ await receivePartnerWebhook(db,uid,webhookToken(uid),{id:'evt_card',event:'CHECKOUT_PAID',checkout:{id:'checkout_1'}});
+ assert.equal(db.data.get('students/'+hostedSid).partnerFinance.paymentState,'confirmed');
+ checkoutPayments[1].status='REFUNDED';
+ await receivePartnerWebhook(db,uid,webhookToken(uid),{id:'evt_card_refund',event:'PAYMENT_REFUNDED',payment:{id:'pay_card_2',checkoutSession:'checkout_1'}});
+ assert.equal(db.data.get('students/'+hostedSid).partnerFinance.paymentState,'pending');
+
  const cashSid='aluno_vista',cashAuth={uid:'login_cash',role:'aluno',studentId:cashSid};
  db.data.set('students/'+cashSid,{...db.data.get('students/'+sid),se7AuthUid:cashAuth.uid,partnerFinance:{choice:'cash',billingType:null,paymentState:'pending'}});
  await db.runTransaction(tx=>reservePartnerCharges(tx,db,uid,cashSid,[{term:1,amountCents:90000,dueDate:'2090-01-01'}]));
@@ -126,4 +152,11 @@ test('matrícula guarda apenas a condição escolhida e calcula cartão com os p
  const bank=await preparePartnerEnrollment(db,uid,course,{partnerPaymentChoice:'installments',partnerQuote:'60000,60000',partnerBillingType:'PIX'});
  assert.equal(bank.billingType,null);
  assert.equal(bank.schedule.length,2);
+ pricing.single.cardCents=135000;
+ pricing.modular[3].cardCents=101000;
+ const customCard=await preparePartnerEnrollment(db,uid,course,{partnerPaymentChoice:'card',partnerQuote:'135000'});
+ assert.equal(customCard.schedule[0].amountCents,135000);
+ assert.equal(customCard.schedule[0].hostedCard,true);
+ assert.deepEqual(partnerPaymentSchedule(pricing,'modular',3,'card','2026-12-07').map(p=>p.amountCents),[101000]);
+ await assert.rejects(preparePartnerEnrollment(db,uid,course,{partnerPaymentChoice:'card',partnerQuote:'120000'}),{status:409});
 });

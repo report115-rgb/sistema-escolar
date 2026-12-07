@@ -110,8 +110,8 @@ test('edições do plano e preços de matrícula aparecem sem renovar a licença
   plan:'Nome anterior',planId:'plano',monthlyCents:50000,extraCents:1000,studentLimit:80});
  const action=(name,body)=>partnerAction(db,null,{action:'eja-partner-'+name,...body},master);
  await action('plan-save',{id:'plano',name:'Plano atualizado',mode:'both',days:30,monthlyCents:55000,studentLimit:50,extraCents:1800});
- await action('pricing-save',{previewPartnerId:uid,pricing:{single:{enabled:true,cashCents:32100},modular:{
-  3:{enabled:true,monthlyCents:12300},6:{enabled:false},9:{enabled:false}
+ await action('pricing-save',{previewPartnerId:uid,pricing:{single:{enabled:true,cashCents:32100,cardCents:35000},modular:{
+  3:{enabled:true,monthlyCents:12300,cardCents:40000},6:{enabled:false},9:{enabled:false}
  }}});
  const {profile}=await action('dashboard',{previewPartnerId:uid});
  assert.equal(profile.plan,'Plano atualizado');
@@ -122,5 +122,7 @@ test('edições do plano e preços de matrícula aparecem sem renovar a licença
  const offer=await partnerEnrollmentOffer(db,uid,{demo:true});
  assert.equal(offer.pricing.single.cashCents,32100);
  assert.equal(offer.pricing.modular[3].monthlyCents,12300);
+ assert.equal(offer.pricing.single.cardCents,35000);
+ assert.equal(offer.pricing.modular[3].cardCents,40000);
  assert.equal(offer.receivingEnabled,false);
 });
