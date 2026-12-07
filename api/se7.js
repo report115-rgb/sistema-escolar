@@ -194,7 +194,7 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
  if(['student-partner-charge-emit','student-partner-charge-sync'].includes(action)){
   if(delegated)fail(403,'Operação não permitida em sessão delegada.');
   if(!Number.isInteger(b.term))fail(400,'Parcela inválida.');
-  return partnerStudentCharge(db,u,b.term,action.endsWith('-emit'));
+  return partnerStudentCharge(db,u,b.term,action.endsWith('-emit'),b.billingType);
  }
  if(action.startsWith('eja-partner-')){if(delegated)fail(403,'Operação não permitida em sessão delegada.');return partnerAction(db,auth,b,u);}
  if(u.role==='parceiro')fail(403,'Acesso exclusivo ao painel de parceiros.');

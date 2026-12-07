@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createCipheriv,createHash,hkdfSync} from 'node:crypto';
 import {financeFixture} from './finance-fixture.mjs';
-import {partnerStudentInvoices,partnerStudentCharge,partnerChargeAction,receivePartnerWebhook,reservePartnerCharges} from '../server/eja-partner-asaas.mjs';
+import {partnerStudentInvoices,partnerStudentCharge,partnerChargeAction,receivePartnerWebhook,reservePartnerCharges,partnerPaymentSchedule,preparePartnerEnrollment} from '../server/eja-partner-asaas.mjs';
 import {schedulingAction} from '../server/eja-reschedule.mjs';
 
 test('emissão, baixa e reagendamento consultam somente a conta individual da matrícula',async t=>{
@@ -84,4 +84,46 @@ test('emissão, baixa e reagendamento consultam somente a conta individual da ma
  payment.status='REFUNDED';
  await partnerStudentCharge(db,studentAuth,1,false);
  assert.equal(db.data.get('students/'+sid).controleEJA.apostilaAtiva,false);
+
+ const cardSid='aluno_cartao',cardAuth={uid:'login_card',role:'aluno',studentId:cardSid};
+ db.data.set('students/'+cardSid,{...db.data.get('students/'+sid),se7AuthUid:cardAuth.uid,partnerFinance:{choice:'card',paymentState:'pending'}});
+ await db.runTransaction(tx=>reservePartnerCharges(tx,db,uid,cardSid,[{term:1,amountCents:120000,dueDate:'2090-01-01'}]));
+ assert.deepEqual((await partnerStudentInvoices(db,cardAuth)).rows[0].billingOptions,['CREDIT_CARD']);
+ await assert.rejects(partnerStudentCharge(db,cardAuth,1,true,'PIX'),{status:400});
+ const cardCharge=await partnerStudentCharge(db,cardAuth,1,true,'CREDIT_CARD');
+ assert.equal(cardCharge.amountCents,120000);
+ assert.equal(payments.get('pay_3').billingType,'CREDIT_CARD');
+ assert.equal(cardCharge.invoiceUrl,'https://sandbox.asaas.com/i/pay_3');
+
+ const cashSid='aluno_vista',cashAuth={uid:'login_cash',role:'aluno',studentId:cashSid};
+ db.data.set('students/'+cashSid,{...db.data.get('students/'+sid),se7AuthUid:cashAuth.uid,partnerFinance:{choice:'cash',billingType:null,paymentState:'pending'}});
+ await db.runTransaction(tx=>reservePartnerCharges(tx,db,uid,cashSid,[{term:1,amountCents:90000,dueDate:'2090-01-01'}]));
+ assert.deepEqual((await partnerStudentInvoices(db,cashAuth)).rows[0].billingOptions,['PIX','BOLETO']);
+ await assert.rejects(partnerStudentCharge(db,cashAuth,1,true,'CREDIT_CARD'),{status:400});
+ await partnerStudentCharge(db,cashAuth,1,true,'BOLETO');
+ await partnerStudentCharge(db,cashAuth,1,true,'PIX');
+ assert.equal(payments.get('pay_4').billingType,'BOLETO');
+ assert.equal(payments.size,4);
+});
+
+
+test('matrícula guarda apenas a condição escolhida e calcula cartão com os preços da instituição',async t=>{
+ const previous=process.env.SE7_PARTNER_BILLING_ENABLED;
+ process.env.SE7_PARTNER_BILLING_ENABLED='true';
+ t.after(()=>{if(previous===undefined)delete process.env.SE7_PARTNER_BILLING_ENABLED;else process.env.SE7_PARTNER_BILLING_ENABLED=previous;});
+ const db=financeFixture(),uid='parceiro_teste',course={nivel:'Supletivo',ejaMode:'prova-unica'};
+ const pricing={single:{enabled:true,cashCents:100000,installmentsEnabled:true,installments:2,installmentCents:60000},
+  modular:{3:{enabled:true,monthlyCents:31000}}};
+ db.data.set('se7EjaPartners/'+uid,{active:true,state:'active',licenseEndsAt:'2099-01-01',studentLimit:50,usedSlots:1,studentPricing:pricing});
+ db.data.set('se7PartnerAsaasPrivate/'+uid,{state:'webhook_configured',approval:'APPROVED',webhookId:'hook'});
+ const plan=await preparePartnerEnrollment(db,uid,course,{partnerPaymentChoice:'card',partnerQuote:'120000'});
+ assert.equal(plan.choice,'card');
+ assert.equal(plan.billingType,null);
+ assert.equal(plan.schedule.length,1);
+ assert.equal(plan.schedule[0].amountCents,120000);
+ await assert.rejects(preparePartnerEnrollment(db,uid,course,{partnerPaymentChoice:'card',partnerQuote:'100000'}),{status:409});
+ assert.deepEqual(partnerPaymentSchedule(pricing,'modular',3,'card','2026-12-07').map(p=>p.amountCents),[93000]);
+ const bank=await preparePartnerEnrollment(db,uid,course,{partnerPaymentChoice:'installments',partnerQuote:'60000,60000',partnerBillingType:'PIX'});
+ assert.equal(bank.billingType,null);
+ assert.equal(bank.schedule.length,2);
 });

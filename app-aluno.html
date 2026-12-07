@@ -1348,16 +1348,18 @@ let cancelarIdentidadeAluno = null;
             if(!Number.isSafeInteger(count)||count<1||count>12||!Number.isSafeInteger(cents)||cents<=0)return;
             const amount=partnerPaymentMoney(cents);
             options.push({key,quote:Array(count).fill(cents).join(','),
-              label:count===1?'À vista — '+amount:count+' × '+amount+' (total '+partnerPaymentMoney(count*cents)+')'});
+              label:key==='card'?'Cartão — '+amount:key==='cash'?'À vista — '+amount:'Parcelado — '+count+' × '+amount+' (total '+partnerPaymentMoney(count*cents)+')'});
           }
           const price=mode==='prova-unica'?partnerOffer?.pricing.single:partnerOffer?.pricing.modular?.[months];
           if(!price?.enabled)return options;
           if(mode==='prova-unica'){
             add('cash',1,price.cashCents);
             if(price.installmentsEnabled)add('installments',price.installments,price.installmentCents);
+            add('card',1,price.installmentsEnabled?price.installments*price.installmentCents:price.cashCents);
           }else{
             add('installments',Number(months),price.monthlyCents);
             if(price.cashEnabled)add('cash',1,price.cashCents);
+            add('card',1,Number(months)*price.monthlyCents);
           }
           return options;
         }
@@ -1394,7 +1396,7 @@ let cancelarIdentidadeAluno = null;
             if(duration.selectedOptions[0]?.disabled)duration.value='';
           }
           const selection=confirmedPartnerPayment();
-          box.querySelector('p').textContent=selection?selection.label+' · '+(selection.type==='PIX'?'Pix':'Boleto'):
+          box.querySelector('p').textContent=selection?selection.label:
             'Selecione e confirme uma condição de pagamento para continuar.';
           box.querySelector('button').textContent=selection?'Alterar pagamento':'Escolher pagamento';
         }
@@ -1422,14 +1424,10 @@ let cancelarIdentidadeAluno = null;
           }
           const optionsBox=document.createElement('div');
           const feedback=document.createElement('p');feedback.setAttribute('role','status');
-          const paymentLabel=document.createElement('label');paymentLabel.textContent='Forma de pagamento';
-          const paymentType=document.createElement('select');paymentType.className=course.className;
-          paymentType.add(new Option('Pix','PIX'));paymentType.add(new Option('Boleto','BOLETO'));
-          paymentType.value=previous?.type||'PIX';paymentLabel.append(paymentType);
           const confirm=document.createElement('button');confirm.type='submit';
           confirm.className='se7-eja-button';confirm.textContent='Confirmar forma de pagamento';
           const enabled=demoMatricula||(partnerOffer.receivingEnabled&&partnerOffer.available);
-          form.append(optionsBox,paymentLabel,feedback,confirm);
+          form.append(optionsBox,feedback,confirm);
           function draw(){
             const months=mode==='modular'?durationChoice.value:'',options=partnerPaymentOptions(mode,months);
             optionsBox.replaceChildren();
@@ -1440,11 +1438,10 @@ let cancelarIdentidadeAluno = null;
               const detail=document.createElement('span');detail.textContent=option.label;
               label.append(radio,detail);optionsBox.append(label);
             }
-            paymentLabel.hidden=!options.length;
             confirm.disabled=!enabled||!options.length;
             feedback.textContent=!options.length?(mode==='modular'&&!months?'Escolha a duração do curso.':'A instituição ainda não configurou preços para essa opção.'):
               !enabled?'Matrículas reais temporariamente indisponíveis nesta instituição.':
-              demoMatricula?'Demonstração. Nenhuma cobrança será criada.':'';
+              demoMatricula?'Demonstração. Nenhuma cobrança será criada.':'O pagamento será feito depois, na aba Financeiro do Portal do Aluno.';
           }
           durationChoice.onchange=draw;
           form.onsubmit=event=>{
@@ -1455,7 +1452,7 @@ let cancelarIdentidadeAluno = null;
             const option=partnerPaymentOptions(mode,months).find(item=>item.key===selected?.value);
             if(!option)return;
             if(mode==='modular')duration.value=months;
-            partnerPaymentSelection={...option,courseId,months,type:paymentType.value};
+            partnerPaymentSelection={...option,courseId,months};
             renderPartnerPayment();
             dialog.close();
           };
@@ -1618,7 +1615,7 @@ let cancelarIdentidadeAluno = null;
                     ...(isModular?{ejaDurationMonths}:{}),
                     ...(singleExam?{enrollmentSource,consultantId}:{}),
                     ...(enrollmentPartnerId?{partnerId:enrollmentPartnerId}:{}),
-                    ...(enrollmentPartnerId&&!demoMatricula?{partnerPaymentChoice:partnerChoice.key,partnerQuote:partnerChoice.quote,partnerBillingType:partnerChoice.type}:{}),
+                    ...(enrollmentPartnerId&&!demoMatricula?{partnerPaymentChoice:partnerChoice.key,partnerQuote:partnerChoice.quote}:{}),
                     classId: "",
                     status: "Ativo",
                     
@@ -2357,39 +2354,52 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                                     ` : `
                                         ${!/CANCELADO|ESTORNADO|CONTESTADO/i.test(f.status||'') && !f.renegotiationLock && !f.asaasPaymentId && f.invoiceUrl && f.invoiceUrl !== '#' ? `
                                             <div class="pt-1 border-t border-slate-100 dark:border-slate-800 flex justify-end">
-                                                <a href="${SE7Cadastro.escape(f.invoiceUrl)}" target="_blank" rel="noopener noreferrer" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-[10px] shadow">${f.partnerManaged?'Abrir cobrança':'Baixar Boleto'}</a>
+                                                <a href="${SE7Cadastro.escape(f.invoiceUrl)}" target="_blank" rel="noopener noreferrer" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-[10px] shadow">${f.partnerManaged?({Pix:'Abrir Pix',Boleto:'Abrir boleto','Cartão':'Abrir pagamento no cartão'}[formaPg]||'Abrir cobrança'):'Baixar Boleto'}</a>
                                             </div>
                                         ` : ''}
                                     `}
                                 </div>
                             `);
                             if(f.partnerManaged&&!window.SE7AdminPortal?.active&&(f.canEmit||f.canSync)){
-                                const button=document.createElement('button'),message=document.createElement('p');
-                                button.type='button';
-                                button.className='self-end px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold';
-                                button.textContent=f.canEmit?'Gerar cobrança':'Consultar pagamento';
+                                const actions=document.createElement('div'),message=document.createElement('p');
+                                actions.className='flex flex-wrap justify-end gap-2';
                                 message.setAttribute('role','status');
-                                button.onclick=async()=>{
-                                    button.disabled=true;
-                                    message.textContent='Consultando a instituição…';
-                                    try {
-                                        await SE7.api(f.canEmit?'student-partner-charge-emit':'student-partner-charge-sync',{term:f.term});
-                                        const result=await SE7.api('student-partner-invoices');
-                                        renderizarFaturasAluno(result.rows);
-                                        void window.SE7ExamsStudent?.refresh();
-                                    } catch(error) {
-                                        message.textContent=error.message;
-                                        const result=await SE7.api('student-partner-invoices').catch(()=>null);
-                                        const latest=result?.rows.find(row=>row.term===f.term);
-                                        if(latest?.canSync){
-                                            f.canEmit=false;
-                                            button.textContent='Consultar pagamento';
+                                const labels={PIX:'Gerar Pix',BOLETO:'Gerar boleto',CREDIT_CARD:'Pagar com cartão'};
+                                let busy=false;
+                                const addAction=(label,billingType)=>{
+                                    const button=document.createElement('button');
+                                    button.type='button';
+                                    button.className='px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold';
+                                    button.textContent=label;
+                                    button.onclick=async()=>{
+                                        if(busy)return;
+                                        busy=true;
+                                        for(const item of actions.children)item.disabled=true;
+                                        message.textContent='Consultando a instituição…';
+                                        try {
+                                            await SE7.api(billingType?'student-partner-charge-emit':'student-partner-charge-sync',
+                                                {term:f.term,...(billingType?{billingType}:{})});
+                                            const result=await SE7.api('student-partner-invoices');
+                                            renderizarFaturasAluno(result.rows);
+                                            void window.SE7ExamsStudent?.refresh();
+                                        }catch(error){
+                                            message.textContent=error.message;
+                                            const result=await SE7.api('student-partner-invoices').catch(()=>null);
+                                            const latest=result?.rows.find(row=>row.term===f.term);
+                                            if(latest?.canSync&&!latest.canEmit){
+                                                actions.replaceChildren();
+                                                addAction('Consultar pagamento');
+                                            }
+                                        }finally{
+                                            busy=false;
+                                            for(const item of actions.children)item.disabled=false;
                                         }
-                                    } finally {
-                                        button.disabled=false;
-                                    }
+                                    };
+                                    actions.append(button);
                                 };
-                                target.lastElementChild.append(button,message);
+                                if(f.canEmit)for(const type of f.billingOptions||[])if(labels[type])addAction(labels[type],type);
+                                if(f.canSync)addAction('Consultar pagamento');
+                                target.lastElementChild.append(actions,message);
                             }
                         });
             const empty=(el,message)=>{if(!el.children.length){const p=document.createElement('p');p.className='text-xs text-slate-500 dark:text-slate-400';p.textContent=message;el.append(p);}};

@@ -82,8 +82,8 @@ const paid=p=>!p.deleted&&!p.refunded&&!p.chargeback&&['RECEIVED','CONFIRMED','R
 export function partnerPaymentSchedule(pricing,mode,months,choice,firstDate){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(firstDate)||new Date(firstDate+'T12:00:00Z').toISOString().slice(0,10)!==firstDate)fail(400,'Vencimento inválido.');
  let count=1,cents;
- if(mode==='prova-unica'){const p=pricing?.single;if(!p?.enabled)fail(409,'Prova Única indisponível.');if(choice==='cash')cents=p.cashCents;else if(choice==='installments'&&p.installmentsEnabled){count=p.installments;cents=p.installmentCents;}else fail(400,'Condição indisponível.');}
- else if(mode==='modular'){if(![3,6,9].includes(months))fail(400,'Duração inválida.');const p=pricing?.modular?.[months];if(!p?.enabled)fail(409,'Duração indisponível.');if(choice==='cash'&&p.cashEnabled)cents=p.cashCents;else if(choice==='installments'){count=months;cents=p.monthlyCents;}else fail(400,'Condição indisponível.');}
+ if(mode==='prova-unica'){const p=pricing?.single;if(!p?.enabled)fail(409,'Prova Única indisponível.');if(choice==='cash')cents=p.cashCents;else if(choice==='card')cents=p.installmentsEnabled?p.installmentCents*p.installments:p.cashCents;else if(choice==='installments'&&p.installmentsEnabled){count=p.installments;cents=p.installmentCents;}else fail(400,'Condição indisponível.');}
+ else if(mode==='modular'){if(![3,6,9].includes(months))fail(400,'Duração inválida.');const p=pricing?.modular?.[months];if(!p?.enabled)fail(409,'Duração indisponível.');if(choice==='cash'&&p.cashEnabled)cents=p.cashCents;else if(choice==='card')cents=p.monthlyCents*months;else if(choice==='installments'){count=months;cents=p.monthlyCents;}else fail(400,'Condição indisponível.');}
  else fail(400,'Modalidade inválida.');
  amount(cents);if(!Number.isInteger(count)||count<1||count>12)fail(400,'Quantidade de parcelas inválida.');
  const [year,month,day]=firstDate.split('-').map(Number);
@@ -121,7 +121,7 @@ async function partnerCustomer(db,uid,sid,student,token){
  if(digits(c.cpfCnpj)!==cpf)fail(409,'Cliente não confirmado.');await ref.set({customerId:safeId(c.id)});return c.id;
 }
 async function reconcileCharge(db,uid,ref,p,syncStarted){
- const row=(await ref.get()).data();if(!row||row.partnerId!==uid||p.externalReference!==row.externalReference||p.customer!==row.customerId||paymentCents(p)!==row.amountCents||p.dueDate!==row.dueDate)fail(409,'Cobrança divergente. Nenhuma baixa efetuada.');
+ const row=(await ref.get()).data();if(!row||row.partnerId!==uid||p.externalReference!==row.externalReference||p.customer!==row.customerId||paymentCents(p)!==row.amountCents||p.dueDate!==row.dueDate||row.billingType==='CREDIT_CARD'&&p.billingType!=='CREDIT_CARD')fail(409,'Cobrança divergente. Nenhuma baixa efetuada.');
  const id=safeId(p.id),reverse=db.collection(collection).doc(uid).collection('payments').doc(id);
  return db.runTransaction(async tx=>{const [live,link]=await Promise.all([tx.get(ref),tx.get(reverse)]);const d=live.data();if(!d||d.partnerId!==uid||d.amountCents!==paymentCents(p)||d.dueDate!==p.dueDate||d.customerId!==p.customer||d.externalReference!==p.externalReference||d.paymentId&&d.paymentId!==id||link.exists&&link.data().chargeId!==ref.id)fail(409,'Vínculo divergente.');
  if((d.syncStarted||0)>syncStarted)return publicCharge(d);
@@ -138,6 +138,11 @@ async function reconcileCharge(db,uid,ref,p,syncStarted){
  if(course.ejaMode==='modular'&&course.ejaStage==='medio'&&[3,6,9].includes(student.ejaDurationMonths)){const old=student.ejaModularActivation;patch.ejaModularActivation={confirmed,source:'asaas-partner-confirmed',partnerId:uid,paymentId:id,months:student.ejaDurationMonths,firstPaymentConfirmedDate:old?.source==='asaas-partner-confirmed'&&old.partnerId===uid&&old.paymentId===id&&old.firstPaymentConfirmedDate?old.firstPaymentConfirmedDate:confirmed?paymentDate:null};}
  tx.update(studentRef,patch);}
  tx.set(reverse,{chargeId:ref.id,studentId:d.studentId});tx.update(ref,next);return publicCharge({...d,...next});});
+}
+function permittedBillingTypes(student,row){
+ if(row.kind==='reschedule')return ['BOLETO'];
+ if(student.partnerFinance?.choice==='card')return ['CREDIT_CARD'];
+ return ['PIX','BOLETO'];
 }
 function publicCharge(d){return {id:d.studentId+'_'+d.term,term:d.term,amountCents:d.amountCents,dueDate:d.dueDate,state:d.state,paymentDate:d.paymentDate||'',invoiceUrl:d.invoiceUrl||'',bankSlipUrl:d.bankSlipUrl||''};}
 export async function partnerChargeAction(db,b,u){
@@ -156,7 +161,7 @@ async function processCharge(db,uid,sid,st,ref,row,{emit,billingType,authUid}){
  const existing=await request(token,'/payments?externalReference='+encodeURIComponent(row.externalReference)+'&limit=2');const matches=(existing.data||[]).filter(x=>x.externalReference===row.externalReference);if(existing.hasMore||matches.length>1)fail(409,'Cobranças duplicadas. Confira no Asaas.');
  if(matches.length===1)return reconcileCharge(db,uid,ref,matches[0],syncStarted);
  if(!emit||row.state!=='reserved')fail(409,'Emissão não confirmada. Não repita a cobrança.');
- if(!['PIX','BOLETO'].includes(billingType))fail(400,'Escolha Pix ou boleto.');
+ if(!permittedBillingTypes(st,row).includes(billingType))fail(400,'Escolha um meio de pagamento disponível para esta condição.');
  const customerId=await partnerCustomer(db,uid,sid,st,token);
  const dueDate=await db.runTransaction(async tx=>{
   const [charge,currentStudent]=await Promise.all([tx.get(ref),tx.get(db.collection('students').doc(sid))]);
@@ -164,13 +169,14 @@ async function processCharge(db,uid,sid,st,ref,row,{emit,billingType,authUid}){
   if(live?.state!=='reserved'||live.partnerId!==uid||live.studentId!==sid)fail(409,'Emissão já iniciada.');
   if(student?.partnerId!==uid||student.portalBlocked||!['Ativo','Ativa'].includes(student.status))fail(403,'Matrícula indisponível.');
   if(authUid&&(student.se7AuthUid!==authUid||student.portalMustChangePassword||student.se7AuthLock))fail(403,'Acesso alterado. Entre novamente.');
+  if(!permittedBillingTypes(student,live).includes(billingType))fail(409,'A condição de pagamento mudou. Atualize o Financeiro.');
   if(live.kind==='reschedule'&&student.partnerFinance?.paymentState!=='confirmed')fail(403,'Aguarde a confirmação do primeiro pagamento.');
   const today=localDate(new Date());
   const date=live.dueDate<today?today:live.dueDate;
   tx.update(ref,{state:'sending',customerId,billingType,dueDate:date});
   return date;
  });
- const payment=await request(token,'/payments','POST',{customer:customerId,billingType,value:row.amountCents/100,dueDate,description:row.kind==='reschedule'?'EJA — taxa de reagendamento da prova':'EJA — parcela '+row.term,externalReference:row.externalReference});
+ const payment=await request(token,'/payments','POST',{customer:customerId,billingType,value:row.amountCents/100,dueDate,description:row.kind==='reschedule'?'EJA — taxa de reagendamento da prova':billingType==='CREDIT_CARD'?'EJA — pagamento no cartão':'EJA — parcela '+row.term,externalReference:row.externalReference});
  return reconcileCharge(db,uid,ref,payment,syncStarted);
 }
 async function reconcilePartnerEvent(db,uid,paymentId,externalReference){
@@ -204,8 +210,7 @@ export async function preparePartnerEnrollment(db,uid,course,data){
  const firstDate=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Fortaleza',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  const schedule=partnerPaymentSchedule(offer.pricing,course.ejaMode,data.ejaDurationMonths,data.partnerPaymentChoice,firstDate);
  const quote=schedule.map(x=>x.amountCents).join(',');if(data.partnerQuote!==quote)fail(409,'Os valores foram atualizados. Reabra a ficha e confira as condições.');
- if(!['PIX','BOLETO'].includes(data.partnerBillingType))fail(400,'Selecione Pix ou boleto.');
- return {schedule,quote,choice:data.partnerPaymentChoice,billingType:data.partnerBillingType,firstDate};
+ return {schedule,quote,choice:data.partnerPaymentChoice,billingType:null,firstDate};
 }
 
 async function partnerStudent(db,u){
@@ -221,26 +226,29 @@ export async function partnerStudentInvoices(db,u){
  const {sid,uid,student}=await partnerStudent(db,u);
  const charges=ledger(db,uid);
  const docs=await db.getAll(...Array.from({length:12},(_,i)=>charges.doc(sid+'_'+(i+1))));
+ const condition=student.partnerFinance?.choice;
+ const labels={PIX:'Pix',BOLETO:'Boleto',CREDIT_CARD:'Cartão'};
  const states={paid:'PAGO',overdue:'VENCIDO',cancelled:'CANCELADO',refunded:'ESTORNADO',disputed:'CONTESTADO',pending:'PENDENTE',reserved:'PENDENTE',sending:'PENDENTE'};
  return {rows:docs.filter(d=>d.exists).map(d=>d.data())
   .filter(d=>d.studentId===sid&&d.partnerId===uid&&Number.isInteger(d.term)&&Number.isSafeInteger(d.amountCents)&&d.amountCents>0)
   .sort((a,b)=>a.term-b.term).map(d=>({
-   id:'partner_'+sid+'_'+d.term,term:d.term,studentId:sid,description:'EJA — parcela '+d.term,
+   id:'partner_'+sid+'_'+d.term,term:d.term,studentId:sid,description:condition==='card'?'EJA — Cartão':condition==='cash'?'EJA — À vista':'EJA — Parcelado · parcela '+d.term,
    amount:d.amountCents/100,date:d.dueDate,status:states[d.state]||'EM ANÁLISE',
    dataPagamento:d.state==='paid'?d.paymentDate||'':'',
-   formaPagamento:(d.billingType||student.partnerFinance?.billingType)==='PIX'?'Pix':'Boleto',
+   formaPagamento:labels[d.billingType]||'',
+   billingOptions:permittedBillingTypes(student,d),
    invoiceUrl:['pending','overdue'].includes(d.state)?safeURL(d.invoiceUrl||d.bankSlipUrl):'',
    canEmit:d.state==='reserved'&&process.env.SE7_PARTNER_BILLING_ENABLED==='true'&&['Ativo','Ativa'].includes(student.status),
    canSync:!!d.paymentId||d.state==='sending',partnerManaged:true
   }))};
 }
-export async function partnerStudentCharge(db,u,term,emit){
+export async function partnerStudentCharge(db,u,term,emit,requestedBillingType){
  const {sid,uid,student}=await partnerStudent(db,u);
  if(!(Number.isInteger(term)&&term>=1&&term<=12)&&!(typeof term==='string'&&/^r[1-9]\d{0,3}$/.test(term)))fail(400,'Parcela inválida.');
  const ref=ledger(db,uid).doc(sid+'_'+term);
  const row=(await ref.get()).data();
  if(!row||row.studentId!==sid||row.partnerId!==uid||row.term!==term)fail(404,'Cobrança não encontrada.');
- const billingType=row.kind==='reschedule'?'BOLETO':student.partnerFinance?.billingType;
+ const billingType=row.kind==='reschedule'?'BOLETO':requestedBillingType??(student.partnerFinance?.choice==='card'?'CREDIT_CARD':student.partnerFinance?.billingType);
  return processCharge(db,uid,sid,student,ref,row,{emit,billingType,authUid:u.uid});
 }
 export async function partnerReschedulePaymentUrl(db,uid,sid,term){
