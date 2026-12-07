@@ -51,5 +51,77 @@ export async function receivePartnerWebhook(db,uid,provided,b){
  // Ignore unrelated payments. Only record notifications; never mark tuition as paid without a registered local charge.
  const event=ref.collection('events').doc(createHash('sha256').update(b.id).digest('hex'));
  await db.runTransaction(async tx=>{const old=await tx.get(event);if(old.exists)return;const paymentId=typeof b.payment?.id==='string'?b.payment.id.slice(0,160):'';tx.create(event,{event:b.event.slice(0,100),paymentId,receivedAt:new Date().toISOString(),state:'received_unreconciled'});tx.update(ref,{lastEventAt:new Date().toISOString()});});
+ const reconciled=await reconcilePartnerEvent(db,uid,b.payment?.id);if(reconciled)await event.set({state:'reconciled'},{merge:true});
  return true;
+}
+
+const safeId=v=>{if(typeof v!=='string'||!/^[-_A-Za-z0-9]{1,160}$/.test(v))fail(400,'Identificador inválido.');return v;};
+const ledger=(db,uid)=>db.collection(collection).doc(safeId(uid)).collection('charges');
+const customerLedger=(db,uid)=>db.collection(collection).doc(safeId(uid)).collection('customers');
+const amount=v=>{if(!Number.isSafeInteger(v)||v<1||v>10000000)fail(400,'Valor inválido.');return v;};
+const paymentCents=p=>Math.round(Number(p.originalValue??p.value)*100);
+const safeURL=v=>{try{const u=new URL(v);return u.protocol==='https:'&&(u.hostname==='asaas.com'||u.hostname.endsWith('.asaas.com'))?u.href:'';}catch{return '';}};
+const paid=p=>!p.deleted&&['RECEIVED','CONFIRMED','RECEIVED_IN_CASH'].includes(p.status)&&!(p.refunds||[]).some(r=>r.status==='DONE');
+export function partnerPaymentSchedule(pricing,mode,months,choice,firstDate){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(firstDate)||new Date(firstDate+'T12:00:00Z').toISOString().slice(0,10)!==firstDate)fail(400,'Vencimento inválido.');
+ let count=1,cents;
+ if(mode==='prova-unica'){const p=pricing?.single;if(!p?.enabled)fail(409,'Prova Única indisponível.');if(choice==='cash')cents=p.cashCents;else if(choice==='installments'&&p.installmentsEnabled){count=p.installments;cents=p.installmentCents;}else fail(400,'Condição indisponível.');}
+ else if(mode==='modular'){if(![3,6,9].includes(months))fail(400,'Duração inválida.');const p=pricing?.modular?.[months];if(!p?.enabled)fail(409,'Duração indisponível.');if(choice==='cash'&&p.cashEnabled)cents=p.cashCents;else if(choice==='installments'){count=months;cents=p.monthlyCents;}else fail(400,'Condição indisponível.');}
+ else fail(400,'Modalidade inválida.');
+ amount(cents);if(!Number.isInteger(count)||count<1||count>12)fail(400,'Quantidade de parcelas inválida.');
+ const [year,month,day]=firstDate.split('-').map(Number);
+ return Array.from({length:count},(_,i)=>{const start=new Date(Date.UTC(year,month-1+i,1,12)),last=new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+1,0,12)).getUTCDate();start.setUTCDate(Math.min(day,last));return {term:i+1,amountCents:cents,dueDate:start.toISOString().slice(0,10)};});
+}
+async function ownAccount(db,uid,{emit=false}={}){
+ const [p,d]=await Promise.all([db.collection('se7EjaPartners').doc(uid).get(),db.collection(collection).doc(uid).get()]);const profile=p.data(),account=d.data();
+ if(!profile||profile.isDemo||!account?.encrypted||!account.webhookId||account.approval!=='APPROVED'||account.state!=='webhook_configured')fail(409,'Conta individual não validada.');
+ if(emit&&(profile.active!==true||profile.state!=='active'||Date.parse(profile.licenseEndsAt)<=Date.now()))fail(403,'Licença indisponível.');
+ if(emit&&process.env.SE7_PARTNER_BILLING_ENABLED!=='true')fail(503,'Emissão individual aguardando homologação.');
+ const token=unseal(account.encrypted,uid);if(token===process.env.ASAAS_API_KEY)fail(403,'Conta central não autorizada para parceiros.');
+ const info=await request(token,'/myAccount/commercialInfo/');if(digits(info.cpfCnpj)!==account.taxId||account.taxId!==digits(profile.businessProfile?.taxId))fail(409,'Titularidade divergente.');
+ return {token,profile,account};
+}
+export async function reservePartnerCharges(tx,db,uid,sid,schedule){
+ safeId(uid);safeId(sid);if(!Array.isArray(schedule)||!schedule.length||schedule.length>12)fail(400,'Plano inválido.');
+ for(const row of schedule){amount(row.amountCents);const id=sid+'_'+row.term;tx.create(ledger(db,uid).doc(id),{partnerId:uid,studentId:sid,term:row.term,amountCents:row.amountCents,dueDate:row.dueDate,state:'reserved',externalReference:'se7-partner:'+uid+':'+id,createdAt:new Date().toISOString()});}
+}
+async function partnerCustomer(db,uid,sid,student,token){
+ const ref=customerLedger(db,uid).doc(sid),cpf=digits(student.cpf);if(cpf.length!==11)fail(400,'CPF inválido.');
+ const old=(await ref.get()).data();if(old?.customerId){const c=await request(token,'/customers/'+safeId(old.customerId));if(c.deleted||digits(c.cpfCnpj)!==cpf)fail(409,'Cliente divergente.');return c.id;}
+ const found=await request(token,'/customers?cpfCnpj='+cpf+'&limit=2');const matches=(found.data||[]).filter(c=>!c.deleted&&digits(c.cpfCnpj)===cpf);if(found.hasMore||matches.length>1)fail(409,'CPF duplicado no Asaas do parceiro.');
+ if(matches.length===1){await ref.set({customerId:safeId(matches[0].id)});return matches[0].id;}
+ await db.runTransaction(async tx=>{const d=await tx.get(ref);if(d.exists)fail(409,'Cliente em processamento ou sem confirmação. Consulte antes de repetir.');tx.create(ref,{state:'sending'});});
+ const c=await request(token,'/customers','POST',{name:student.fullname,cpfCnpj:cpf,externalReference:'se7-partner:'+uid+':'+sid,notificationDisabled:true});
+ if(digits(c.cpfCnpj)!==cpf)fail(409,'Cliente não confirmado.');await ref.set({customerId:safeId(c.id)});return c.id;
+}
+async function reconcileCharge(db,uid,ref,p,syncStarted){
+ const row=(await ref.get()).data();if(!row||row.partnerId!==uid||p.externalReference!==row.externalReference||p.customer!==row.customerId||paymentCents(p)!==row.amountCents||p.dueDate!==row.dueDate)fail(409,'Cobrança divergente. Nenhuma baixa efetuada.');
+ const id=safeId(p.id),reverse=db.collection(collection).doc(uid).collection('payments').doc(id);
+ return db.runTransaction(async tx=>{const [live,link]=await Promise.all([tx.get(ref),tx.get(reverse)]);const d=live.data();if(!d||d.partnerId!==uid||d.customerId!==p.customer||d.externalReference!==p.externalReference||d.paymentId&&d.paymentId!==id||link.exists&&link.data().chargeId!==ref.id)fail(409,'Vínculo divergente.');
+ if((d.syncStarted||0)>syncStarted)return publicCharge(d);
+ const next={paymentId:id,state:p.deleted?'cancelled':paid(p)?'paid':p.status==='OVERDUE'?'overdue':p.status==='REFUNDED'?'refunded':'pending',asaasStatus:String(p.status||''),invoiceUrl:safeURL(p.invoiceUrl),bankSlipUrl:safeURL(p.bankSlipUrl),paymentDate:paid(p)?String(p.clientPaymentDate||p.paymentDate||''):'',syncStarted};tx.set(reverse,{chargeId:ref.id,studentId:d.studentId});tx.update(ref,next);return publicCharge({...d,...next});});
+}
+function publicCharge(d){return {id:d.studentId+'_'+d.term,term:d.term,amountCents:d.amountCents,dueDate:d.dueDate,state:d.state,paymentDate:d.paymentDate||'',invoiceUrl:d.invoiceUrl||'',bankSlipUrl:d.bankSlipUrl||''};}
+export async function partnerChargeAction(db,b,u){
+ if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');const uid=safeId(u.uid),sid=safeId(b.studentId);const st=(await db.collection('students').doc(sid).get()).data();if(!st||st.partnerId!==uid)fail(404,'Matrícula não encontrada.');
+ if(b.action==='eja-partner-charges-list'){const rows=await ledger(db,uid).where('studentId','==',sid).limit(20).get();return {rows:rows.docs.map(d=>publicCharge(d.data())).sort((a,b)=>a.term-b.term)};}
+ const ref=ledger(db,uid).doc(safeId(b.chargeId)),row=(await ref.get()).data();if(!row||row.studentId!==sid||row.partnerId!==uid)fail(404,'Cobrança não encontrada.');
+ const {token}=await ownAccount(db,uid,{emit:b.action==='eja-partner-charges-emit'}),syncStarted=Date.now();
+ if(row.paymentId)return reconcileCharge(db,uid,ref,await request(token,'/payments/'+safeId(row.paymentId)),syncStarted);
+ if(b.action!=='eja-partner-charges-emit'&&b.action!=='eja-partner-charges-sync')fail(400,'Operação inválida.');
+ const existing=await request(token,'/payments?externalReference='+encodeURIComponent(row.externalReference)+'&limit=2');const matches=(existing.data||[]).filter(x=>x.externalReference===row.externalReference);if(existing.hasMore||matches.length>1)fail(409,'Cobranças duplicadas. Confira no Asaas.');
+ if(matches.length===1)return reconcileCharge(db,uid,ref,matches[0],syncStarted);
+ if(b.action==='eja-partner-charges-sync'||row.state!=='reserved')fail(409,'Emissão não confirmada. Não repita a cobrança.');
+ if(!['PIX','BOLETO'].includes(b.billingType))fail(400,'Escolha Pix ou boleto.');
+ const customerId=await partnerCustomer(db,uid,sid,st,token);
+ await db.runTransaction(async tx=>{const live=(await tx.get(ref)).data();if(live?.state!=='reserved')fail(409,'Emissão já iniciada.');tx.update(ref,{state:'sending',customerId,billingType:b.billingType});});
+ const payment=await request(token,'/payments','POST',{customer:customerId,billingType:b.billingType,value:row.amountCents/100,dueDate:row.dueDate,description:'EJA — parcela '+row.term,externalReference:row.externalReference});
+ return reconcileCharge(db,uid,ref,payment,syncStarted);
+}
+async function reconcilePartnerEvent(db,uid,paymentId){
+ if(!paymentId||!/^[-_A-Za-z0-9]{1,160}$/.test(paymentId))return false;
+ const link=(await db.collection(collection).doc(uid).collection('payments').doc(paymentId).get()).data();
+ if(!link)return false;
+ const {token}=await ownAccount(db,uid);const syncStarted=Date.now();const p=await request(token,'/payments/'+paymentId);
+ await reconcileCharge(db,uid,ledger(db,uid).doc(safeId(link.chargeId)),p,syncStarted);return true;
 }

@@ -1,4 +1,4 @@
-import {integrationAction} from './eja-partner-asaas.mjs';
+import {integrationAction,partnerChargeAction} from './eja-partner-asaas.mjs';
 import {slotAction} from './eja-partner-slots.mjs';
 import {randomUUID} from 'node:crypto';
 import {validId,password} from './security.mjs';
@@ -30,6 +30,7 @@ function view(id,p){return {id,name:p.name,email:p.email,state:partnerAccess(p),
 export async function partnerAction(db,auth,b,u){
  const action=b.action;
  if(b.previewPartnerId!==undefined){if(u.role!=='master')fail(403,'Visualização exclusiva do Master.');if(!['eja-partner-dashboard','eja-partner-student','eja-partner-license-history','eja-partner-slots-history','eja-partner-demo-expand','eja-partner-demo-add','eja-partner-demo-enroll','eja-partner-profile-get','eja-partner-profile-save','eja-partner-pricing-get','eja-partner-pricing-save','eja-partner-asaas-get','eja-partner-asaas-simulate'].includes(action))fail(403,'Visualização somente para consulta.');const id=validId(b.previewPartnerId);const profile=(await db.collection(collection).doc(id).get()).data();if(!profile)fail(404,'Parceiro não encontrado.');if(['eja-partner-demo-expand','eja-partner-demo-add','eja-partner-demo-enroll','eja-partner-profile-save','eja-partner-pricing-save','eja-partner-asaas-simulate'].includes(action)&&profile.isDemo!==true)fail(403,'Simulação exclusiva do cadastro de teste.');u={...u,uid:id,role:'parceiro',profile};}
+ if(action.startsWith('eja-partner-charges-'))return partnerChargeAction(db,b,u);
  if(action.startsWith('eja-partner-asaas-'))return integrationAction(db,b,u,partnerAccess);
  if(['eja-partner-pricing-get','eja-partner-pricing-save'].includes(action)){
   if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');
