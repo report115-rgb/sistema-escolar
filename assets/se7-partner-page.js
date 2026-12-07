@@ -79,7 +79,60 @@ async function asaasPanel(target){const state=await partnerApi('asaas-get');targ
  else if(!previewPartnerId){const secret=input('password','',{autocomplete:'off',maxlength:512,placeholder:'Chave de API de produção'});const connect=button('Validar conta Asaas',async()=>{try{await partnerApi('asaas-connect',{apiKey:secret.value});await asaasPanel(target);}catch(e){msg.textContent=e.message;}finally{secret.value='';}});target.append(field('Chave de integração API',secret),connect);if(state.state!=='not_connected')target.append(button('Consultar situação',async()=>{await partnerApi('asaas-refresh');await asaasPanel(target);}));}
  else target.append(node('p','Visualização Master somente para consulta.','muted'));
  target.append(msg,node('p','Recebimentos de alunos: bloqueados até a conclusão da integração de cobranças e webhooks.','muted'));}
-async function settingsPanel(target){const tabs=node('div','','partner-tabs settings-tabs'),body=node('div','');const entries=[['institution','Instituição',institutionPanel],['finance','Configuração financeira',financialPanel],['asaas','Integração Asaas',asaasPanel]];const buttons=new Map();for(const [id,label] of entries){const b=node('button',label);b.type='button';buttons.set(id,b);tabs.append(b);b.onclick=()=>run(()=>select(id));}target.replaceChildren(tabs,body);async function select(id){for(const [k,b] of buttons)b.classList.toggle('selected',k===id);await entries.find(x=>x[0]===id)[2](body);}await select('institution');}
+async function settingsPanel(target){
+ const tabs=node('div','','partner-tabs settings-tabs');
+ tabs.setAttribute('role','group');
+ tabs.setAttribute('aria-label','Seções de configurações');
+ const body=node('div','','settings-content');
+ const entries=[
+  {label:'Instituição',icon:'fa-building',render:institutionPanel},
+  {label:'Financeiro',icon:'fa-wallet',render:financialPanel},
+  {label:'Asaas',icon:'fa-link',render:asaasPanel}
+ ];
+ const iconFor=entry=>{
+  const icon=node('i','','fa-solid '+entry.icon);
+  icon.setAttribute('aria-hidden','true');
+  return icon;
+ };
+ const buttons=entries.map(entry=>{
+  const tab=node('button','');
+  tab.type='button';
+  tab.append(iconFor(entry),node('span',entry.label));
+  tab.onclick=()=>run(()=>select(entry));
+  tabs.append(tab);
+  return tab;
+ });
+ target.replaceChildren(tabs,body);
+ let current;
+ async function select(entry){
+  current=entry;
+  buttons.forEach((tab,i)=>{
+   const active=entries[i]===entry;
+   tab.classList.toggle('selected',active);
+   tab.setAttribute('aria-pressed',String(active));
+  });
+  const panel=node('div','');
+  body.replaceChildren(node('p','Carregando…','muted'));
+  body.setAttribute('aria-busy','true');
+  try{
+   await entry.render(panel);
+   if(current!==entry)return;
+   const heading=panel.querySelector('h2');
+   if(heading){
+    heading.classList.add('settings-heading');
+    heading.prepend(iconFor(entry));
+   }
+   body.replaceChildren(panel);
+  }catch(error){
+   if(current!==entry)return;
+   body.replaceChildren(node('p','Toque na aba para tentar novamente.','muted'));
+   throw error;
+  }finally{
+   if(current===entry)body.removeAttribute('aria-busy');
+  }
+ }
+ await select(entries[0]);
+}
 function quotaVisual(target,p){
  const header=node('div','','quota-heading');header.append(node('h3','Franquia de matrículas'),node('span',p.plan||'Sem plano contratado','quota-plan'));target.append(header);
  const stats=node('div','','quota-stats');for(const [label,value,cls] of [['Contratadas',p.capacity,''],['Utilizadas',p.used,''],['Disponíveis',p.remaining,'remaining']]){const item=node('div','',cls);item.append(node('span',label),node('strong',String(value??'—')));stats.append(item);}target.append(stats);
