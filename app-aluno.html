@@ -298,6 +298,15 @@ html:not(.se7-natal) .se7-natal-brand{display:contents}
 <script src="/assets/se7-finance-dates.js"></script>
 <script src="/assets/se7-cadastro.js"></script>
 <link rel="stylesheet" href="/assets/se7-notices.css">
+<style>
+#mat-aviso {width:min(420px,calc(100% - 32px));padding:clamp(16px,5vw,24px);margin:auto;}
+#mat-aviso::backdrop {background:#020b19a6;backdrop-filter:none;}
+#mat-aviso .mat-aviso-icon {display:grid;place-items:center;width:38px;height:38px;margin-bottom:12px;border-radius:11px;background:#153b58;color:#89ddff;}
+#mat-aviso h3 {margin:0 0 6px;}
+#mat-aviso #mat-aviso-texto {margin:0;color:var(--work-muted);font-size:14px;line-height:1.5;}
+#mat-aviso .se7-work-actions {justify-content:flex-end;margin-top:18px;}
+#mat-aviso .se7-work-button {flex:0 1 auto;min-height:44px;font-size:14px;}
+</style>
 <script defer src="/assets/se7-notices.js"></script>
 <link rel="icon" type="image/svg+xml" href="/assets/se7-brand-icon.svg">
 <link rel="stylesheet" href="/assets/se7-brand.css">
@@ -490,6 +499,17 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
 
     <p id="mat-consultor-carregamento" class="p-4 text-slate-700 dark:text-slate-200" role="status" hidden></p>
     <!-- TELA DE AUTO-MATRÍCULA -->
+    <dialog id="mat-aviso" class="se7-work-dialog" aria-labelledby="mat-aviso-titulo" aria-describedby="mat-aviso-texto">
+        <span class="mat-aviso-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/></svg>
+        </span>
+        <h3 id="mat-aviso-titulo"></h3>
+        <p id="mat-aviso-texto"></p>
+        <form method="dialog" class="se7-work-actions">
+            <button id="mat-aviso-acao" type="submit" value="continuar" class="se7-work-button primary" data-busy-managed autofocus>Entendi</button>
+        </form>
+    </dialog>
+
     <div id="matricula-screen" class="app-screen fixed inset-0 z-50 bg-slate-100 dark:bg-slate-950 flex flex-col justify-between p-4 text-slate-800 dark:text-slate-100 overflow-y-auto" style="display: none;">
         <div class="max-w-lg w-full mx-auto space-y-4 my-auto py-6">
             <div class="flex items-center justify-between">
@@ -1532,6 +1552,23 @@ let cancelarIdentidadeAluno = null;
             document.getElementById('mat-sucesso-consultor').hidden=false;
         }
 
+        function mostrarAvisoMatricula(mensagem, campoId, titulo='Confira os dados da matrícula') {
+            const aviso=document.getElementById('mat-aviso');
+            if(aviso.open)return;
+            const campo=campoId?document.getElementById(campoId):null;
+            document.getElementById('mat-aviso-titulo').textContent=titulo;
+            document.getElementById('mat-aviso-texto').textContent=mensagem;
+            document.getElementById('mat-aviso-acao').textContent=campo?'Ir para o campo':'Entendi';
+            aviso.returnValue='';
+            aviso.addEventListener('close',()=>{
+                if(campo&&aviso.returnValue==='continuar'){
+                    campo.scrollIntoView({block:'center'});
+                    campo.focus({preventScroll:true});
+                }
+            },{once:true});
+            aviso.showModal();
+        }
+
         async function efetivarMatriculaOnline() {
             const nome = document.getElementById('mat-nome').value.trim();
             const diaNasc = document.getElementById('mat-nasc-dia').value;
@@ -1556,30 +1593,30 @@ let cancelarIdentidadeAluno = null;
             const courseId = document.getElementById('mat-curso-select').value;
             const senha = document.getElementById('mat-senha').value.trim();
 
-            if (!nome) return alert("Por favor, preencha o seu Nome Completo.");
-            if (!diaNasc || !mesNasc || !anoNasc) return alert("Por favor, selecione a Data de Nascimento completa (Dia, Mês e Ano).");
-            if (!sexo) return alert("Por favor, selecione o seu Sexo.");
-            if (!nacionalidade) return alert("Por favor, informe sua Nacionalidade.");
-            if (!cpf || cpf.length !== 11) return alert("Por favor, informe um CPF válido com 11 dígitos.");
-            if (!rg) return alert("Por favor, preencha o número do seu RG.");
-            if (!whatsapp) return alert("Por favor, informe o número do seu WhatsApp.");
-            if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return alert("Informe um e-mail válido ou deixe o campo em branco.");
-            if (!cep || !rua || !numero || !bairro || !cidade) return alert("Por favor, preencha o endereço completo (CEP, número, etc.).");
-            if(!courseId)return alert('Selecione o curso para realizar a matrícula.');
+            if (!nome) return mostrarAvisoMatricula('Informe o nome completo para continuar.', 'mat-nome');
+            if (!diaNasc || !mesNasc || !anoNasc) return mostrarAvisoMatricula('Selecione o dia, o mês e o ano de nascimento.', (!diaNasc?'mat-nasc-dia':!mesNasc?'mat-nasc-mes':'mat-nasc-ano'));
+            if (!sexo) return mostrarAvisoMatricula('Selecione o sexo.', 'mat-sexo');
+            if (!nacionalidade) return mostrarAvisoMatricula('Informe a nacionalidade.', (nacionalidadeEscolhida==='__outra__'?'mat-nacionalidade-outra':'mat-nacionalidade'));
+            if (!cpf || cpf.length !== 11) return mostrarAvisoMatricula('Informe um CPF válido com 11 dígitos.', 'mat-cpf');
+            if (!rg) return mostrarAvisoMatricula('Informe o número do RG.', 'mat-rg');
+            if (!whatsapp) return mostrarAvisoMatricula('Informe o número de WhatsApp.', 'mat-whatsapp');
+            if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return mostrarAvisoMatricula('Informe um e-mail válido ou deixe o campo em branco.', 'mat-email');
+            if (!cep || !rua || !numero || !bairro || !cidade) return mostrarAvisoMatricula('Preencha o endereço completo.', (!cep?'mat-cep':!rua?'mat-rua':!numero?'mat-numero':!bairro?'mat-bairro':'mat-cidade'));
+            if(!courseId)return mostrarAvisoMatricula('Selecione o curso para realizar a matrícula.', 'mat-curso-select');
             const partnerChoice=enrollmentPartnerId?confirmedPartnerPayment():null;
             if(enrollmentPartnerId&&(!partnerChoice||(!demoMatricula&&(!partnerOffer?.receivingEnabled||!partnerOffer.available)))){
                 openPartnerPaymentDialog();
                 return;
             }
             const poloField=document.getElementById('mat-polo-select');
-            if(poloField.required&&!poloField.value)return alert('Selecione o polo de atendimento.');const isModular=document.getElementById('mat-curso-select').selectedOptions[0]?.dataset.ejaMode==='modular';const ejaDurationMonths=isModular?Number(document.getElementById('mat-eja-modular-duration').value):null;if(isModular&&![3,6,9].includes(ejaDurationMonths))return alert('Selecione a duração do EJA Modular: 3, 6 ou 9 meses.');
-            if (!matriculaAssistida&&(!senha || senha.length < 8)) return alert("Por favor, crie uma senha de acesso com no mínimo 8 caracteres.");
+            if(poloField.required&&!poloField.value)return mostrarAvisoMatricula('Selecione o polo de atendimento.', 'mat-polo-select');const isModular=document.getElementById('mat-curso-select').selectedOptions[0]?.dataset.ejaMode==='modular';const ejaDurationMonths=isModular?Number(document.getElementById('mat-eja-modular-duration').value):null;if(isModular&&![3,6,9].includes(ejaDurationMonths))return mostrarAvisoMatricula('Selecione a duração do EJA Modular (3, 6 ou 9 meses).', 'mat-eja-modular-duration');
+            if (!matriculaAssistida&&(!senha || senha.length < 8)) return mostrarAvisoMatricula('Crie uma senha de acesso com pelo menos 8 caracteres.', 'mat-senha');
 
             const singleExam=!parceiroMatricula&&!matriculaAssistida&&document.getElementById('mat-curso-select').selectedOptions[0]?.dataset.ejaSingle==='true';
             const enrollmentSource=singleExam?document.getElementById('mat-eja-source').value:'';
             const consultantId=enrollmentSource==='consultant'?document.getElementById('mat-eja-consultant').value:'';
-            if(singleExam&&!enrollmentSource)return alert('Informe como ficou sabendo da EJA Prova Única.');
-            if(enrollmentSource==='consultant'&&!consultantId)return alert('Selecione o consultor que indicou o curso.');
+            if(singleExam&&!enrollmentSource)return mostrarAvisoMatricula('Informe como ficou sabendo da EJA Prova Única.', 'mat-eja-source');
+            if(enrollmentSource==='consultant'&&!consultantId)return mostrarAvisoMatricula('Selecione o consultor que indicou o curso.', 'mat-eja-consultant');
 
             const nascimento = `${anoNasc}-${mesNasc}-${diaNasc}`;
 
@@ -1645,8 +1682,8 @@ let cancelarIdentidadeAluno = null;
                     await carregarCursosNoSelect();
                     partnerPaymentSelection=null;
                     renderPartnerPayment();
-                    alert('Os valores foram atualizados. Confira as condições e selecione o pagamento novamente.');
-                }else alert("Erro ao realizar matrícula no sistema: " + e.message);
+                    mostrarAvisoMatricula('Confira as novas condições e selecione o pagamento novamente.', 'mat-curso-select', 'Valores atualizados');
+                }else mostrarAvisoMatricula(e.message, '', 'Não foi possível concluir a matrícula');
             } finally {
                 submit.disabled=false;
             }
