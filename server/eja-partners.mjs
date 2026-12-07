@@ -28,7 +28,20 @@ export async function partnerIdentity(db,user){
 function view(id,p){return {id,name:p.name,email:p.email,state:partnerAccess(p),trialEndsAt:p.trialEndsAt||null,plan:p.plan||'',planId:p.planId||null,licenseEndsAt:p.licenseEndsAt||null,monthlyCents:p.monthlyCents??null,active:p.active===true,isDemo:p.isDemo===true};}
 export async function partnerAction(db,auth,b,u){
  const action=b.action;
- if(b.previewPartnerId!==undefined){if(u.role!=='master')fail(403,'Visualização exclusiva do Master.');if(!['eja-partner-dashboard','eja-partner-student','eja-partner-license-history','eja-partner-slots-history','eja-partner-demo-expand','eja-partner-demo-add'].includes(action))fail(403,'Visualização somente para consulta.');const id=validId(b.previewPartnerId);const profile=(await db.collection(collection).doc(id).get()).data();if(!profile)fail(404,'Parceiro não encontrado.');if(['eja-partner-demo-expand','eja-partner-demo-add'].includes(action)&&profile.isDemo!==true)fail(403,'Simulação exclusiva do cadastro de teste.');u={...u,uid:id,role:'parceiro',profile};}
+ if(b.previewPartnerId!==undefined){if(u.role!=='master')fail(403,'Visualização exclusiva do Master.');if(!['eja-partner-dashboard','eja-partner-student','eja-partner-license-history','eja-partner-slots-history','eja-partner-demo-expand','eja-partner-demo-add','eja-partner-profile-get','eja-partner-profile-save'].includes(action))fail(403,'Visualização somente para consulta.');const id=validId(b.previewPartnerId);const profile=(await db.collection(collection).doc(id).get()).data();if(!profile)fail(404,'Parceiro não encontrado.');if(['eja-partner-demo-expand','eja-partner-demo-add','eja-partner-profile-save'].includes(action)&&profile.isDemo!==true)fail(403,'Simulação exclusiva do cadastro de teste.');u={...u,uid:id,role:'parceiro',profile};}
+ if(['eja-partner-profile-get','eja-partner-profile-save'].includes(action)){
+  if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');
+  const ref=db.collection(collection).doc(u.uid),p=(await ref.get()).data();if(!p)fail(404,'Parceiro não encontrado.');
+  const fields={companyName:160,tradeName:120,taxId:18,representative:120,contactEmail:200,phone:22,cep:9,street:160,number:20,complement:100,neighborhood:100,city:100,state:2};
+  if(action==='eja-partner-profile-get')return {profile:{...Object.fromEntries(Object.keys(fields).map(k=>[k,p.businessProfile?.[k]||''])),loginEmail:p.email||'',companyName:p.businessProfile?.companyName||p.name||''}};
+  if(!['active','trial'].includes(partnerAccess(p)))fail(403,'Licença indisponível.');
+  const data=Object.fromEntries(Object.entries(fields).map(([k,n])=>[k,clean(b.profile?.[k],n)]));
+  if(data.companyName.length<3)fail(400,'Informe o nome da empresa.');
+  if(data.contactEmail&&!/^\S+@\S+\.\S+$/.test(data.contactEmail))fail(400,'E-mail de contato inválido.');
+  if(data.taxId){const d=data.taxId.replace(/\D/g,'');if(d.length!==14||/^(\d)\1+$/.test(d))fail(400,'Informe um CNPJ válido.');const check=weights=>{const v=weights.reduce((a,w,i)=>a+Number(d[i])*w,0)%11;return v<2?0:11-v;};if(check([5,4,3,2,9,8,7,6,5,4,3,2])!==Number(d[12])||check([6,5,4,3,2,9,8,7,6,5,4,3,2])!==Number(d[13]))fail(400,'CNPJ inválido.');data.taxId=d;}
+  data.state=data.state.toUpperCase();if(data.state&&!/^(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)$/.test(data.state))fail(400,'UF inválida.');
+  await ref.update({businessProfile:data,profileUpdatedAt:new Date().toISOString()});return {ok:true};
+ }
  if(action.startsWith('eja-partner-slots-'))return slotAction(db,b,u,partnerAccess);
  if(action==='eja-partner-dashboard'){
   if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');
