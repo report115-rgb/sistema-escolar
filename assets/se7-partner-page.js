@@ -316,12 +316,15 @@ function trialNotice(p){
   panel=node('section','','partner-trial-notice');panel.id='partner-trial-notice';
   $('partner-quota').before(panel);
  }
- const deadline=p.isDemo?p.licenseEndsAt:p.trialEndsAt;
+ const deadline=p.trialEndsAt||(p.isDemo?p.licenseEndsAt:null);
  panel.hidden=p.isDemo?p.state==='suspended':!deadline||!['trial','expired'].includes(p.state);
  if(panel.hidden)return;
  const title=node('h2',p.state==='expired'?'Demonstração encerrada':'Demonstração do plano Completo');
  const text=node('p','');
- panel.replaceChildren(title,text);
+ const heading=node('div','','trial-notice-heading');
+ const clock=node('i','','fa-solid fa-clock');clock.setAttribute('aria-hidden','true');
+ heading.append(clock,title);
+ panel.replaceChildren(heading,text);
  if(p.state==='expired'){
   text.textContent=p.isDemo?'A vigência do cadastro de teste terminou.':'Escolha seu plano comercial para continuar.';
   if(!p.isDemo&&!previewPartnerId&&!operationalPartner)panel.append(button('Escolher plano',async()=>document.querySelector('button[data-tab="partner-plan"]')?.click()));
@@ -329,20 +332,38 @@ function trialNotice(p){
  }
  const end=Date.parse(deadline),offset=p.serverNow?Date.now()-p.serverNow:0;
  if(!Number.isFinite(end)){text.textContent='Cadastro demonstrativo sem prazo definido.';return;}
+ const counters=node('div','','trial-countdown');
+ counters.setAttribute('role','group');
+ counters.setAttribute('aria-label','Tempo restante da demonstração');
+ const values=['Dias','Horas','Minutos','Segundos'].map(label=>{
+  const block=node('div','','trial-countdown-unit');
+  const value=node('strong','');
+  block.append(value,node('span',label));
+  counters.append(block);
+  return value;
+ });
+ const until=node('p','Encerra em '+maintenanceDate.format(new Date(end))+' · horário de Brasília','trial-notice-deadline');
+ panel.append(counters,until);
+ text.hidden=true;
  const update=()=>{
-  const minutes=Math.ceil((end-Date.now()+offset)/60000);
-  if(minutes<=0){
+  const remaining=end-Date.now()+offset;
+  if(remaining<=0){
    clearInterval(trialTimer);
+   counters.hidden=true;
+   until.hidden=true;
+   text.hidden=false;
    text.textContent='O prazo da demonstração terminou.';
+   title.textContent='Demonstração encerrada';
    if(!p.isDemo)void run(partner);
    return;
   }
-  const days=Math.floor(minutes/1440),hours=Math.floor(minutes%1440/60),rest=minutes%60;
-  const duration=[days?days+(days===1?' dia':' dias'):'',hours?hours+(hours===1?' hora':' horas'):'',rest||!days&&!hours?rest+' min':''].filter(Boolean).join(' e ');
-  text.textContent='Tempo restante: '+duration+'.';
+  const seconds=Math.ceil(remaining/1000);
+  [Math.floor(seconds/86400),Math.floor(seconds%86400/3600),Math.floor(seconds%3600/60),seconds%60].forEach((n,i)=>{
+   const value=String(n).padStart(2,'0');
+   if(values[i].textContent!==value)values[i].textContent=value;
+  });
  };
- panel.append(node('p','Explore a Prova Única e o EJA Modular durante a demonstração.'));
- trialTimer=setInterval(update,15000);
+ trialTimer=setInterval(update,1000);
  update();
 }
 async function chooseTrialPlan(target,p,onSelected){
