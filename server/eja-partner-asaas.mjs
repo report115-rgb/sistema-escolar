@@ -125,3 +125,24 @@ async function reconcilePartnerEvent(db,uid,paymentId){
  const {token}=await ownAccount(db,uid);const syncStarted=Date.now();const p=await request(token,'/payments/'+paymentId);
  await reconcileCharge(db,uid,ledger(db,uid).doc(safeId(link.chargeId)),p,syncStarted);return true;
 }
+
+export async function partnerEnrollmentOffer(db,uid,{demo=false}={}){
+ safeId(uid);if(!uid.startsWith('parceiro_'))fail(404,'Link de matrícula inválido.');
+ const [p,c]=await Promise.all([db.collection('se7EjaPartners').doc(uid).get(),db.collection(collection).doc(uid).get()]);
+ const partner=p.data(),account=c.data();
+ if(!partner||partner.active!==true||partner.state!=='active'||(partner.licenseEndsAt&&Date.parse(partner.licenseEndsAt)<=Date.now()))fail(409,'Instituição indisponível.');
+ if(partner.isDemo!==true&&demo)fail(403,'Demonstração indisponível.');
+ if(partner.isDemo===true&&!demo)fail(403,'Utilize o link demonstrativo.');
+ const pricing=partner.studentPricing||{};
+ return {id:uid,name:partner.businessProfile?.tradeName||partner.businessProfile?.companyName||partner.name,mode:partner.mode||'both',pricing,demonstration:partner.isDemo===true,available:partner.isDemo===true||Number(partner.studentLimit)>Number(partner.usedSlots),receivingEnabled:!partner.isDemo&&account?.state==='webhook_configured'&&account?.approval==='APPROVED'&&!!account.webhookId&&process.env.SE7_PARTNER_BILLING_ENABLED==='true'};
+}
+export async function preparePartnerEnrollment(db,uid,course,data){
+ const offer=await partnerEnrollmentOffer(db,uid);if(!offer.receivingEnabled)fail(409,'Recebimento da instituição ainda indisponível.');
+ if(!offer.available)fail(409,'Franquia de matrículas esgotada.');
+ if(course.nivel!=='Supletivo'||!['prova-unica','modular'].includes(course.ejaMode)||offer.mode!=='both'&&offer.mode!==course.ejaMode)fail(403,'Modalidade não contratada.');
+ const firstDate=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Fortaleza',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const schedule=partnerPaymentSchedule(offer.pricing,course.ejaMode,data.ejaDurationMonths,data.partnerPaymentChoice,firstDate);
+ const quote=schedule.map(x=>x.amountCents).join(',');if(data.partnerQuote!==quote)fail(409,'Os valores foram atualizados. Reabra a ficha e confira as condições.');
+ if(!['PIX','BOLETO'].includes(data.partnerBillingType))fail(400,'Selecione Pix ou boleto.');
+ return {schedule,quote,choice:data.partnerPaymentChoice,billingType:data.partnerBillingType,firstDate};
+}

@@ -1064,7 +1064,7 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
         const parametrosMatricula=new URLSearchParams(location.search);
         const parceiroMatricula=parametrosMatricula.get('parceiro')||'';
         const matriculaAssistida=document.documentElement.classList.contains('se7-matricula-embutida');
-        const parceiroAssistido=matriculaAssistida&&parametrosMatricula.get('matricula')==='parceiro';const demoMatricula=parametrosMatricula.get('demonstracao')==='1';const demoPreview=parametrosMatricula.get('preview');let demoRequestId=null;const consultorSelecionado=matriculaAssistida?parametrosMatricula.get('consultor'):null;
+        const parceiroAssistido=matriculaAssistida&&parametrosMatricula.get('matricula')==='parceiro';const demoMatricula=parametrosMatricula.get('demonstracao')==='1';const demoPreview=parametrosMatricula.get('preview');let demoRequestId=null;let enrollmentPartnerId=parceiroMatricula,partnerOffer=null;const consultorSelecionado=matriculaAssistida?parametrosMatricula.get('consultor'):null;
         window.addEventListener('DOMContentLoaded', async () => {
             window.addEventListener('resize',ajustarNomeCarteirinha);
             ajustarAlturaAcessoAluno();
@@ -1098,7 +1098,7 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
                 try{
                     const session=await SE7.api('session');
                     if(parceiroAssistido?session.role!=='parceiro'&&!(demoMatricula&&demoPreview&&session.role==='master'):session.role!=='consultor'&&!(session.role==='master'&&consultorSelecionado))throw new Error('Entre como consultor ou selecione um consultor no Matriz.');
-                    document.getElementById('mat-voltar').style.visibility='hidden';
+                    if(parceiroAssistido)enrollmentPartnerId=demoPreview||session.profile.uid;document.getElementById('mat-voltar').style.visibility='hidden';
                     document.getElementById('mat-senha').parentElement.hidden=true;
                     document.getElementById('mat-whatsapp-opt-in').closest('label').hidden=true;
                     document.getElementById('mat-ficha-instrucoes').textContent=demoMatricula?'AMBIENTE DEMONSTRATIVO — utilize apenas informações fictícias. Nenhuma matrícula real ou cobrança será criada.':parceiroAssistido?'Preencha os dados do aluno. A matrícula será vinculada à sua empresa.':session.role==='master'
@@ -1314,11 +1314,11 @@ let cancelarIdentidadeAluno = null;
         async function carregarCursosNoSelect(){
             const select=document.getElementById('mat-curso-select');
             try{
-                publicEnrollmentCatalog=await SE7.api('catalog',{},false);
+                publicEnrollmentCatalog=await SE7.api('catalog',{},false);if(enrollmentPartnerId){partnerOffer=await SE7.api('partner-enrollment-offer',{partnerId:enrollmentPartnerId,demonstration:demoMatricula},false);document.getElementById('mat-ficha-instrucoes').textContent=(demoMatricula?'DEMONSTRAÇÃO — ':'Matrícula vinculada a ')+partnerOffer.name+(demoMatricula?' — nenhum cadastro real.':' — valores e recebimentos próprios da instituição.');}
                 select.replaceChildren(new Option('Selecione um curso',''));
                 for(const course of publicEnrollmentCatalog.courses){
                     if(matriculaAssistida&&!parceiroAssistido&&!course.hasConsultantReferral)continue;
-                    if((parceiroMatricula||parceiroAssistido)&&!['prova-unica','modular'].includes(course.ejaMode))continue;
+                    if((parceiroMatricula||parceiroAssistido)&&!['prova-unica','modular'].includes(course.ejaMode))continue;if(partnerOffer&&!demoMatricula){if(partnerOffer.mode!=='both'&&partnerOffer.mode!==course.ejaMode)continue;if(course.ejaMode==='prova-unica'&&!partnerOffer.pricing.single?.enabled)continue;if(course.ejaMode==='modular'&&!Object.values(partnerOffer.pricing.modular||{}).some(x=>x.enabled))continue;}
                     const name=course.ejaMode==='modular'?'EJA Ensino Médio — Modular '+(course.modularDelivery==='presencial'?'Presencial':'Online'):
                         course.ejaMode==='prova-unica'?'EJA Ensino Médio — Prova Única':course.name;
                     const option=new Option(name,course.id);
@@ -1327,6 +1327,7 @@ let cancelarIdentidadeAluno = null;
                     select.add(option);
                 }
                 atualizarDuracaoMatriculaEja();
+                renderPartnerPayment();
                 updateEjaReferral();
                 updatePublicEnrollmentPolo();
             }catch(error){
@@ -1335,6 +1336,22 @@ let cancelarIdentidadeAluno = null;
                 updatePublicEnrollmentPolo();
             }
         }
+
+
+        function renderPartnerPayment(){
+          if(!partnerOffer||demoMatricula)return;
+          const course=document.getElementById('mat-curso-select'),duration=document.getElementById('mat-eja-modular-duration');let box=document.getElementById('mat-partner-payment');
+          if(!box){box=document.createElement('div');box.id='mat-partner-payment';box.className='space-y-2';const label=document.createElement('label');label.textContent='Condições de pagamento da instituição';const choice=document.createElement('select');choice.id='mat-partner-choice';choice.className=course.className;const type=document.createElement('select');type.id='mat-partner-type';type.className=course.className;type.add(new Option('Pix','PIX'));type.add(new Option('Boleto','BOLETO'));box.append(label,choice,type);document.getElementById('mat-eja-modular-duration-box').after(box);}
+          const mode=course.selectedOptions[0]?.dataset.ejaMode,choice=document.getElementById('mat-partner-choice'),previous=choice.value;choice.replaceChildren(new Option('Selecione a condição',''));box.hidden=!mode;
+          const money=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+          function add(title,key,count,cents){if(!Number.isSafeInteger(cents)||cents<=0)return;const o=new Option(title,key);o.dataset.quote=Array(count).fill(cents).join(',');choice.add(o);}
+          if(mode==='prova-unica'){const p=partnerOffer.pricing.single||{};if(p.enabled){add('À vista — '+money(p.cashCents),'cash',1,p.cashCents);if(p.installmentsEnabled)add(p.installments+' x '+money(p.installmentCents),'installments',p.installments,p.installmentCents);}}
+          if(mode==='modular'){for(const o of duration.options)if(o.value)o.disabled=!partnerOffer.pricing.modular?.[o.value]?.enabled;if(duration.selectedOptions[0]?.disabled)duration.value='';const p=partnerOffer.pricing.modular?.[duration.value];if(p?.enabled){add(duration.value+' mensalidades de '+money(p.monthlyCents),'installments',Number(duration.value),p.monthlyCents);if(p.cashEnabled)add('À vista — '+money(p.cashCents),'cash',1,p.cashCents);}}
+          if([...choice.options].some(o=>o.value===previous))choice.value=previous;
+          if(!partnerOffer.receivingEnabled||!partnerOffer.available){box.hidden=false;let note=box.querySelector('p');if(!note){note=document.createElement('p');box.append(note);}note.textContent='Matrículas reais temporariamente indisponíveis nesta instituição.';}
+        }
+        document.getElementById('mat-curso-select').addEventListener('change',renderPartnerPayment);
+        document.getElementById('mat-eja-modular-duration').addEventListener('change',renderPartnerPayment);
 
         let ultimoCepPreenchido = '';
         let versaoConsultaCep = 0;
@@ -1451,6 +1468,7 @@ let cancelarIdentidadeAluno = null;
                 const novaMatriculaCodigo = `MAT-2026-${randomNum}`;
                 const enderecoCompleto = `${rua}, nº ${numero}, ${bairro} - ${cidade}/${estado} (CEP: ${cep})`;
 
+                const partnerChoice=document.getElementById('mat-partner-choice');if(enrollmentPartnerId&&!demoMatricula&&(!partnerOffer?.receivingEnabled||!partnerOffer.available||!partnerChoice?.value))throw Error('Selecione uma condição de pagamento disponível da instituição.');
                 const novoAlunoData = {
                     code: novaMatriculaCodigo,
                     fullname: nome,
@@ -1474,7 +1492,8 @@ let cancelarIdentidadeAluno = null;
                     poloId:poloField.required?poloField.value:'',courseId,
                     ...(isModular?{ejaDurationMonths}:{}),
                     ...(singleExam?{enrollmentSource,consultantId}:{}),
-                    ...(parceiroMatricula?{partnerId:parceiroMatricula}:{}),
+                    ...(enrollmentPartnerId?{partnerId:enrollmentPartnerId}:{}),
+                    ...(enrollmentPartnerId&&!demoMatricula?{partnerPaymentChoice:partnerChoice.value,partnerQuote:partnerChoice.selectedOptions[0]?.dataset.quote,partnerBillingType:document.getElementById('mat-partner-type').value}:{}),
                     classId: "",
                     status: "Ativo",
                     

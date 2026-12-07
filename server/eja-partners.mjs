@@ -1,4 +1,4 @@
-import {integrationAction,partnerChargeAction} from './eja-partner-asaas.mjs';
+import {integrationAction,partnerChargeAction,partnerPaymentSchedule} from './eja-partner-asaas.mjs';
 import {slotAction} from './eja-partner-slots.mjs';
 import {randomUUID} from 'node:crypto';
 import {validId,password} from './security.mjs';
@@ -173,7 +173,7 @@ export async function partnerAction(db,auth,b,u){
  }
  fail(400,'Operação de parceiro inválida.');
 }
-export async function partnerReferral(db,tx,data,course){
+export async function partnerReferral(db,tx,data,course,partnerPlan){
  if(!data.partnerId)return null;
  if(!['prova-unica','modular'].includes(course.ejaMode)||course.nivel!=='Supletivo')fail(400,'Modalidade não disponível pelo parceiro.');
  const id=validId(data.partnerId);
@@ -183,6 +183,6 @@ export async function partnerReferral(db,tx,data,course){
  if(!Number.isSafeInteger(p.studentLimit)||!Number.isSafeInteger(p.usedSlots))fail(409,'Configure a franquia do parceiro antes de matricular.');
  if(p.mode!=='both'&&p.mode!==course.ejaMode)fail(403,'Modalidade não incluída no plano contratado.');
  if(p.usedSlots>=p.studentLimit)fail(409,'Limite de vagas do parceiro atingido. Adquira novas vagas.');
- tx.update(db.collection(collection).doc(id),{usedSlots:p.usedSlots+1});
+ if(!partnerPlan)fail(409,'Plano financeiro ausente.');const account=(await tx.get(db.collection('se7PartnerAsaasPrivate').doc(id))).data();if(account?.state!=='webhook_configured'||account.approval!=='APPROVED'||!account.webhookId||process.env.SE7_PARTNER_BILLING_ENABLED!=='true')fail(409,'Recebimentos indisponíveis.');const current=partnerPaymentSchedule(p.studentPricing,course.ejaMode,data.ejaDurationMonths,partnerPlan.choice,partnerPlan.firstDate);if(current.map(x=>x.amountCents).join(',')!==partnerPlan.quote)fail(409,'Preços alterados. Atualize a ficha.');tx.update(db.collection(collection).doc(id),{usedSlots:p.usedSlots+1});
  return {partnerId:id,enrollmentSource:'partner'};
 }
