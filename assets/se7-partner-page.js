@@ -203,6 +203,88 @@ function quotaVisual(target,p){
  const percent=p.capacity?Math.min(100,Math.max(0,Math.round(p.used/p.capacity*100))):0;const track=node('div','','quota-track');track.setAttribute('role','progressbar');track.setAttribute('aria-label','Franquia utilizada');track.setAttribute('aria-valuemin','0');track.setAttribute('aria-valuemax','100');track.setAttribute('aria-valuenow',String(percent));const fill=node('div','','quota-fill');fill.style.width=percent+'%';fill.dataset.level=percent>=100?'full':percent>=80?'warning':'normal';track.append(fill);target.append(track);const foot=node('div','','quota-foot');foot.append(node('span',percent+'% da franquia utilizada'),node('span',money(p.extraCents)+' / vaga extra'));target.append(foot);
 }
 async function partner(){const {profile:p,rows}=await partnerApi('dashboard');demoProfile=p.isDemo===true;$('welcome').textContent='Bem-vindo(a), '+p.name;$('license').textContent=(labels[p.state]||p.state)+(p.state==='trial'?' até '+date(p.trialEndsAt):p.licenseEndsAt?' · Vigência até '+date(p.licenseEndsAt):'');let info=$('partner-plan');if(!info){info=node('section','');info.id='partner-plan';$('license').after(info);}const details=node('div','');info.replaceChildren(node('h3','Meu plano'),node('p',(p.plan||'Sem plano comercial')+' · '+money(p.monthlyCents)),button('Histórico de licenças',()=>history(null,details)),details);$('demo').hidden=p.state!=='trial'&&!demoProfile;$('real').hidden=p.state!=='active';$('partner-enroll').disabled=!demoProfile&&(!!previewPartnerId||p.remaining===0);$('copy').disabled=!demoProfile&&(p.remaining===0||!!previewPartnerId);$('partner-share').disabled=$('copy').disabled;$('enrollment-note').textContent=demoProfile?'Modo de teste: explore a ficha e o link. Nenhum cadastro real ou cobrança será criado.':p.remaining===0?'Limite atingido. Adquira novas vagas para matricular.':'Matrículas vinculadas exclusivamente à sua empresa. Os recebimentos reais dependem da ativação financeira.';if(demoProfile){$('demo').querySelector('p').textContent='Ambiente demonstrativo: matrículas fictícias, sem cobranças reais.';for(const id of ['single','modular'])$(id).disabled=p.remaining===0;}let quotaBox=$('partner-quota');if(!quotaBox){quotaBox=node('section','');quotaBox.id='partner-quota';$('metrics').before(quotaBox);}quotaBox.hidden=p.state!=='active';quotaBox.replaceChildren();quotaVisual(quotaBox,p);if(p.remaining===0)quotaBox.append(node('p','Limite atingido. Novas matrículas bloqueadas.','quota-alert full'));else if(p.capacity&&p.used/p.capacity>=.8)quotaBox.append(node('p','Atenção: você está próximo do limite contratado.','quota-alert warning'));if(p.state==='active'&&p.extraCents>0){const h=node('div','');const purchase=button(demoProfile?'Simular ampliação de vagas':'Adquirir novas vagas',async()=>slotDialog(p));if(previewPartnerId&&!demoProfile){purchase.disabled=true;purchase.title='Operação financeira indisponível na visualização Master';}const actions=node('div','','quota-actions');actions.append(purchase,button('Histórico de compras',()=>slotHistory(h)));quotaBox.append(actions,h);}$('link').value=location.origin+'/app-aluno.html?matricula=eja&parceiro='+encodeURIComponent(p.id)+(demoProfile?'&demonstracao=1':'');$('metrics').replaceChildren();for(const [label,val] of [['Matrículas exibidas',rows.length],['Alunos ativos',rows.filter(r=>r.status==='Ativo').length],['Prova Única',rows.filter(r=>r.mode==='prova-unica').length],['Modular',rows.filter(r=>r.mode==='modular').length],['Concluídos',rows.filter(r=>r.status==='Concluído').length]]){const m=node('div',label,'metric');m.append(node('strong',String(val)));$('metrics').append(m);}$('students').replaceChildren();for(const r of rows){const item=node('div',r.name+' · '+(r.mode==='prova-unica'?'Prova Única':r.mode==='modular'?'Modular':r.courseName||'EJA')+' · '+r.status,'item');if(p.state==='active'){const button=node('button','Acompanhar');button.onclick=()=>run(async()=>{const d=await partnerApi('student',{id:r.id});const detail=node('div','','item');detail.append(node('p','Financeiro: '+(d.paymentState||'Não informado')),node('p','Avaliação: '+(d.examState||'Não iniciada')),node('p','Nota: '+(d.grade??'—')),node('p','Agendamento: '+(d.examDate||'—')));if(!demoProfile&&!previewPartnerId){const finance=node('div','','item');finance.append(node('h3','Cobranças da instituição'));const {rows:charges}=await partnerApi('charges-list',{studentId:r.id});if(!charges.length)finance.append(node('p','Nenhuma cobrança individual registrada.','muted'));for(const c of charges){const line=node('div','','item');line.append(node('p','Parcela '+c.term+' · '+money(c.amountCents)+' · '+c.dueDate+' · '+c.state));if(c.invoiceUrl){const a=node('a','Abrir cobrança');a.href=c.invoiceUrl;a.target='_blank';a.rel='noopener noreferrer';line.append(a);}if(c.state!=='reserved')line.append(button('Consultar pagamento',async()=>{await partnerApi('charges-sync',{studentId:r.id,chargeId:c.id});await partner();}));finance.append(line);}detail.append(finance);}for(const s of d.subjects)detail.append(node('p',s.subjectId+' · '+s.status+' · '+(s.grade??'—')));item.querySelector('.detail')?.remove();detail.classList.add('detail');item.append(detail);});item.append(button);}$('students').append(item);}if(!rows.length)$('students').append(node('p','Nenhum aluno para exibir.','muted'));}
+let commercialLogo='',masterBell;
+function showCommercialLogo(target,logo){
+ target.replaceChildren();
+ if(logo){
+  const image=node('img','');image.src=logo;image.alt='Logomarca da gestão comercial';
+  target.append(image);
+ }else{
+  const icon=node('i','','fa-solid fa-user');icon.setAttribute('aria-hidden','true');target.append(icon);
+ }
+}
+async function encodeCommercialLogo(file){
+ if(!file||!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>5000000)
+  throw Error('Escolha uma imagem PNG, JPG ou WebP de até 5 MB.');
+ const bitmap=await createImageBitmap(file);
+ try{
+  const canvas=document.createElement('canvas');
+  const ratio=Math.min(1,160/Math.max(bitmap.width,bitmap.height));
+  canvas.width=Math.max(1,Math.round(bitmap.width*ratio));
+  canvas.height=Math.max(1,Math.round(bitmap.height*ratio));
+  canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
+  for(const quality of [.86,.65,.45,.25]){
+   const encoded=canvas.toDataURL('image/webp',quality);
+   if(encoded.startsWith('data:image/webp;base64,')&&encoded.length<=10000)return encoded;
+  }
+  throw Error('A imagem é muito detalhada. Escolha uma versão menor da logomarca.');
+ }finally{bitmap.close();}
+}
+function brandSettings(target,avatar){
+ const preview=node('div','','commercial-logo-preview');
+ showCommercialLogo(preview,commercialLogo);
+ const picker=input('file','',{accept:'image/png,image/jpeg,image/webp'});
+ async function save(logo){
+  const result=await api('brand-save',{logo});
+  commercialLogo=result.logo;
+  showCommercialLogo(avatar,commercialLogo);
+  showCommercialLogo(preview,commercialLogo);
+  picker.value='';
+  status.textContent='Logomarca atualizada.';
+ }
+ const actions=node('div','','commercial-inline-actions');
+ actions.append(button('Salvar logomarca',async()=>save(await encodeCommercialLogo(picker.files[0]))),
+  button('Remover logomarca',async()=>{if(commercialLogo)await save('');}));
+ target.replaceChildren(node('h2','Logomarca do painel'),preview,field('Enviar logomarca',picker),actions);
+}
+function mountMaintenanceBell(header,openMaintenance){
+ const wrap=node('div','','partner-account');
+ const bell=node('button','','consultant-icon-button commercial-bell');
+ bell.type='button';bell.setAttribute('aria-label','Avisos de manutenção');
+ bell.setAttribute('aria-expanded','false');bell.setAttribute('aria-controls','commercial-bell-panel');
+ const icon=node('i','','fa-solid fa-bell');icon.setAttribute('aria-hidden','true');
+ const count=node('span','','commercial-bell-count');count.hidden=true;
+ bell.append(icon,count);
+ const panel=node('div','','partner-account-menu commercial-bell-panel');
+ panel.id='commercial-bell-panel';panel.hidden=true;
+ const list=node('div','','commercial-bell-list');list.setAttribute('role','status');
+ panel.append(node('strong','Avisos de manutenção'),list,button('Abrir manutenção',async()=>{
+  close();
+  openMaintenance();
+ }));
+ function close(){panel.hidden=true;bell.setAttribute('aria-expanded','false');}
+ function render(rows){
+  count.hidden=!rows.length;count.textContent=rows.length>99?'99+':String(rows.length);
+  bell.setAttribute('aria-label','Avisos de manutenção'+(rows.length?' ('+rows.length+')':''));
+  const partners=window.partnerMasterData.rows;
+  list.replaceChildren(...(rows.length?rows.map(row=>node('p',
+   (row.active?'Em andamento · ':'Agendada · ')+(row.scope==='all'?'Todos os parceiros':partners.find(p=>p.id===row.scope)?.name||row.scope)
+  )):[node('p','Nenhuma manutenção programada.')]));
+ }
+ async function refresh(){
+  try{render((await api('maintenance-list')).rows);}
+  catch{list.replaceChildren(node('p','Não foi possível consultar os avisos.'));}
+ }
+ bell.onclick=()=>{
+  if(!panel.hidden){close();return;}
+  panel.hidden=false;bell.setAttribute('aria-expanded','true');void refresh();
+ };
+ document.addEventListener('click',e=>{if(!wrap.contains(e.target))close();});
+ wrap.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){close();bell.focus();}});
+ wrap.append(bell,panel);header.insertBefore(wrap,header.lastElementChild);
+ void refresh();
+ return render;
+}
 function setupWorkspace(role){
  const isMaster=role==='master',header=document.querySelector('header'),main=document.querySelector('main'),host=isMaster?$('master'):$('partner');
  document.body.classList.add('partner-ready','consultant-page','consultant-dashboard-open');if(isMaster)document.body.classList.add('partner-master-nav');
@@ -222,17 +304,20 @@ function setupWorkspace(role){
  const backdrop=node('button','','consultant-menu-backdrop');backdrop.type='button';backdrop.setAttribute('aria-label','Fechar menu');backdrop.hidden=true;document.body.insertBefore(backdrop,shell);
  function menu(open){document.body.classList.toggle('consultant-nav-open',open);toggle.setAttribute('aria-expanded',String(open));backdrop.hidden=!open;}
  toggle.onclick=()=>menu(!document.body.classList.contains('consultant-nav-open'));backdrop.onclick=()=>menu(false);document.addEventListener('keydown',e=>{if(e.key==='Escape')menu(false);});
- const account=node('div','','partner-account'),avatar=node('button','','consultant-icon-button consultant-avatar');avatar.type='button';avatar.setAttribute('aria-label','Menu da conta');avatar.setAttribute('aria-expanded','false');avatar.append(icon('user'));const accountMenu=node('div','','partner-account-menu');accountMenu.hidden=true;accountMenu.append(node('strong',isMaster||previewPartnerId?'Perfil Master':$('welcome').textContent.replace('Bem-vindo(a), ','')));
+ const account=node('div','','partner-account'),avatar=node('button','','consultant-icon-button consultant-avatar');avatar.type='button';avatar.setAttribute('aria-label','Menu da conta');avatar.setAttribute('aria-expanded','false');if(isMaster)showCommercialLogo(avatar,commercialLogo);else avatar.append(icon('user'));const accountMenu=node('div','','partner-account-menu');accountMenu.hidden=true;accountMenu.append(node('strong',isMaster||previewPartnerId?'Perfil Master':$('welcome').textContent.replace('Bem-vindo(a), ','')));
  if(previewPartnerId){const a=link('/app-parceiro.html','Voltar aos parceiros','arrow-left');accountMenu.append(a);}
  if(isMaster||previewPartnerId){accountMenu.append(link('/','Voltar à Matriz','house'));$('logout').hidden=true;}else{accountMenu.append($('logout'));}
  account.append(avatar,accountMenu);header.append(account);avatar.onclick=()=>{accountMenu.hidden=!accountMenu.hidden;avatar.setAttribute('aria-expanded',String(!accountMenu.hidden));};document.addEventListener('click',e=>{if(!account.contains(e.target)){accountMenu.hidden=true;avatar.setAttribute('aria-expanded','false');}});
  if(previewPartnerId){const banner=node('p',demoProfile?'Visualizando como Master · Ambiente de teste sem cobranças reais.':'Visualizando como Master · Somente consulta. Operações reais desativadas.','partner-preview');main.insertBefore(banner,host);if(!demoProfile)for(const id of ['single','modular'])$(id).disabled=true;}
- const groups=isMaster?[['overview','Visão geral','chart-pie'],['companies','Parceiros cadastrados','users'],['commercial-plans','Planos comerciais','clipboard-list'],['partner-maintenance','Manutenção programada','screwdriver-wrench']]:[['overview','Visão geral','chart-pie'],['students','Meus alunos','graduation-cap'],['partner-plan','Meu plano','clipboard-list'],['partner-settings','Configurações','gear']];
+ const groups=isMaster?[['overview','Visão geral','chart-pie'],['companies','Parceiros cadastrados','users'],['commercial-plans','Planos comerciais','clipboard-list'],['partner-maintenance','Manutenção programada','screwdriver-wrench'],['commercial-settings','Configurações','gear']]:[['overview','Visão geral','chart-pie'],['students','Meus alunos','graduation-cap'],['partner-plan','Meu plano','clipboard-list'],['partner-settings','Configurações','gear']];
  const overview=node('div','','partner-content');overview.id='overview';const panels=new Map();
- if(isMaster){const form=$('create'),dlg=node('dialog','');dlg.id='partner-create-dialog';const close=button('Fechar',async()=>dlg.close());close.className='partner-secondary';dlg.append(node('h2','Cadastrar parceiro'),form,close);document.body.append(dlg);dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close();});const action=button('+ Cadastrar parceiro',async()=>dlg.showModal());action.classList.add('consultant-button');const company=$('companies'),wrapper=node('div','','partner-content');company.before(wrapper);wrapper.append(action,company);const metrics=node('div','','grid');metrics.id='master-metrics';overview.append(node('h2','Visão geral'),metrics);host.prepend(overview);panels.set('companies',[wrapper]);const maintenance=node('section','','partner-content');maintenance.id='partner-maintenance';host.append(maintenance);}
+ if(isMaster){const form=$('create'),dlg=node('dialog','');dlg.id='partner-create-dialog';const close=button('Fechar',async()=>dlg.close());close.className='partner-secondary';dlg.append(node('h2','Cadastrar parceiro'),form,close);document.body.append(dlg);dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close();});const action=button('+ Cadastrar parceiro',async()=>dlg.showModal());action.classList.add('consultant-button');const company=$('companies'),wrapper=node('div','','partner-content');company.before(wrapper);wrapper.append(action,company);const metrics=node('div','','grid');metrics.id='master-metrics';overview.append(metrics);host.prepend(overview);panels.set('companies',[wrapper]);const maintenance=node('section','','partner-content');maintenance.id='partner-maintenance';const settings=node('section','','partner-content');settings.id='commercial-settings';host.append(maintenance,settings);
+ accountMenu.prepend(button('Configurações',async()=>{select('commercial-settings');accountMenu.hidden=true;avatar.setAttribute('aria-expanded','false');}));
+ masterBell=mountMaintenanceBell(header,()=>select('partner-maintenance'));
+ }
  else{const heading=$('students').previousElementSibling;overview.append($('partner-quota'),$('real'),$('metrics'),$('demo'));const wrapper=node('div','','partner-content');host.insertBefore(overview,heading||$('students'));host.insertBefore(wrapper,heading||$('students'));if(heading?.tagName==='H2')wrapper.append(heading);wrapper.append($('students'));panels.set('students',[wrapper]);const settings=node('section','','partner-content');settings.id='partner-settings';settings.hidden=true;host.append(settings);const config=button('Configurações',async()=>{select('partner-settings');accountMenu.hidden=true;});accountMenu.prepend(config);}
  for(const [id,label,ico] of groups){const b=node('button','');b.type='button';b.dataset.tab=id;b.append(icon(ico),document.createTextNode(label));nav.append(b);}
- function select(id){for(const [key] of groups){for(const p of panels.get(key)||[$(key)])if(p)p.hidden=key!==id;}for(const b of nav.children){const active=b.dataset.tab===id;b.classList.toggle('selected',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}main.querySelector('h1').textContent=groups.find(g=>g[0]===id)?.[1]||'Parceiros EJA';if(!isMaster){$('welcome').hidden=true;$('license').hidden=id!=='overview';}if(id==='partner-maintenance')run(()=>maintenancePanel($('partner-maintenance')));if(id==='partner-settings')run(()=>settingsPanel($('partner-settings')));menu(false);}
+ function select(id){for(const [key] of groups){for(const p of panels.get(key)||[$(key)])if(p)p.hidden=key!==id;}for(const b of nav.children){const active=b.dataset.tab===id;b.classList.toggle('selected',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}main.querySelector('h1').textContent=groups.find(g=>g[0]===id)?.[1]||'Parceiros EJA';if(!isMaster){$('welcome').hidden=true;$('license').hidden=id!=='overview';}if(id==='commercial-settings')brandSettings($('commercial-settings'),avatar);if(id==='partner-maintenance')run(()=>maintenancePanel($('partner-maintenance')));if(id==='partner-settings')run(()=>settingsPanel($('partner-settings')));menu(false);}
  nav.onclick=e=>{const b=e.target.closest('button[data-tab]');if(b)select(b.dataset.tab);};select('overview');
 }
 const maintenanceDate=new Intl.DateTimeFormat('pt-BR',{
@@ -263,6 +348,7 @@ function confirmMaintenance({title,description,scope,action}){
 }
 async function maintenancePanel(target){
  const {rows}=await api('maintenance-list');
+ masterBell?.(rows);
  const partners=window.partnerMasterData.rows;
  const scope=node('select','');
  scope.append(new Option('Todos os parceiros','all'));
@@ -310,12 +396,12 @@ async function maintenancePanel(target){
    }finally{save.disabled=false;}
   });
  };
- const list=node('div','');
- list.append(node('h2','Manutenções agendadas e em andamento'));
+ const list=node('section','','commercial-maintenance-list');
+ list.append(node('h2','Manutenções'));
  for(const row of rows){
   const item=node('div','','item');
   const name=row.scope==='all'?'Todos os parceiros':partners.find(p=>p.id===row.scope)?.name||row.scope;
-  item.append(node('strong',name+' · '+(row.active?'Em andamento':'Agendada')),
+  item.append(node('span',row.active?'Em andamento':'Agendada','commercial-state '+(row.active?'is-active':'')),node('strong',name),
    node('p',maintenanceDate.format(new Date(row.startsAt))+' até '+(row.endsAt?maintenanceDate.format(new Date(row.endsAt)):'liberação manual')),
    button(row.active?'Encerrar manutenção':'Cancelar agendamento',async()=>{
     const action=row.active?'Encerrar manutenção':'Cancelar agendamento';
@@ -329,7 +415,9 @@ async function maintenancePanel(target){
   list.append(item);
  }
  if(!rows.length)list.append(node('p','Nenhuma manutenção programada.','muted'));
- target.replaceChildren(node('h2','Agendar manutenção'),node('p','Horário de Brasília (UTC−3). Com término definido, o acesso volta automaticamente. Sem prazo, use Encerrar manutenção para liberar.','muted'),form,list);
+ const editor=node('section','','commercial-maintenance-editor');
+ editor.append(node('h2','Agendar manutenção'),node('p','Use o horário de Brasília. Bloqueios sem prazo exigem liberação manual.','muted'),form);
+ target.replaceChildren(editor,list);
 }
 async function watchPartnerMaintenance(){
  const panel=node('dialog','','partner-maintenance-screen');
@@ -392,7 +480,22 @@ async function watchPartnerMaintenance(){
  document.addEventListener('visibilitychange',tick);
  await check();
 }
-function refreshMasterOverview(rows,plans){const area=$('master-metrics');if(!area)return;area.replaceChildren();for(const [label,n] of [['Parceiros',rows.length],['Ativos',rows.filter(p=>p.state==='active').length],['Em experiência',rows.filter(p=>p.state==='trial').length],['Expirados',rows.filter(p=>p.state==='expired').length],['Planos disponíveis',plans.filter(p=>p.active).length]]){const m=node('div',label,'metric');m.append(node('strong',String(n)));area.append(m);}}
+function refreshMasterOverview(rows,plans){
+ const area=$('master-metrics');if(!area)return;
+ const metrics=[
+  ['Parceiros',rows.length,'users','total'],
+  ['Ativos',rows.filter(p=>p.state==='active').length,'circle-check','active'],
+  ['Em experiência',rows.filter(p=>p.state==='trial').length,'hourglass-half','trial'],
+  ['Expirados',rows.filter(p=>p.state==='expired').length,'clock','expired'],
+  ['Planos disponíveis',plans.filter(p=>p.active).length,'clipboard-list','plans']
+ ];
+ area.replaceChildren(...metrics.map(([label,total,symbol,tone])=>{
+  const card=node('article','','commercial-stat commercial-stat-'+tone);
+  const icon=node('i','','fa-solid fa-'+symbol);icon.setAttribute('aria-hidden','true');
+  card.append(icon,node('strong',String(total)),node('span',label));
+  return card;
+ }));
+}
 async function restore(){
  const loading=$('partner-loading');
  try{
@@ -402,7 +505,8 @@ async function restore(){
   if(session.role==='master'){
    previewPartnerId=new URLSearchParams(location.search).get('preview');
    if(previewPartnerId){await watchPartnerMaintenance();return;}
-   await master();
+   const [,brand]=await Promise.all([master(),api('brand-get').catch(()=>null)]);
+   commercialLogo=brand?.logo||'';
    setupWorkspace('master');
    refreshMasterOverview(window.partnerMasterData.rows,window.partnerMasterData.plans);
    $('master').hidden=false;

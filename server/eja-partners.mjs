@@ -31,6 +31,21 @@ function view(id,p){return {id,name:p.name,email:p.email,state:partnerAccess(p),
 export async function partnerAction(db,auth,b,u){
  const action=b.action;
  if(b.previewPartnerId!==undefined){if(u.role!=='master')fail(403,'Visualização exclusiva do Master.');if(!['eja-partner-maintenance-status','eja-partner-dashboard','eja-partner-student','eja-partner-license-history','eja-partner-slots-history','eja-partner-demo-expand','eja-partner-demo-add','eja-partner-demo-enroll','eja-partner-profile-get','eja-partner-profile-save','eja-partner-pricing-get','eja-partner-pricing-save','eja-partner-asaas-get','eja-partner-asaas-simulate'].includes(action))fail(403,'Visualização somente para consulta.');const id=validId(b.previewPartnerId);const profile=(await db.collection(collection).doc(id).get()).data();if(!profile)fail(404,'Parceiro não encontrado.');if(['eja-partner-demo-expand','eja-partner-demo-add','eja-partner-demo-enroll','eja-partner-profile-save','eja-partner-pricing-save','eja-partner-asaas-simulate'].includes(action)&&profile.isDemo!==true)fail(403,'Simulação exclusiva do cadastro de teste.');u={...u,uid:id,role:'parceiro',profile};}
+ if(['eja-partner-brand-get','eja-partner-brand-save'].includes(action)){
+  if(u.role!=='master')fail(403,'Configuração exclusiva do Master.');
+  const ref=db.collection('se7EjaPartnerSettings').doc(u.uid);
+  if(action==='eja-partner-brand-get')return {logo:(await ref.get()).data()?.logo||''};
+  const logo=b.logo;
+  if(typeof logo!=='string'||logo.length>10000||logo&&!/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(logo))
+   fail(400,'Selecione uma imagem válida para a logomarca.');
+  if(logo){
+   const bytes=Buffer.from(logo.slice('data:image/webp;base64,'.length),'base64');
+   if(bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP')
+    fail(400,'Formato de imagem inválido.');
+  }
+  await ref.set({logo,updatedAt:new Date().toISOString()},{merge:true});
+  return {logo};
+ }
  if(action.startsWith('eja-partner-maintenance-'))return maintenanceAction(db,b,u);
  if(u.role==='parceiro')await assertPartnerAvailable(db,u.uid);
  if(action.startsWith('eja-partner-charges-'))return partnerChargeAction(db,b,u);
