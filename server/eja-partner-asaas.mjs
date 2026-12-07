@@ -146,3 +146,13 @@ export async function preparePartnerEnrollment(db,uid,course,data){
  if(!['PIX','BOLETO'].includes(data.partnerBillingType))fail(400,'Selecione Pix ou boleto.');
  return {schedule,quote,choice:data.partnerPaymentChoice,billingType:data.partnerBillingType,firstDate};
 }
+
+ // Read-only student projection: never expose provider credentials or central invoice identifiers.
+export async function partnerStudentInvoices(db,u){
+ if(u.role!=='aluno'||!u.studentId||u.student?.portalMustChangePassword)fail(403,'Acesso exclusivo do aluno autenticado.');
+ const sid=safeId(u.studentId),student=(await db.collection('students').doc(sid).get()).data();
+ if(!student||student.se7AuthUid!==u.uid||student.portalMustChangePassword||!student.partnerId)fail(403,'Matrícula de parceiro não autorizada.');
+ const uid=safeId(student.partnerId),snap=await ledger(db,uid).where('studentId','==',sid).limit(20).get();
+ const states={paid:'PAGO',overdue:'VENCIDO',cancelled:'CANCELADO',refunded:'ESTORNADO',pending:'PENDENTE',reserved:'PENDENTE',sending:'PENDENTE'};
+ return {rows:snap.docs.map(d=>d.data()).filter(d=>d.studentId===sid&&d.partnerId===uid&&Number.isInteger(d.term)&&Number.isSafeInteger(d.amountCents)&&d.amountCents>0).sort((a,b)=>a.term-b.term).map(d=>({id:'partner_'+sid+'_'+d.term,studentId:sid,description:'EJA — parcela '+d.term,amount:d.amountCents/100,date:d.dueDate,status:states[d.state]||'EM ANÁLISE',dataPagamento:d.state==='paid'?d.paymentDate||'':'',formaPagamento:d.billingType==='PIX'?'Pix':'Boleto',invoiceUrl:['pending','overdue'].includes(d.state)?safeURL(d.invoiceUrl||d.bankSlipUrl):'',partnerManaged:true}))};
+}

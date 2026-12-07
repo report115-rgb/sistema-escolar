@@ -1,4 +1,4 @@
-import {partnerEnrollmentOffer,preparePartnerEnrollment,reservePartnerCharges,partnerPaymentSchedule} from '../server/eja-partner-asaas.mjs';
+import {partnerStudentInvoices,partnerEnrollmentOffer,preparePartnerEnrollment,reservePartnerCharges,partnerPaymentSchedule} from '../server/eja-partner-asaas.mjs';
 import {matrizPushAction,publishMatrizPush,publishConsultantEnrollment} from '../server/matriz-push.mjs';
 import {academicRegister} from '../server/academic-registers.mjs';
 import {consultantArtworkAction} from '../server/eja-consultant-artwork.mjs';
@@ -189,6 +189,7 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
  }
  const u=delegated||await identity(auth,db,req);req.se7AuditIdentity=u;if(u.role==='preceptor'&&action!=='session'&&!action.startsWith('internship-'))fail(403,'Acesso exclusivo ao ambiente de estágio.');await limits(db,req,'gateway:'+u.uid);
  if(u.role==='parceiro'&&action==='session')return {role:u.role,profile:{uid:u.uid,nome:u.profile.name,perfil:u.role}};
+ if(action==='student-partner-invoices')return partnerStudentInvoices(db,u);
  if(action.startsWith('eja-partner-')){if(delegated)fail(403,'Operação não permitida em sessão delegada.');return partnerAction(db,auth,b,u);}
  if(u.role==='parceiro')fail(403,'Acesso exclusivo ao painel de parceiros.');
  if(action==='matriz-push-manual-payment'){

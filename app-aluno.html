@@ -1587,6 +1587,7 @@ let cancelarIdentidadeAluno = null;
             if(!alunoLogado)return;
             if(se7FinanceAlertCache&&se7FinanceAlertStudent===alunoLogado.id){atualizarAlertaFinanceiro(se7FinanceAlertCache);return;}
             try {
+                if(alunoLogado.partnerId){const result=await SE7.api('student-partner-invoices');atualizarAlertaFinanceiro(result.rows);return;}
                 const snap=await db.collection('financeLogs').where('studentId','==',alunoLogado.id).get();
                 atualizarAlertaFinanceiro(snap.docs.map(doc=>doc.data()));
             } catch(e){console.warn('Não foi possível atualizar o indicador financeiro.');}
@@ -2175,9 +2176,9 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                 }
 
                 // 4. Carrega faturas pontualmente
-                const finSnap = await db.collection("financeLogs").where("studentId", "==", alunoLogado.id).get({source:'server'});
                 const faturas=[];
-                finSnap.forEach(doc=>faturas.push({id:doc.id,...doc.data()}));
+                if(alunoLogado.partnerId){const result=await SE7.api('student-partner-invoices');faturas.push(...result.rows);}
+                else{const finSnap = await db.collection("financeLogs").where("studentId", "==", alunoLogado.id).get({source:'server'});finSnap.forEach(doc=>faturas.push({id:doc.id,...doc.data()}));}
                 renderizarFaturasAluno(faturas);
 
                 void verificarTodasPendencias().catch(e=>console.warn('Pendências não concluídas:',e));
@@ -2237,7 +2238,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
             empty(paid,'Nenhuma mensalidade paga registrada.');
             empty(upcoming,'Nenhuma mensalidade liberada para pagamento.');
             finList.hidden=!finList.children.length;
-            void window.SE7Renegotiation?.refreshStudent(faturas);
+            if(!alunoLogado?.partnerId)void window.SE7Renegotiation?.refreshStudent(faturas);
             if(!finList.hidden){const title=document.createElement('h3');title.className='font-bold text-sm text-slate-700 dark:text-slate-200';title.textContent='Demais faturas e registros';finList.prepend(title);}
         }
 
