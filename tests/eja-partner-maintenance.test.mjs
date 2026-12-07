@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {financeFixture} from './finance-fixture.mjs';
+import {maintenanceAction,partnerMaintenance} from '../server/eja-partner-maintenance.mjs';
+import {partnerAction,partnerReferral} from '../server/eja-partners.mjs';
+import {partnerEnrollmentOffer} from '../server/eja-partner-asaas.mjs';
+
+test('agendamento usa horário de Brasília, separa parceiros e libera no fim',async()=>{
+ const db=financeFixture(),now=Date.parse('2026-12-07T18:00:00Z');
+ const master={role:'master',uid:'master'},alfa={role:'parceiro',uid:'parceiro_alfa'};
+ db.data.set('se7EjaPartners/'+alfa.uid,{active:true,state:'active'});
+ const b={action:'eja-partner-maintenance-save',scope:alfa.uid,startsAt:'2026-12-07T15:05',endsAt:'2026-12-07T16:00',message:'Atualização'};
+ await assert.rejects(maintenanceAction(db,b,alfa,now),{status:403});
+ await assert.rejects(maintenanceAction(db,{...b,endsAt:'2026-02-30T16:00'},master,now),{status:400});
+ await maintenanceAction(db,b,master,now);
+ assert.equal(await partnerMaintenance(db,alfa.uid,null,now),null);
+ const start=Date.parse('2026-12-07T18:05:00Z'),end=Date.parse('2026-12-07T19:00:00Z');
+ assert.equal((await partnerMaintenance(db,alfa.uid,null,start)).message,'Atualização');
+ assert.equal(await partnerMaintenance(db,'parceiro_beta',null,start),null);
+ assert.equal(await partnerMaintenance(db,alfa.uid,null,end),null);
+ await maintenanceAction(db,{...b,scope:'all',immediate:true,message:'Manutenção geral'},master,now);
+ assert.equal((await partnerMaintenance(db,alfa.uid,null,start)).message,'Manutenção geral');
+ assert.equal((await partnerMaintenance(db,'parceiro_beta',null,start)).message,'Manutenção geral');
+ await maintenanceAction(db,{action:'eja-partner-maintenance-cancel',scope:'all'},master,start);
+ assert.equal(await partnerMaintenance(db,'parceiro_beta',null,start),null);
+ assert.equal((await partnerMaintenance(db,alfa.uid,null,start)).message,'Atualização');
+});
+
+test('bloqueio ativo é aplicado no painel e na matrícula, com consulta de status disponível',async()=>{
+ const db=financeFixture(),uid='parceiro_alfa',user={role:'parceiro',uid};
+ db.data.set('se7EjaPartnerMaintenance/'+uid,{startsAt:'2000-01-01T00:00:00.000Z',endsAt:'2099-01-01T00:00:00.000Z',message:'Em manutenção'});
+ const actions=['dashboard','pricing-save','charges-emit','asaas-connect'];
+ for(const action of actions)
+  await assert.rejects(partnerAction(db,null,{action:'eja-partner-'+action},user),{status:503,message:'Em manutenção'});
+ await assert.rejects(partnerEnrollmentOffer(db,uid),{status:503});
+ await assert.rejects(db.runTransaction(tx=>partnerReferral(db,tx,{partnerId:uid},{nivel:'Supletivo',ejaMode:'modular'})),{status:503});
+ assert.equal((await partnerAction(db,null,{action:'eja-partner-maintenance-status'},user)).maintenance.message,'Em manutenção');
+});

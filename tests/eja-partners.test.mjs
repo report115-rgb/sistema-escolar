@@ -31,6 +31,6 @@ test('commercial license expires at the exact deadline',()=>{
 });
 test('partner cannot modify plans or renew own license',async()=>{
  const u={uid:'parceiro_test',role:'parceiro'};
- await assert.rejects(partnerAction({},null,{action:'eja-partner-plan-save'},u),{status:403});
- await assert.rejects(partnerAction({},null,{action:'eja-partner-license-renew'},u),{status:403});
+ await assert.rejects(partnerAction({collection:()=>({doc:()=>({get:async()=>({data:()=>undefined})})})},null,{action:'eja-partner-plan-save'},u),{status:403});
+ await assert.rejects(partnerAction({collection:()=>({doc:()=>({get:async()=>({data:()=>undefined})})})},null,{action:'eja-partner-license-renew'},u),{status:403});
 });

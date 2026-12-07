@@ -1,3 +1,4 @@
+import {assertPartnerAvailable} from './eja-partner-maintenance.mjs';
 import {partnerSandbox as sandbox} from './partner-sandbox.mjs';
 import {localDate} from './eja-policy.mjs';
 import {createCipheriv,createDecipheriv,randomBytes,hkdfSync,createHash,timingSafeEqual} from 'node:crypto';
@@ -187,6 +188,7 @@ async function reconcilePartnerEvent(db,uid,paymentId,externalReference){
 
 export async function partnerEnrollmentOffer(db,uid,{demo=false}={}){
  safeId(uid);if(!uid.startsWith('parceiro_'))fail(404,'Link de matrícula inválido.');
+ await assertPartnerAvailable(db,uid);
  const [p,c]=await Promise.all([db.collection('se7EjaPartners').doc(uid).get(),db.collection(collection).doc(uid).get()]);
  const partner=p.data(),account=c.data();
  if(!partner||partner.active!==true||partner.state!=='active'||(partner.licenseEndsAt&&Date.parse(partner.licenseEndsAt)<=Date.now()))fail(409,'Instituição indisponível.');

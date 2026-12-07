@@ -227,16 +227,103 @@ function setupWorkspace(role){
  if(isMaster||previewPartnerId){accountMenu.append(link('/','Voltar à Matriz','house'));$('logout').hidden=true;}else{accountMenu.append($('logout'));}
  account.append(avatar,accountMenu);header.append(account);avatar.onclick=()=>{accountMenu.hidden=!accountMenu.hidden;avatar.setAttribute('aria-expanded',String(!accountMenu.hidden));};document.addEventListener('click',e=>{if(!account.contains(e.target)){accountMenu.hidden=true;avatar.setAttribute('aria-expanded','false');}});
  if(previewPartnerId){const banner=node('p',demoProfile?'Visualizando como Master · Ambiente de teste sem cobranças reais.':'Visualizando como Master · Somente consulta. Operações reais desativadas.','partner-preview');main.insertBefore(banner,host);if(!demoProfile)for(const id of ['single','modular'])$(id).disabled=true;}
- const groups=isMaster?[['overview','Visão geral','chart-pie'],['companies','Parceiros cadastrados','users'],['commercial-plans','Planos comerciais','clipboard-list']]:[['overview','Visão geral','chart-pie'],['students','Meus alunos','graduation-cap'],['partner-plan','Meu plano','clipboard-list'],['partner-settings','Configurações','gear']];
+ const groups=isMaster?[['overview','Visão geral','chart-pie'],['companies','Parceiros cadastrados','users'],['commercial-plans','Planos comerciais','clipboard-list'],['partner-maintenance','Manutenção programada','screwdriver-wrench']]:[['overview','Visão geral','chart-pie'],['students','Meus alunos','graduation-cap'],['partner-plan','Meu plano','clipboard-list'],['partner-settings','Configurações','gear']];
  const overview=node('div','','partner-content');overview.id='overview';const panels=new Map();
- if(isMaster){const form=$('create'),dlg=node('dialog','');dlg.id='partner-create-dialog';const close=button('Fechar',async()=>dlg.close());close.className='partner-secondary';dlg.append(node('h2','Cadastrar parceiro'),form,close);document.body.append(dlg);dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close();});const action=button('+ Cadastrar parceiro',async()=>dlg.showModal());action.classList.add('consultant-button');const company=$('companies'),wrapper=node('div','','partner-content');company.before(wrapper);wrapper.append(action,company);const metrics=node('div','','grid');metrics.id='master-metrics';overview.append(node('h2','Visão geral'),metrics);host.prepend(overview);panels.set('companies',[wrapper]);}
+ if(isMaster){const form=$('create'),dlg=node('dialog','');dlg.id='partner-create-dialog';const close=button('Fechar',async()=>dlg.close());close.className='partner-secondary';dlg.append(node('h2','Cadastrar parceiro'),form,close);document.body.append(dlg);dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close();});const action=button('+ Cadastrar parceiro',async()=>dlg.showModal());action.classList.add('consultant-button');const company=$('companies'),wrapper=node('div','','partner-content');company.before(wrapper);wrapper.append(action,company);const metrics=node('div','','grid');metrics.id='master-metrics';overview.append(node('h2','Visão geral'),metrics);host.prepend(overview);panels.set('companies',[wrapper]);const maintenance=node('section','','partner-content');maintenance.id='partner-maintenance';host.append(maintenance);}
  else{const heading=$('students').previousElementSibling;overview.append($('partner-quota'),$('real'),$('metrics'),$('demo'));const wrapper=node('div','','partner-content');host.insertBefore(overview,heading||$('students'));host.insertBefore(wrapper,heading||$('students'));if(heading?.tagName==='H2')wrapper.append(heading);wrapper.append($('students'));panels.set('students',[wrapper]);const settings=node('section','','partner-content');settings.id='partner-settings';settings.hidden=true;host.append(settings);const config=button('Configurações',async()=>{select('partner-settings');accountMenu.hidden=true;});accountMenu.prepend(config);}
  for(const [id,label,ico] of groups){const b=node('button','');b.type='button';b.dataset.tab=id;b.append(icon(ico),document.createTextNode(label));nav.append(b);}
- function select(id){for(const [key] of groups){for(const p of panels.get(key)||[$(key)])if(p)p.hidden=key!==id;}for(const b of nav.children){const active=b.dataset.tab===id;b.classList.toggle('selected',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}main.querySelector('h1').textContent=groups.find(g=>g[0]===id)?.[1]||'Parceiros EJA';if(!isMaster){$('welcome').hidden=true;$('license').hidden=id!=='overview';}if(id==='partner-settings')run(()=>settingsPanel($('partner-settings')));menu(false);}
+ function select(id){for(const [key] of groups){for(const p of panels.get(key)||[$(key)])if(p)p.hidden=key!==id;}for(const b of nav.children){const active=b.dataset.tab===id;b.classList.toggle('selected',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}main.querySelector('h1').textContent=groups.find(g=>g[0]===id)?.[1]||'Parceiros EJA';if(!isMaster){$('welcome').hidden=true;$('license').hidden=id!=='overview';}if(id==='partner-maintenance')run(()=>maintenancePanel($('partner-maintenance')));if(id==='partner-settings')run(()=>settingsPanel($('partner-settings')));menu(false);}
  nav.onclick=e=>{const b=e.target.closest('button[data-tab]');if(b)select(b.dataset.tab);};select('overview');
 }
+const maintenanceDate=new Intl.DateTimeFormat('pt-BR',{
+ timeZone:'America/Fortaleza',dateStyle:'short',timeStyle:'short'
+});
+async function maintenancePanel(target){
+ const {rows}=await api('maintenance-list');
+ const partners=window.partnerMasterData.rows;
+ const scope=node('select','');
+ scope.append(new Option('Todos os parceiros','all'));
+ for(const p of partners)scope.append(new Option(p.name,p.id));
+ const start=input('datetime-local','',{required:''});
+ const end=input('datetime-local','',{required:''});
+ const immediate=input('checkbox','');
+ const message=input('text','',{maxlength:240,placeholder:'Opcional'});
+ const form=node('form','','maintenance-form');
+ const startField=field('Início',start);
+ immediate.onchange=()=>{start.disabled=immediate.checked;startField.hidden=immediate.checked;};
+ const save=node('button','Salvar manutenção');save.type='submit';
+ form.append(field('Abrangência',scope),field('Iniciar imediatamente',immediate),
+  startField,field('Fim',end),field('Mensagem aos parceiros',message),save);
+ form.onsubmit=event=>{
+  event.preventDefault();
+  run(async()=>{
+   if(save.disabled)return;
+   if(rows.some(row=>row.scope===scope.value)&&!confirm('Substituir a manutenção atual desta abrangência?'))return;
+   save.disabled=true;
+   try{
+    await api('maintenance-save',{scope:scope.value,immediate:immediate.checked,startsAt:start.value,endsAt:end.value,message:message.value});
+    await maintenancePanel(target);
+    status.textContent='Manutenção salva.';
+   }finally{save.disabled=false;}
+  });
+ };
+ const list=node('div','');
+ list.append(node('h2','Manutenções agendadas e em andamento'));
+ for(const row of rows){
+  const item=node('div','','item');
+  const name=row.scope==='all'?'Todos os parceiros':partners.find(p=>p.id===row.scope)?.name||row.scope;
+  item.append(node('strong',name+' · '+(row.active?'Em andamento':'Agendada')),
+   node('p',maintenanceDate.format(new Date(row.startsAt))+' até '+maintenanceDate.format(new Date(row.endsAt))),
+   node('p',row.message),button(row.active?'Encerrar manutenção':'Cancelar agendamento',async()=>{
+    if(!confirm('Remover esta manutenção?'))return;
+    await api('maintenance-cancel',{scope:row.scope});
+    await maintenancePanel(target);
+   }));
+  list.append(item);
+ }
+ if(!rows.length)list.append(node('p','Nenhuma manutenção programada.','muted'));
+ target.replaceChildren(node('h2','Agendar manutenção'),node('p','Horário de Brasília (UTC−3). O acesso é liberado automaticamente no fim do período.','muted'),form,list);
+}
+async function watchPartnerMaintenance(){
+ const panel=node('section','','partner-content');
+ panel.id='partner-maintenance-notice';
+ panel.hidden=true;
+ const body=node('div','');
+ const exit=button('Sair',async()=>{await firebase.auth().signOut();location.reload();});
+ panel.append(node('h2','Manutenção programada'),body,exit);
+ $('partner').before(panel);
+ let ready=false,checking=false;
+ async function check(){
+  if(checking)return;
+  checking=true;
+  try{
+   const {maintenance}=await api('maintenance-status');
+   if(maintenance){
+    for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
+    $('partner').hidden=true;
+    document.body.classList.add('partner-maintenance-active');
+    document.body.classList.remove('consultant-nav-open');
+    body.replaceChildren(node('p',maintenance.message),node('p','Retorno previsto para '+maintenanceDate.format(new Date(maintenance.endsAt))+' (horário de Brasília).','muted'));
+    panel.hidden=false;
+   }else{
+    if(!ready){
+     await partner();
+     setupWorkspace('parceiro');
+     ready=true;
+    }
+    panel.hidden=true;
+    document.body.classList.remove('partner-maintenance-active');
+    $('partner').hidden=false;
+   }
+  }finally{checking=false;}
+ }
+ const tick=()=>{if(document.visibilityState!=='hidden')void check().catch(()=>{});};
+ setInterval(tick,30000);
+ document.addEventListener('visibilitychange',tick);
+ await check();
+}
 function refreshMasterOverview(rows,plans){const area=$('master-metrics');if(!area)return;area.replaceChildren();for(const [label,n] of [['Parceiros',rows.length],['Ativos',rows.filter(p=>p.state==='active').length],['Em experiência',rows.filter(p=>p.state==='trial').length],['Expirados',rows.filter(p=>p.state==='expired').length],['Planos disponíveis',plans.filter(p=>p.active).length]]){const m=node('div',label,'metric');m.append(node('strong',String(n)));area.append(m);}}
-async function restore(){const u=await SE7.ready();$('login').hidden=!!u;$('logout').hidden=!u;if(!u)return;const s=await SE7.api('session');if(s.role==='master'){previewPartnerId=new URLSearchParams(location.search).get('preview');if(previewPartnerId){$('partner').hidden=false;await partner();setupWorkspace('parceiro');}else{$('master').hidden=false;await master();setupWorkspace('master');refreshMasterOverview(window.partnerMasterData.rows,window.partnerMasterData.plans);}}else if(s.role==='parceiro'){$('partner').hidden=false;await partner();setupWorkspace('parceiro');}else throw Error('Conta sem acesso ao painel de parceiros.');}
+async function restore(){const u=await SE7.ready();$('login').hidden=!!u;$('logout').hidden=!u;if(!u)return;const s=await SE7.api('session');if(s.role==='master'){previewPartnerId=new URLSearchParams(location.search).get('preview');if(previewPartnerId){$('partner').hidden=false;await partner();setupWorkspace('parceiro');}else{$('master').hidden=false;await master();setupWorkspace('master');refreshMasterOverview(window.partnerMasterData.rows,window.partnerMasterData.plans);}}else if(s.role==='parceiro'){await watchPartnerMaintenance();}else throw Error('Conta sem acesso ao painel de parceiros.');}
 $('loginForm').onsubmit=e=>{e.preventDefault();run(async()=>{const f=new FormData(e.target);await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL);await firebase.auth().signInWithEmailAndPassword(f.get('email'),f.get('password'));location.reload();});};
 $('logout').onclick=()=>run(async()=>{await firebase.auth().signOut();location.reload();});
 $('create').onsubmit=e=>{e.preventDefault();run(async()=>{const f=Object.fromEntries(new FormData(e.target));await api('create',f);e.target.reset();$('partner-create-dialog')?.close();await master();status.textContent='Parceiro cadastrado.';});};
