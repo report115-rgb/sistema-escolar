@@ -238,6 +238,29 @@ function setupWorkspace(role){
 const maintenanceDate=new Intl.DateTimeFormat('pt-BR',{
  timeZone:'America/Fortaleza',dateStyle:'short',timeStyle:'short'
 });
+function confirmMaintenance({title,description,scope,action}){
+ return new Promise(resolve=>{
+  const dialog=node('dialog','','partner-confirm');
+  dialog.setAttribute('aria-labelledby','partner-confirm-title');
+  dialog.setAttribute('aria-describedby','partner-confirm-description');
+  const icon=node('i','','fa-solid fa-screwdriver-wrench partner-confirm-icon');
+  icon.setAttribute('aria-hidden','true');
+  const heading=node('h2',title);heading.id='partner-confirm-title';
+  const detail=node('p',description,'muted');detail.id='partner-confirm-description';
+  const form=node('form','','partner-confirm-actions');form.method='dialog';
+  const cancel=node('button','Cancelar','partner-secondary');cancel.value='cancel';cancel.autofocus=true;
+  const accept=node('button',action);accept.value='accept';
+  form.append(cancel,accept);
+  dialog.append(icon,heading,node('p',scope,'partner-confirm-scope'),detail,form);
+  dialog.addEventListener('close',()=>{
+   const accepted=dialog.returnValue==='accept';
+   dialog.remove();
+   resolve(accepted);
+  },{once:true});
+  document.body.append(dialog);
+  dialog.showModal();
+ });
+}
 async function maintenancePanel(target){
  const {rows}=await api('maintenance-list');
  const partners=window.partnerMasterData.rows;
@@ -263,12 +286,25 @@ async function maintenancePanel(target){
   event.preventDefault();
   run(async()=>{
    if(save.disabled)return;
-   if(rows.some(row=>row.scope===scope.value)&&!confirm('Substituir a manutenção atual desta abrangência?'))return;
-   if(mode.value!=='scheduled'&&!confirm('Ativar o bloqueio imediatamente para '+scope.selectedOptions[0].text+'?'))return;
+   const request={scope:scope.value,immediate:mode.value==='immediate',
+    indefinite:mode.value==='indefinite',startsAt:start.value,endsAt:end.value};
+   const name=scope.selectedOptions[0].text;
+   const replacing=rows.some(row=>row.scope===request.scope);
+   const startsNow=request.immediate||request.indefinite;
    save.disabled=true;
    try{
-    await api('maintenance-save',{scope:scope.value,immediate:mode.value==='immediate',
-     indefinite:mode.value==='indefinite',startsAt:start.value,endsAt:end.value});
+    if(startsNow||replacing){
+     const detail=request.indefinite?'O acesso será bloqueado agora até a liberação pelo Master.'
+      :startsNow?'O acesso será bloqueado agora e voltará no horário informado.'
+      :'O novo período substituirá a manutenção já registrada.';
+     const accepted=await confirmMaintenance({
+      title:startsNow?'Ativar bloqueio?':'Substituir manutenção?',
+      description:replacing&&startsNow?detail+' A manutenção atual será substituída.':detail,
+      scope:name,action:startsNow?'Ativar bloqueio':'Substituir'
+     });
+     if(!accepted)return;
+    }
+    await api('maintenance-save',request);
     await maintenancePanel(target);
     status.textContent='Manutenção salva.';
    }finally{save.disabled=false;}
@@ -282,7 +318,11 @@ async function maintenancePanel(target){
   item.append(node('strong',name+' · '+(row.active?'Em andamento':'Agendada')),
    node('p',maintenanceDate.format(new Date(row.startsAt))+' até '+(row.endsAt?maintenanceDate.format(new Date(row.endsAt)):'liberação manual')),
    button(row.active?'Encerrar manutenção':'Cancelar agendamento',async()=>{
-    if(!confirm('Remover esta manutenção?'))return;
+    const action=row.active?'Encerrar manutenção':'Cancelar agendamento';
+    if(!await confirmMaintenance({
+     title:action+'?',scope:name,action,
+     description:row.active?'O bloqueio desta manutenção será removido.':'O bloqueio previsto para este período será cancelado.'
+    }))return;
     await api('maintenance-cancel',{scope:row.scope});
     await maintenancePanel(target);
    }));
