@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {financeFixture} from './finance-fixture.mjs';
+import {partnerAction,partnerIdentity} from '../server/eja-partners.mjs';
+import {includedOperators,operatorCollection} from '../server/eja-partner-operators.mjs';
+import {partnerSlotsWebhook} from '../server/eja-partner-slots.mjs';
+
+test('titular tem franquia própria; adicional libera somente após confirmação do Pix',async t=>{
+ const db=financeFixture(),owner={uid:'parceiro_a',role:'parceiro'};
+ const auth={createUser:async()=>{},deleteUser:async()=>{}};
+ db.data.set('se7EjaPartners/'+owner.uid,{name:'Parceiro A',active:true,state:'active',mode:'prova-unica',planId:'plano',licenseEndsAt:'2099-01-01',studentLimit:20});
+ db.data.set('se7EjaPartnerPlans/plano',{operatorMonthlyCents:1500});
+ assert.deepEqual(['both','modular','prova-unica'].map(includedOperators),[4,3,2]);
+ const api=(action,data={})=>partnerAction(db,auth,{action:'eja-partner-'+action,...data},owner);
+ for(let i=1;i<=3;i++){
+  const result=await api('operators-create',{name:'Operador '+i,email:'op'+i+'@example.test',password:'Senha-Mock1234'});
+  assert.equal(result.requiresPayment,i===3);
+ }
+ const {rows}=await api('operators-list');
+ assert.equal(rows.length,3);
+ const operator=await partnerIdentity(db,{uid:rows[0].id});
+ assert.equal(operator.uid,owner.uid);
+ await assert.rejects(partnerAction(db,auth,{action:'eja-partner-pricing-save'},operator),{status:403});
+ await assert.rejects(partnerAction(db,auth,{action:'eja-partner-operators-list'},operator),{status:403});
+ await assert.rejects(partnerIdentity(db,{uid:rows[2].id}),{status:403});
+
+ for(const [name,value] of Object.entries({ASAAS_ENABLED:'true',ASAAS_CREATE_ENABLED:'true',ASAAS_API_KEY:'mock',ASAAS_WEBHOOK_TOKEN:'mock'})){
+  const previous=process.env[name];process.env[name]=value;
+  t.after(()=>{if(previous===undefined)delete process.env[name];else process.env[name]=previous;});
+ }
+ let payment,requests=0;
+ t.mock.method(globalThis,'fetch',async(value,options)=>{
+  requests++;
+  const path=new URL(value).pathname;
+  if(path==='/v3/customers')return Response.json({data:[{id:'cus_mock',cpfCnpj:'52998224725',externalReference:'se7-partner:parceiro_a'}]});
+  if(path==='/v3/payments'&&options.method==='POST'){
+   const body=JSON.parse(options.body);assert.equal(body.value,15);
+   payment={...body,id:'pay_mock',status:'PENDING'};return Response.json(payment);
+  }
+  if(path.endsWith('/pixQrCode'))return Response.json({encodedImage:'',payload:'mock'});
+  assert.equal(path,'/v3/payments/pay_mock');
+  return Response.json(payment);
+ });
+ const payload={requestId:'op-month-1',operatorId:rows[2].id,cpfCnpj:'52998224725',operatorMonthlyCents:1500};
+ await assert.rejects(api('slots-buy',{...payload,operatorMonthlyCents:1}),{status:409});
+ assert.equal(requests,0);
+ assert.equal((await api('slots-buy',payload)).state,'pending');
+ assert.equal((await api('slots-buy',{...payload,requestId:'different-id'})).id,'op-month-1');
+ await assert.rejects(partnerIdentity(db,{uid:rows[2].id}),{status:403});
+ payment.status='CONFIRMED';
+ await partnerSlotsWebhook(db,{payment});
+ const key=operatorCollection+'/'+rows[2].id;
+ const until=db.data.get(key).paidUntil;
+ assert.equal((await partnerIdentity(db,{uid:rows[2].id})).uid,owner.uid);
+ await partnerSlotsWebhook(db,{payment});
+ assert.equal(db.data.get(key).paidUntil,until);
+ assert.equal(db.data.get('se7EjaPartners/'+owner.uid).studentLimit,20);
+ payment.status='REFUNDED';
+ await partnerSlotsWebhook(db,{payment});
+ await assert.rejects(partnerIdentity(db,{uid:rows[2].id}),{status:403});
+});
+
+test('logomarca pertence ao Master autenticado e rejeita formatos inválidos',async()=>{
+ const db=financeFixture(),master={uid:'master',role:'master'},action='eja-partner-brand-save';
+ const logo='data:image/webp;base64,'+Buffer.from('RIFF0000WEBP').toString('base64');
+ await assert.rejects(partnerAction(db,null,{action,logo:'data:image/svg+xml,test'},master),{status:400});
+ await assert.rejects(partnerAction(db,null,{action,logo},{uid:'parceiro_a',role:'parceiro'}),{status:403});
+ assert.deepEqual(await partnerAction(db,null,{action,logo},master),{logo});
+ assert.equal((await partnerAction(db,null,{action:'eja-partner-brand-get'},master)).logo,logo);
+});

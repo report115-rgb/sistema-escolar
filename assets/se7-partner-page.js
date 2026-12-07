@@ -14,7 +14,11 @@ async function master(){
  area.replaceChildren(node('h2','Planos comerciais'));
  function editor(p={}){
   const item=node('div','','item'),name=input('text',p.name,{maxlength:80}),price=input('number',p.monthlyCents==null?'':(p.monthlyCents/100).toFixed(2),{min:0,max:100000,step:0.01}),days=input('number',p.days||30,{min:1,max:366,step:1}),active=input('checkbox','');active.checked=p.active!==false;const mode=node('select','');for(const [v,t] of [['prova-unica','EJA Prova Única'],['modular','EJA Modular'],['both','EJA Completo']])mode.append(new Option(t,v));mode.value=p.mode||'both';const limit=input('number',p.studentLimit??'',{min:1,max:100000,step:1}),extra=input('number',p.extraCents==null?'':(p.extraCents/100).toFixed(2),{min:0.01,max:100000,step:0.01});
-  item.append(field('Nome do plano',name),field('Valor por período (R$)',price),field('Vigência em dias',days),field('Modalidade',mode),field('Franquia acumulativa de alunos',limit),field('Valor por vaga adicional (R$)',extra),field('Disponível',active),button(p.id?'Salvar plano':'Cadastrar plano',async()=>{if(!name.value.trim()||!price.value||!price.checkValidity()||!days.checkValidity())throw Error('Preencha os campos do plano.');await api('plan-save',{...(p.id?{id:p.id}:{}),name:name.value,monthlyCents:Math.round(Number(price.value)*100),days:Number(days.value),mode:mode.value,studentLimit:Number(limit.value),extraCents:Math.round(Number(extra.value)*100),active:active.checked});await master();}));return item;
+  const operatorPrice=input('number',p.operatorMonthlyCents?p.operatorMonthlyCents/100:'',{min:0.01,max:100000,step:0.01});
+  const included=node('p','','muted');
+  const showIncluded=()=>{included.textContent=({both:4,modular:3,'prova-unica':2})[mode.value]+' usuários incluídos, além do titular.';};
+  mode.addEventListener('change',showIncluded);showIncluded();
+  item.append(field('Nome do plano',name),field('Valor por período (R$)',price),field('Vigência em dias',days),field('Modalidade',mode),field('Franquia acumulativa de alunos',limit),field('Valor por vaga adicional (R$)',extra),field('Mensalidade por usuário extra (R$)',operatorPrice),included,field('Disponível',active),button(p.id?'Salvar plano':'Cadastrar plano',async()=>{if(!name.value.trim()||!price.value||!price.checkValidity()||!days.checkValidity()||!operatorPrice.checkValidity())throw Error('Preencha os campos do plano.');await api('plan-save',{...(p.id?{id:p.id}:{}),name:name.value,monthlyCents:Math.round(Number(price.value)*100),days:Number(days.value),mode:mode.value,studentLimit:Number(limit.value),extraCents:Math.round(Number(extra.value)*100),operatorMonthlyCents:Math.round(Number(operatorPrice.value)*100),active:active.checked});await master();}));return item;
  }
  const addPlan=node('details','');addPlan.append(node('summary','+ Cadastrar plano'),editor());area.append(addPlan);for(const p of plans){const entry=node('details','');entry.append(node('summary',p.name+' · '+money(p.monthlyCents)+' / '+p.days+' dias · '+(p.studentLimit??'—')+' vagas · adicional '+money(p.extraCents)),editor(p));area.append(entry);}
  $('companies').replaceChildren(node('h2','Parceiros cadastrados'));
@@ -202,7 +206,8 @@ function quotaVisual(target,p){
  const stats=node('div','','quota-stats');for(const [label,value,cls] of [['Contratadas',p.capacity,''],['Utilizadas',p.used,''],['Disponíveis',p.remaining,'remaining']]){const item=node('div','',cls);item.append(node('span',label),node('strong',String(value??'—')));stats.append(item);}target.append(stats);
  const percent=p.capacity?Math.min(100,Math.max(0,Math.round(p.used/p.capacity*100))):0;const track=node('div','','quota-track');track.setAttribute('role','progressbar');track.setAttribute('aria-label','Franquia utilizada');track.setAttribute('aria-valuemin','0');track.setAttribute('aria-valuemax','100');track.setAttribute('aria-valuenow',String(percent));const fill=node('div','','quota-fill');fill.style.width=percent+'%';fill.dataset.level=percent>=100?'full':percent>=80?'warning':'normal';track.append(fill);target.append(track);const foot=node('div','','quota-foot');foot.append(node('span',percent+'% da franquia utilizada'),node('span',money(p.extraCents)+' / vaga extra'));target.append(foot);
 }
-async function partner(){const {profile:p,rows}=await partnerApi('dashboard');demoProfile=p.isDemo===true;$('welcome').textContent='Bem-vindo(a), '+p.name;$('license').textContent=(labels[p.state]||p.state)+(p.state==='trial'?' até '+date(p.trialEndsAt):p.licenseEndsAt?' · Vigência até '+date(p.licenseEndsAt):'');let info=$('partner-plan');if(!info){info=node('section','');info.id='partner-plan';$('license').after(info);}const details=node('div','');info.replaceChildren(node('h3','Meu plano'),node('p',(p.plan||'Sem plano comercial')+' · '+money(p.monthlyCents)),button('Histórico de licenças',()=>history(null,details)),details);$('demo').hidden=p.state!=='trial'&&!demoProfile;$('real').hidden=p.state!=='active';$('partner-enroll').disabled=!demoProfile&&(!!previewPartnerId||p.remaining===0);$('copy').disabled=!demoProfile&&(p.remaining===0||!!previewPartnerId);$('partner-share').disabled=$('copy').disabled;$('enrollment-note').textContent=demoProfile?'Modo de teste: explore a ficha e o link. Nenhum cadastro real ou cobrança será criado.':p.remaining===0?'Limite atingido. Adquira novas vagas para matricular.':'Matrículas vinculadas exclusivamente à sua empresa. Os recebimentos reais dependem da ativação financeira.';if(demoProfile){$('demo').querySelector('p').textContent='Ambiente demonstrativo: matrículas fictícias, sem cobranças reais.';for(const id of ['single','modular'])$(id).disabled=p.remaining===0;}let quotaBox=$('partner-quota');if(!quotaBox){quotaBox=node('section','');quotaBox.id='partner-quota';$('metrics').before(quotaBox);}quotaBox.hidden=p.state!=='active';quotaBox.replaceChildren();quotaVisual(quotaBox,p);if(p.remaining===0)quotaBox.append(node('p','Limite atingido. Novas matrículas bloqueadas.','quota-alert full'));else if(p.capacity&&p.used/p.capacity>=.8)quotaBox.append(node('p','Atenção: você está próximo do limite contratado.','quota-alert warning'));if(p.state==='active'&&p.extraCents>0){const h=node('div','');const purchase=button(demoProfile?'Simular ampliação de vagas':'Adquirir novas vagas',async()=>slotDialog(p));if(previewPartnerId&&!demoProfile){purchase.disabled=true;purchase.title='Operação financeira indisponível na visualização Master';}const actions=node('div','','quota-actions');actions.append(purchase,button('Histórico de compras',()=>slotHistory(h)));quotaBox.append(actions,h);}$('link').value=location.origin+'/app-aluno.html?matricula=eja&parceiro='+encodeURIComponent(p.id)+(demoProfile?'&demonstracao=1':'');$('metrics').replaceChildren();for(const [label,val] of [['Matrículas exibidas',rows.length],['Alunos ativos',rows.filter(r=>r.status==='Ativo').length],['Prova Única',rows.filter(r=>r.mode==='prova-unica').length],['Modular',rows.filter(r=>r.mode==='modular').length],['Concluídos',rows.filter(r=>r.status==='Concluído').length]]){const m=node('div',label,'metric');m.append(node('strong',String(val)));$('metrics').append(m);}$('students').replaceChildren();for(const r of rows){const item=node('div',r.name+' · '+(r.mode==='prova-unica'?'Prova Única':r.mode==='modular'?'Modular':r.courseName||'EJA')+' · '+r.status,'item');if(p.state==='active'){const button=node('button','Acompanhar');button.onclick=()=>run(async()=>{const d=await partnerApi('student',{id:r.id});const detail=node('div','','item');detail.append(node('p','Financeiro: '+(d.paymentState||'Não informado')),node('p','Avaliação: '+(d.examState||'Não iniciada')),node('p','Nota: '+(d.grade??'—')),node('p','Agendamento: '+(d.examDate||'—')));if(!demoProfile&&!previewPartnerId){const finance=node('div','','item');finance.append(node('h3','Cobranças da instituição'));const {rows:charges}=await partnerApi('charges-list',{studentId:r.id});if(!charges.length)finance.append(node('p','Nenhuma cobrança individual registrada.','muted'));for(const c of charges){const line=node('div','','item');line.append(node('p','Parcela '+c.term+' · '+money(c.amountCents)+' · '+c.dueDate+' · '+c.state));if(c.invoiceUrl){const a=node('a','Abrir cobrança');a.href=c.invoiceUrl;a.target='_blank';a.rel='noopener noreferrer';line.append(a);}if(c.state!=='reserved')line.append(button('Consultar pagamento',async()=>{await partnerApi('charges-sync',{studentId:r.id,chargeId:c.id});await partner();}));finance.append(line);}detail.append(finance);}for(const s of d.subjects)detail.append(node('p',s.subjectId+' · '+s.status+' · '+(s.grade??'—')));item.querySelector('.detail')?.remove();detail.classList.add('detail');item.append(detail);});item.append(button);}$('students').append(item);}if(!rows.length)$('students').append(node('p','Nenhum aluno para exibir.','muted'));}
+let operationalPartner=false,partnerStaffAvailable=false;
+async function partner(){const {profile:p,rows}=await partnerApi('dashboard');operationalPartner=p.isOperator===true;partnerStaffAvailable=!previewPartnerId&&!p.isDemo&&p.state==='active'&&!operationalPartner;demoProfile=p.isDemo===true;$('welcome').textContent='Bem-vindo(a), '+p.name;$('license').textContent=(labels[p.state]||p.state)+(p.state==='trial'?' até '+date(p.trialEndsAt):p.licenseEndsAt?' · Vigência até '+date(p.licenseEndsAt):'');let info=$('partner-plan');if(!info){info=node('section','');info.id='partner-plan';$('license').after(info);}const details=node('div','');info.replaceChildren(node('h3','Meu plano'),node('p',(p.plan||'Sem plano comercial')+' · '+money(p.monthlyCents)),button('Histórico de licenças',()=>history(null,details)),details);$('demo').hidden=p.state!=='trial'&&!demoProfile;$('real').hidden=p.state!=='active';$('partner-enroll').disabled=!demoProfile&&(!!previewPartnerId||p.remaining===0);$('copy').disabled=!demoProfile&&(p.remaining===0||!!previewPartnerId);$('partner-share').disabled=$('copy').disabled;$('enrollment-note').textContent=demoProfile?'Modo de teste: explore a ficha e o link. Nenhum cadastro real ou cobrança será criado.':p.remaining===0?'Limite atingido. Adquira novas vagas para matricular.':'Matrículas vinculadas exclusivamente à sua empresa. Os recebimentos reais dependem da ativação financeira.';if(demoProfile){$('demo').querySelector('p').textContent='Ambiente demonstrativo: matrículas fictícias, sem cobranças reais.';for(const id of ['single','modular'])$(id).disabled=p.remaining===0;}let quotaBox=$('partner-quota');if(!quotaBox){quotaBox=node('section','');quotaBox.id='partner-quota';$('metrics').before(quotaBox);}quotaBox.hidden=p.state!=='active';quotaBox.replaceChildren();quotaVisual(quotaBox,p);if(p.remaining===0)quotaBox.append(node('p','Limite atingido. Novas matrículas bloqueadas.','quota-alert full'));else if(p.capacity&&p.used/p.capacity>=.8)quotaBox.append(node('p','Atenção: você está próximo do limite contratado.','quota-alert warning'));if(p.state==='active'&&p.extraCents>0&&!operationalPartner){const h=node('div','');const purchase=button(demoProfile?'Simular ampliação de vagas':'Adquirir novas vagas',async()=>slotDialog(p));if(previewPartnerId&&!demoProfile){purchase.disabled=true;purchase.title='Operação financeira indisponível na visualização Master';}const actions=node('div','','quota-actions');actions.append(purchase,button('Histórico de compras',()=>slotHistory(h)));quotaBox.append(actions,h);}$('link').value=location.origin+'/app-aluno.html?matricula=eja&parceiro='+encodeURIComponent(p.id)+(demoProfile?'&demonstracao=1':'');$('metrics').replaceChildren();for(const [label,val] of [['Matrículas exibidas',rows.length],['Alunos ativos',rows.filter(r=>r.status==='Ativo').length],['Prova Única',rows.filter(r=>r.mode==='prova-unica').length],['Modular',rows.filter(r=>r.mode==='modular').length],['Concluídos',rows.filter(r=>r.status==='Concluído').length]]){const m=node('div',label,'metric');m.append(node('strong',String(val)));$('metrics').append(m);}$('students').replaceChildren();for(const r of rows){const item=node('div',r.name+' · '+(r.mode==='prova-unica'?'Prova Única':r.mode==='modular'?'Modular':r.courseName||'EJA')+' · '+r.status,'item');if(p.state==='active'){const button=node('button','Acompanhar');button.onclick=()=>run(async()=>{const d=await partnerApi('student',{id:r.id});const detail=node('div','','item');detail.append(node('p','Financeiro: '+(d.paymentState||'Não informado')),node('p','Avaliação: '+(d.examState||'Não iniciada')),node('p','Nota: '+(d.grade??'—')),node('p','Agendamento: '+(d.examDate||'—')));if(!demoProfile&&!previewPartnerId&&!operationalPartner){const finance=node('div','','item');finance.append(node('h3','Cobranças da instituição'));const {rows:charges}=await partnerApi('charges-list',{studentId:r.id});if(!charges.length)finance.append(node('p','Nenhuma cobrança individual registrada.','muted'));for(const c of charges){const line=node('div','','item');line.append(node('p','Parcela '+c.term+' · '+money(c.amountCents)+' · '+c.dueDate+' · '+c.state));if(c.invoiceUrl){const a=node('a','Abrir cobrança');a.href=c.invoiceUrl;a.target='_blank';a.rel='noopener noreferrer';line.append(a);}if(c.state!=='reserved')line.append(button('Consultar pagamento',async()=>{await partnerApi('charges-sync',{studentId:r.id,chargeId:c.id});await partner();}));finance.append(line);}detail.append(finance);}for(const s of d.subjects)detail.append(node('p',s.subjectId+' · '+s.status+' · '+(s.grade??'—')));item.querySelector('.detail')?.remove();detail.classList.add('detail');item.append(detail);});item.append(button);}$('students').append(item);}if(!rows.length)$('students').append(node('p','Nenhum aluno para exibir.','muted'));}
 let commercialLogo='',masterBell;
 function showCommercialLogo(target,logo){
  target.replaceChildren();
@@ -309,15 +314,22 @@ function setupWorkspace(role){
  if(isMaster||previewPartnerId){accountMenu.append(link('/','Voltar à Matriz','house'));$('logout').hidden=true;}else{accountMenu.append($('logout'));}
  account.append(avatar,accountMenu);header.append(account);avatar.onclick=()=>{accountMenu.hidden=!accountMenu.hidden;avatar.setAttribute('aria-expanded',String(!accountMenu.hidden));};document.addEventListener('click',e=>{if(!account.contains(e.target)){accountMenu.hidden=true;avatar.setAttribute('aria-expanded','false');}});
  if(previewPartnerId){const banner=node('p',demoProfile?'Visualizando como Master · Ambiente de teste sem cobranças reais.':'Visualizando como Master · Somente consulta. Operações reais desativadas.','partner-preview');main.insertBefore(banner,host);if(!demoProfile)for(const id of ['single','modular'])$(id).disabled=true;}
- const groups=isMaster?[['overview','Visão geral','chart-pie'],['companies','Parceiros cadastrados','users'],['commercial-plans','Planos comerciais','clipboard-list'],['partner-maintenance','Manutenção programada','screwdriver-wrench'],['commercial-settings','Configurações','gear']]:[['overview','Visão geral','chart-pie'],['students','Meus alunos','graduation-cap'],['partner-plan','Meu plano','clipboard-list'],['partner-settings','Configurações','gear']];
+ let groups=isMaster?[['overview','Visão geral','chart-pie'],['companies','Parceiros cadastrados','users'],['commercial-plans','Planos comerciais','clipboard-list'],['partner-maintenance','Manutenção programada','screwdriver-wrench'],['commercial-settings','Configurações','gear']]:[['overview','Visão geral','chart-pie'],['students','Meus alunos','graduation-cap'],['partner-plan','Meu plano','clipboard-list'],['partner-settings','Configurações','gear']];
+ if(operationalPartner)groups=groups.filter(([id])=>['overview','students'].includes(id));
+ if(partnerStaffAvailable)groups.push(['partner-operators','Usuários e acessos','users']);
  const overview=node('div','','partner-content');overview.id='overview';const panels=new Map();
  if(isMaster){const form=$('create'),dlg=node('dialog','');dlg.id='partner-create-dialog';const close=button('Fechar',async()=>dlg.close());close.className='partner-secondary';dlg.append(node('h2','Cadastrar parceiro'),form,close);document.body.append(dlg);dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close();});const action=button('+ Cadastrar parceiro',async()=>dlg.showModal());action.classList.add('consultant-button');const company=$('companies'),wrapper=node('div','','partner-content');company.before(wrapper);wrapper.append(action,company);const metrics=node('div','','grid');metrics.id='master-metrics';overview.append(metrics);host.prepend(overview);panels.set('companies',[wrapper]);const maintenance=node('section','','partner-content');maintenance.id='partner-maintenance';const settings=node('section','','partner-content');settings.id='commercial-settings';host.append(maintenance,settings);
  accountMenu.prepend(button('Configurações',async()=>{select('commercial-settings');accountMenu.hidden=true;avatar.setAttribute('aria-expanded','false');}));
  masterBell=mountMaintenanceBell(header,()=>select('partner-maintenance'));
  }
- else{const heading=$('students').previousElementSibling;overview.append($('partner-quota'),$('real'),$('metrics'),$('demo'));const wrapper=node('div','','partner-content');host.insertBefore(overview,heading||$('students'));host.insertBefore(wrapper,heading||$('students'));if(heading?.tagName==='H2')wrapper.append(heading);wrapper.append($('students'));panels.set('students',[wrapper]);const settings=node('section','','partner-content');settings.id='partner-settings';settings.hidden=true;host.append(settings);const config=button('Configurações',async()=>{select('partner-settings');accountMenu.hidden=true;});accountMenu.prepend(config);}
+ else{const heading=$('students').previousElementSibling;overview.append($('partner-quota'),$('real'),$('metrics'),$('demo'));const wrapper=node('div','','partner-content');host.insertBefore(overview,heading||$('students'));host.insertBefore(wrapper,heading||$('students'));if(heading?.tagName==='H2')wrapper.append(heading);wrapper.append($('students'));panels.set('students',[wrapper]);const settings=node('section','','partner-content');settings.id='partner-settings';settings.hidden=true;host.append(settings);const config=button('Configurações',async()=>{select('partner-settings');accountMenu.hidden=true;});if(!operationalPartner)accountMenu.prepend(config);else $('partner-plan').hidden=true;
+ if(partnerStaffAvailable){
+  const staff=node('section','','partner-content');staff.id='partner-operators';host.append(staff);
+  accountMenu.prepend(button('Usuários e acessos',async()=>{select('partner-operators');accountMenu.hidden=true;avatar.setAttribute('aria-expanded','false');}));
+ }
+ }
  for(const [id,label,ico] of groups){const b=node('button','');b.type='button';b.dataset.tab=id;b.append(icon(ico),document.createTextNode(label));nav.append(b);}
- function select(id){for(const [key] of groups){for(const p of panels.get(key)||[$(key)])if(p)p.hidden=key!==id;}for(const b of nav.children){const active=b.dataset.tab===id;b.classList.toggle('selected',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}main.querySelector('h1').textContent=groups.find(g=>g[0]===id)?.[1]||'Parceiros EJA';if(!isMaster){$('welcome').hidden=true;$('license').hidden=id!=='overview';}if(id==='commercial-settings')brandSettings($('commercial-settings'),avatar);if(id==='partner-maintenance')run(()=>maintenancePanel($('partner-maintenance')));if(id==='partner-settings')run(()=>settingsPanel($('partner-settings')));menu(false);}
+ function select(id){for(const [key] of groups){for(const p of panels.get(key)||[$(key)])if(p)p.hidden=key!==id;}for(const b of nav.children){const active=b.dataset.tab===id;b.classList.toggle('selected',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}main.querySelector('h1').textContent=groups.find(g=>g[0]===id)?.[1]||'Parceiros EJA';if(!isMaster){$('welcome').hidden=true;$('license').hidden=id!=='overview';}if(id==='partner-operators')run(()=>operatorsPanel($('partner-operators')));if(id==='commercial-settings')brandSettings($('commercial-settings'),avatar);if(id==='partner-maintenance')run(()=>maintenancePanel($('partner-maintenance')));if(id==='partner-settings')run(()=>settingsPanel($('partner-settings')));menu(false);}
  nav.onclick=e=>{const b=e.target.closest('button[data-tab]');if(b)select(b.dataset.tab);};select('overview');
 }
 const maintenanceDate=new Intl.DateTimeFormat('pt-BR',{
@@ -479,6 +491,79 @@ async function watchPartnerMaintenance(){
  setInterval(tick,30000);
  document.addEventListener('visibilitychange',tick);
  await check();
+}
+async function operatorPixDialog(person,monthlyCents,onPaid){
+ const dialog=node('dialog','','slot-dialog');
+ dialog.setAttribute('aria-label','Mensalidade do usuário adicional');
+ const tax=input('text','',{maxlength:18,placeholder:'CPF ou CNPJ do pagador'});
+ const result=node('div','');
+ let requestId=person.orderId||crypto.randomUUID();
+ let exists=!!person.orderId;
+ const generate=button(person.orderId?'Consultar pagamento':'Gerar Pix',async()=>{
+  const order=exists?await api('slots-status',{requestId}):
+   await api('slots-buy',{requestId,operatorId:person.id,operatorMonthlyCents:monthlyCents,cpfCnpj:tax.value});
+  requestId=order.id;
+  exists=true;
+  if(order.state==='paid'){dialog.close();await onPaid();return;}
+  result.replaceChildren(node('p',order.state==='review'?'Cobrança em revisão. Consulte a equipe financeira.':'Aguardando confirmação do Pix.'));
+  generate.textContent='Consultar pagamento';
+  if(order.pix){
+   const image=node('img','','slot-qr');image.alt='QR Code Pix';
+   image.src='data:image/png;base64,'+order.pix.encodedImage;
+   result.append(image,field('Pix Copia e Cola',input('text',order.pix.payload,{readonly:''})),
+    button('Copiar Pix',()=>navigator.clipboard.writeText(order.pix.payload)));
+  }
+ });
+ dialog.append(node('h2','Mensalidade do usuário adicional'),node('p',person.name+' · '+money(monthlyCents)+' por 30 dias.'),
+  result);
+ if(!exists)dialog.append(field('CPF ou CNPJ do pagador',tax));
+ const actions=node('div','','commercial-inline-actions');
+ actions.append(button('Fechar',async()=>dialog.close()),generate);
+ dialog.append(actions);document.body.append(dialog);
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ dialog.showModal();
+}
+async function operatorsPanel(target){
+ const {rows,included,monthlyCents}=await partnerApi('operators-list');
+ const count=rows.filter(row=>!row.extra).length;
+ const form=node('form','','maintenance-form');
+ const name=input('text','',{required:'',minlength:3,maxlength:120});
+ const email=input('email','',{required:'',maxlength:200});
+ const password=input('password','',{required:'',minlength:8,autocomplete:'new-password'});
+ const submit=node('button','Cadastrar usuário operacional');submit.type='submit';
+ const label=count<included?'Acesso incluído no plano':'Usuário extra, com ativação após pagamento';
+ form.append(field('Nome',name),field('E-mail',email),field('Senha inicial',password),node('p',label,'muted'),submit);
+ form.onsubmit=event=>{
+  event.preventDefault();
+  run(async()=>{
+   if(submit.disabled)return;
+   submit.disabled=true;
+   try{
+    await partnerApi('operators-create',{name:name.value,email:email.value,password:password.value});
+    await operatorsPanel(target);
+    status.textContent='Usuário cadastrado.';
+   }finally{password.value='';submit.disabled=false;}
+  });
+ };
+ const list=node('div','');
+ list.append(node('h2','Usuários cadastrados'));
+ for(const person of rows){
+  const item=node('div','','item');
+  const state=person.extra?(person.active?'Ativo até '+date(person.paidUntil):'Aguardando pagamento'):'Incluído no plano';
+  item.append(node('strong',person.name),node('p',person.email+' · '+state));
+  if(person.extra&&(monthlyCents||person.orderId))item.append(button(person.orderId?'Consultar Pix':person.active?'Renovar acesso':'Pagar mensalidade',async()=>{
+   await operatorPixDialog(person,monthlyCents,()=>operatorsPanel(target));
+  }));
+  const remove=button('Desativar acesso',async()=>{
+   if(!await confirmMaintenance({title:'Desativar acesso?',scope:person.name,description:'O usuário perderá o acesso ao painel do parceiro.',action:'Desativar'}))return;
+   await partnerApi('operators-remove',{id:person.id});
+   await operatorsPanel(target);
+  });
+  remove.className='partner-secondary';item.append(remove);list.append(item);
+ }
+ if(!rows.length)list.append(node('p','Nenhum usuário operacional cadastrado.','muted'));
+ target.replaceChildren(node('h2','Usuários e acessos'),node('p',count+' de '+included+' acessos incluídos usados. O titular tem acesso próprio.','muted'),
+  node('p',monthlyCents?'Usuário adicional: '+money(monthlyCents)+' por 30 dias, com renovação via Pix.':'Preço de usuário adicional ainda não definido pela gestão comercial.','muted'),form,list);
 }
 function refreshMasterOverview(rows,plans){
  const area=$('master-metrics');if(!area)return;

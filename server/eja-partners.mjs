@@ -1,3 +1,4 @@
+import {operatorAction,operatorCollection,operatorEnabled,operatorOperationAllowed} from './eja-partner-operators.mjs';
 import {assertPartnerAvailable,maintenanceAction} from './eja-partner-maintenance.mjs';
 import {integrationAction,partnerChargeAction,partnerPaymentSchedule} from './eja-partner-asaas.mjs';
 import {slotAction} from './eja-partner-slots.mjs';
@@ -23,6 +24,13 @@ export function partnerAccess(profile,now=Date.now()){
  return 'expired';
 }
 export async function partnerIdentity(db,user){
+ if(user.uid.startsWith('parceiro_operador_')){
+  const membership=(await db.collection(operatorCollection).doc(user.uid).get()).data();
+  if(!membership?.enabled)fail(403,'Acesso do colaborador desativado.');
+  const profile=(await db.collection(collection).doc(validId(membership.partnerId)).get()).data();
+  if(!profile||profile.isDemo||partnerAccess(profile)!=='active'||!operatorEnabled(membership,profile))fail(403,'Acesso do colaborador indisponível. Procure o titular.');
+  return {...user,uid:membership.partnerId,operatorUid:user.uid,role:'parceiro',profile};
+ }
  const profile=(await db.collection(collection).doc(user.uid).get()).data();
  if(!profile)fail(403,'Parceiro não cadastrado.');
  return {...user,role:'parceiro',profile};
@@ -30,6 +38,7 @@ export async function partnerIdentity(db,user){
 function view(id,p){return {id,name:p.name,email:p.email,state:partnerAccess(p),trialEndsAt:p.trialEndsAt||null,plan:p.plan||'',planId:p.planId||null,licenseEndsAt:p.licenseEndsAt||null,monthlyCents:p.monthlyCents??null,active:p.active===true,isDemo:p.isDemo===true};}
 export async function partnerAction(db,auth,b,u){
  const action=b.action;
+ if(u.operatorUid&&!operatorOperationAllowed(action))fail(403,'Operação exclusiva do titular da conta.');
  if(b.previewPartnerId!==undefined){if(u.role!=='master')fail(403,'Visualização exclusiva do Master.');if(!['eja-partner-maintenance-status','eja-partner-dashboard','eja-partner-student','eja-partner-license-history','eja-partner-slots-history','eja-partner-demo-expand','eja-partner-demo-add','eja-partner-demo-enroll','eja-partner-profile-get','eja-partner-profile-save','eja-partner-pricing-get','eja-partner-pricing-save','eja-partner-asaas-get','eja-partner-asaas-simulate'].includes(action))fail(403,'Visualização somente para consulta.');const id=validId(b.previewPartnerId);const profile=(await db.collection(collection).doc(id).get()).data();if(!profile)fail(404,'Parceiro não encontrado.');if(['eja-partner-demo-expand','eja-partner-demo-add','eja-partner-demo-enroll','eja-partner-profile-save','eja-partner-pricing-save','eja-partner-asaas-simulate'].includes(action)&&profile.isDemo!==true)fail(403,'Simulação exclusiva do cadastro de teste.');u={...u,uid:id,role:'parceiro',profile};}
  if(['eja-partner-brand-get','eja-partner-brand-save'].includes(action)){
   if(u.role!=='master')fail(403,'Configuração exclusiva do Master.');
@@ -48,6 +57,7 @@ export async function partnerAction(db,auth,b,u){
  }
  if(action.startsWith('eja-partner-maintenance-'))return maintenanceAction(db,b,u);
  if(u.role==='parceiro')await assertPartnerAvailable(db,u.uid);
+ if(action.startsWith('eja-partner-operators-'))return operatorAction(db,auth,b,u,partnerAccess);
  if(action.startsWith('eja-partner-charges-'))return partnerChargeAction(db,b,u);
  if(action.startsWith('eja-partner-asaas-'))return integrationAction(db,b,u,partnerAccess);
  if(['eja-partner-pricing-get','eja-partner-pricing-save'].includes(action)){
@@ -77,7 +87,7 @@ export async function partnerAction(db,auth,b,u){
  if(action.startsWith('eja-partner-slots-'))return slotAction(db,b,u,partnerAccess);
  if(action==='eja-partner-dashboard'){
   if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');
-  const p=(await db.collection(collection).doc(u.uid).get()).data(),profile=view(u.uid,p||{});
+  const p=(await db.collection(collection).doc(u.uid).get()).data(),profile={...view(u.uid,p||{}),isOperator:!!u.operatorUid};
   if(!['trial','active'].includes(profile.state))return {profile,rows:[]};
   if(profile.state==='trial'||p.isDemo===true){
    const rows=await db.collection(collection).doc(u.uid).collection('demoStudents').get();
@@ -143,8 +153,11 @@ export async function partnerAction(db,auth,b,u){
   if(name.length<2||!Number.isSafeInteger(monthlyCents)||monthlyCents<0||monthlyCents>10000000||!Number.isInteger(days)||days<1||days>366)fail(400,'Informe nome, valor em centavos e vigência de 1 a 366 dias.');
   const mode=b.mode,studentLimit=Number(b.studentLimit),extraCents=Number(b.extraCents);
   if(!['prova-unica','modular','both'].includes(mode)||!Number.isSafeInteger(studentLimit)||studentLimit<1||studentLimit>100000||!Number.isSafeInteger(extraCents)||extraCents<1||extraCents>10000000)fail(400,'Informe modalidade, franquia e preço adicional válidos.');
+  const operatorMonthlyCents=b.operatorMonthlyCents;
+  if(operatorMonthlyCents!==undefined&&(!Number.isSafeInteger(operatorMonthlyCents)||operatorMonthlyCents<0||operatorMonthlyCents>10000000))
+   fail(400,'Informe um valor mensal válido por usuário extra.');
   const ref=b.id?plans.doc(validId(b.id)):plans.doc();
-  await ref.set({name,monthlyCents,days,mode,studentLimit,extraCents,active:b.active!==false,updatedAt:new Date().toISOString(),updatedBy:u.uid},{merge:true});
+  await ref.set({name,monthlyCents,days,mode,studentLimit,extraCents,...(operatorMonthlyCents===undefined?{}:{operatorMonthlyCents}),active:b.active!==false,updatedAt:new Date().toISOString(),updatedBy:u.uid},{merge:true});
   return {id:ref.id};
  }
  if(action==='eja-partner-license-renew'){
