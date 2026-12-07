@@ -1,3 +1,4 @@
+import {monthlyAction} from './eja-partner-monthly.mjs';
 import {operatorAction,operatorCollection,operatorEnabled,operatorOperationAllowed} from './eja-partner-operators.mjs';
 import {assertPartnerAvailable,maintenanceAction} from './eja-partner-maintenance.mjs';
 import {integrationAction,partnerChargeAction,partnerPaymentSchedule} from './eja-partner-asaas.mjs';
@@ -36,7 +37,7 @@ export async function partnerIdentity(db,user){
  if(!profile)fail(403,'Parceiro não cadastrado.');
  return {...user,role:'parceiro',profile};
 }
-function view(id,p){return {id,name:p.name,email:p.email,state:partnerAccess(p),trialEndsAt:p.trialEndsAt||null,plan:p.plan||'',planId:p.planId||null,licenseEndsAt:p.licenseEndsAt||null,monthlyCents:p.monthlyCents??null,active:p.active===true,isDemo:p.isDemo===true};}
+function view(id,p){return {id,name:p.name,email:p.email,state:partnerAccess(p),trialEndsAt:p.trialEndsAt||null,plan:p.plan||'',planId:p.planId||null,licenseEndsAt:p.licenseEndsAt||null,monthlyCents:p.monthlyCents??null,active:p.active===true,isDemo:p.isDemo===true,commercialBillingEnabled:p.commercialBillingEnabled===true,commercialNextDue:p.commercialNextDue||null,commercialBillingIssue:p.commercialBillingIssue||null};}
 export async function partnerAction(db,auth,b,u){
  const action=b.action;
  if(u.operatorUid&&!operatorOperationAllowed(action))fail(403,'Operação exclusiva do titular da conta.');
@@ -58,6 +59,7 @@ export async function partnerAction(db,auth,b,u){
  }
  if(action.startsWith('eja-partner-maintenance-'))return maintenanceAction(db,b,u);
  if(u.role==='parceiro')await assertPartnerAvailable(db,u.uid);
+ if(action.startsWith('eja-partner-monthly-'))return monthlyAction(db,b,u);
  if(action.startsWith('eja-partner-operators-'))return operatorAction(db,auth,b,u,partnerAccess);
  if(action.startsWith('eja-partner-charges-'))return partnerChargeAction(db,b,u);
  if(action.startsWith('eja-partner-asaas-'))return integrationAction(db,b,u,partnerAccess);
@@ -98,7 +100,10 @@ export async function partnerAction(db,auth,b,u){
   const courseIds=[...new Set(rows.docs.map(d=>d.data().courseId).filter(Boolean))];
   const courses=new Map(await Promise.all(courseIds.map(async id=>[id,(await db.collection('courses').doc(validId(id)).get()).data()])));
   const result=rows.docs.map(d=>{const s=d.data(),course=courses.get(s.courseId);return {id:d.id,name:s.fullname||'',courseId:s.courseId||'',mode:course?.ejaMode||'',courseName:course?.name||'',status:s.status||'',enrollmentDate:s.enrollmentDate||'',academic:s.ejaResult?{approved:s.ejaResult.approved===true,grade:s.ejaResult.grade??null}:null,modularFinanceState:s.ejaModularFinanceState||''};});
-  return {profile:{...profile,...quota(p,Number.isSafeInteger(p.usedSlots)?p.usedSlots:rows.size)},rows:result};
+  const finance=p.commercialBillingEnabled?(await db.collection('se7EjaPartnerPlans').doc(validId(p.planId)).get()).data():null;
+  const capacity=quota(p,Number.isSafeInteger(p.usedSlots)?p.usedSlots:rows.size);
+  if(p.commercialBillingEnabled)capacity.extraCents=finance?.studentAdmissionCents||null;
+  return {profile:{...profile,...capacity},rows:result};
  }
  if(action==='eja-partner-student'){
   if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');

@@ -32,7 +32,7 @@ async function master(){
   updateExample();
   admission.append(node('h3','Adesão dos adicionais'),field('Taxa inicial por vaga extra (R$)',studentAdmission),
    field('Taxa inicial por usuário extra (R$)',operatorAdmission),example,
-   node('p','Configuração da próxima regra de cobrança. Salvar as taxas não gera boleto.','muted'));
+   node('p','Valores usados pelos parceiros com boleto consolidado ativo. Salvar as taxas não gera boleto.','muted'));
   const previous=node('details','','commercial-plan-addons');
   previous.append(node('summary','Valores do fluxo atual'),field('Compra de vaga extra (R$)',extra),
    field('Pix de 30 dias por usuário extra (R$)',operatorPrice));
@@ -57,6 +57,19 @@ async function master(){
  for(const p of rows){
   const item=node('div','','item');item.append(node('strong',p.name),node('p',p.email+' · '+(labels[p.state]||p.state)+' · '+(p.plan||'Sem plano')+' · '+money(p.monthlyCents)+' · Vencimento: '+date(p.licenseEndsAt||p.trialEndsAt)));
   const days=input('number',7,{min:1,max:90}),plan=node('select','');plan.setAttribute('aria-label','Plano comercial');plan.append(new Option('Selecione o plano',''));for(const x of plans.filter(x=>x.active))plan.append(new Option(x.name+' · '+money(x.monthlyCents)+' / '+x.days+' dias',x.id));if(p.planId)plan.value=p.planId;
+  if(!p.isDemo){
+   const billing=node('div','','item');
+   billing.append(node('p',p.commercialBillingEnabled?'Boleto consolidado ativo · próximo vencimento '+(p.commercialNextDue||'—'):'Boleto consolidado desativado'));
+   if(p.commercialBillingIssue)billing.append(node('p','Emissão pendente de conferência: '+p.commercialBillingIssue,'muted'));
+   billing.append(button(p.commercialBillingEnabled?'Pausar boleto automático':'Ativar boleto automático',async()=>{
+    const enabling=!p.commercialBillingEnabled;
+    if(!await confirmMaintenance({title:enabling?'Ativar boleto automático?':'Pausar boleto automático?',scope:p.name,
+     description:enabling?'O sistema emitirá a mensalidade em boleto no dia 10 após o período já pago. Compras antigas não serão somadas.':'As próximas emissões automáticas serão pausadas.',
+     action:enabling?'Ativar boleto':'Pausar'}))return;
+    await api('monthly-toggle',{id:p.id,enabled:enabling});await master();
+   }),button('Ver mensalidades',async()=>monthlyList(billing,p.id)));
+   item.append(billing);
+  }
   const details=node('div','');const controls=node('details','');controls.append(node('summary','Gerenciar parceiro'));item.append(controls);controls.append(field('Dias de experiência',days),button('Prorrogar teste',async()=>{if(!days.checkValidity())throw Error('Prazo inválido.');await api('state',{id:p.id,state:'trial',days:Number(days.value)});await master();}),field('Plano comercial',plan));
   let requestId;
   controls.append(button('Ativar / renovar licença',async()=>{if(!plan.value)throw Error('Selecione um plano.');if(!confirm('Confirmar a renovação da licença comercial?'))return;requestId=requestId||crypto.randomUUID();await api('license-renew',{id:p.id,planId:plan.value,requestId});requestId=null;await master();}),button('Suspender',async()=>{if(!confirm('Suspender este parceiro?'))return;await api('state',{id:p.id,state:'suspended'});await master();}),button('Histórico',()=>history(p.id,details)),details);
@@ -69,7 +82,7 @@ function slotDialog(p){
  const qty=input('number',10,{min:1,max:1000,step:1,required:''}),tax=input('text','',{maxlength:18,placeholder:'CPF ou CNPJ'}),result=node('div','','slot-result'),msg=node('p','','slot-message');msg.setAttribute('role','status');
  const summary=node('div','','slot-summary'),total=node('strong',''),capacity=node('strong',''),available=node('strong','');
  function line(label,value){const n=node('div','','slot-line');n.append(node('span',label),typeof value==='string'?node('strong',value):value);return n;}
- summary.append(line('Valor por vaga',money(p.extraCents)),line('Franquia atual',String(p.capacity??'—')),line('Nova franquia',capacity),line('Disponíveis após liberação',available));const totalBox=node('div','','slot-total');totalBox.append(node('span','Valor total'),total);summary.append(totalBox);
+ summary.append(line(p.commercialBillingEnabled?'Adesão por vaga':'Valor por vaga',money(p.extraCents)),line('Franquia atual',String(p.capacity??'—')),line('Nova franquia',capacity),line('Disponíveis após liberação',available));if(p.commercialBillingEnabled)summary.append(line('Acréscimo mensal por vaga',money(Math.round(p.extraCents/2))));const totalBox=node('div','','slot-total');totalBox.append(node('span','Valor total'),total);summary.append(totalBox);
  const quick=node('div','','slot-quick');for(const n of [5,10,20,50]){const b=node('button',String(n));b.type='button';b.onclick=()=>{qty.value=String(n);quote();};quick.append(b);}
  let requestId=null,busy=false,locked=false,completed=false;
  const cancel=node('button','Cancelar','partner-secondary');cancel.type='button';cancel.onclick=()=>{if(!busy)d.close();};
@@ -79,7 +92,7 @@ function slotDialog(p){
  function lock(){locked=true;qty.disabled=true;tax.disabled=true;for(const b of quick.children)b.disabled=true;}
  qty.oninput=quote;
  async function show(o){result.replaceChildren(node('p',o.state==='paid'?'Pagamento confirmado. Vagas liberadas.':o.state==='pending'?'Aguardando pagamento Pix.':'Cobrança em análise. Consulte a situação.'));if(o.state==='paid'){completed=true;generate.hidden=true;cancel.textContent='Fechar';await partner();return;}if(o.pix){const image=node('img','');image.alt='QR Code Pix';image.className='slot-qr';image.src='data:image/png;base64,'+o.pix.encodedImage;const code=input('text',o.pix.payload,{readonly:''});result.append(image,field('Pix Copia e Cola',code),button('Copiar Pix',()=>navigator.clipboard.writeText(code.value)));}result.append(button('Consultar pagamento',async()=>show(await api('slots-status',{requestId:o.id}))));}
- generate.onclick=async()=>{if(busy||completed||!valid())return;if(!demo&&!tax.value.trim()){msg.textContent='Informe o CPF ou CNPJ do pagador.';tax.focus();return;}busy=true;cancel.disabled=true;quote();msg.textContent=demo?'Simulando ampliação…':'Gerando cobrança…';try{requestId=requestId||crypto.randomUUID();lock();if(demo){await partnerApi('demo-expand',{quantity:Number(qty.value),requestId});completed=true;await partner();msg.textContent='Simulação concluída. Vagas liberadas sem cobrança real.';generate.hidden=true;cancel.textContent='Fechar';}else{await show(await api('slots-buy',{requestId,quantity:Number(qty.value),cpfCnpj:tax.value}));msg.textContent='';if(!completed)generate.hidden=true;}}catch(e){msg.textContent=e.message;generate.textContent=demo?'Tentar novamente':'Consultar / tentar novamente';}finally{busy=false;cancel.disabled=false;quote();}};
+ generate.onclick=async()=>{if(busy||completed||!valid())return;if(!demo&&!tax.value.trim()){msg.textContent='Informe o CPF ou CNPJ do pagador.';tax.focus();return;}busy=true;cancel.disabled=true;quote();msg.textContent=demo?'Simulando ampliação…':'Gerando cobrança…';try{requestId=requestId||crypto.randomUUID();lock();if(demo){await partnerApi('demo-expand',{quantity:Number(qty.value),requestId});completed=true;await partner();msg.textContent='Simulação concluída. Vagas liberadas sem cobrança real.';generate.hidden=true;cancel.textContent='Fechar';}else{await show(await api('slots-buy',{requestId,quantity:Number(qty.value),expectedUnitCents:p.extraCents,cpfCnpj:tax.value}));msg.textContent='';if(!completed)generate.hidden=true;}}catch(e){msg.textContent=e.message;generate.textContent=demo?'Tentar novamente':'Consultar / tentar novamente';}finally{busy=false;cancel.disabled=false;quote();}};
  d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});d.addEventListener('click',e=>{if(e.target===d&&!busy){const rect=d.getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)d.close();}});
  const actions=node('div','','slot-modal-actions');actions.append(cancel,generate);d.append(title,node('p',demo?'Ambiente de teste — nenhum pagamento será gerado.':'Escolha a quantidade de vagas adicionais para seu plano.','muted'),field('Quantidade de vagas',qty),quick,summary);if(!demo)d.append(field('CPF ou CNPJ do pagador',tax));d.append(msg,result,actions);document.body.append(d);quote();d.showModal();
 }
@@ -239,7 +252,7 @@ function quotaVisual(target,p){
  const percent=p.capacity?Math.min(100,Math.max(0,Math.round(p.used/p.capacity*100))):0;const track=node('div','','quota-track');track.setAttribute('role','progressbar');track.setAttribute('aria-label','Franquia utilizada');track.setAttribute('aria-valuemin','0');track.setAttribute('aria-valuemax','100');track.setAttribute('aria-valuenow',String(percent));const fill=node('div','','quota-fill');fill.style.width=percent+'%';fill.dataset.level=percent>=100?'full':percent>=80?'warning':'normal';track.append(fill);target.append(track);const foot=node('div','','quota-foot');foot.append(node('span',percent+'% da franquia utilizada'),node('span',money(p.extraCents)+' / vaga extra'));target.append(foot);
 }
 let operationalPartner=false,partnerStaffAvailable=false;
-async function partner(){const {profile:p,rows}=await partnerApi('dashboard');operationalPartner=p.isOperator===true;partnerStaffAvailable=!previewPartnerId&&!p.isDemo&&p.state==='active'&&!operationalPartner;demoProfile=p.isDemo===true;$('welcome').textContent='Bem-vindo(a), '+p.name;$('license').textContent=(labels[p.state]||p.state)+(p.state==='trial'?' até '+date(p.trialEndsAt):p.licenseEndsAt?' · Vigência até '+date(p.licenseEndsAt):'');let info=$('partner-plan');if(!info){info=node('section','');info.id='partner-plan';$('license').after(info);}const details=node('div','');info.replaceChildren(node('h3','Meu plano'),node('p',(p.plan||'Sem plano comercial')+' · '+money(p.monthlyCents)),button('Histórico de licenças',()=>history(null,details)),details);$('demo').hidden=p.state!=='trial'&&!demoProfile;$('real').hidden=p.state!=='active';$('partner-enroll').disabled=!demoProfile&&(!!previewPartnerId||p.remaining===0);$('copy').disabled=!demoProfile&&(p.remaining===0||!!previewPartnerId);$('partner-share').disabled=$('copy').disabled;$('enrollment-note').textContent=demoProfile?'Modo de teste: explore a ficha e o link. Nenhum cadastro real ou cobrança será criado.':p.remaining===0?'Limite atingido. Adquira novas vagas para matricular.':'Matrículas vinculadas exclusivamente à sua empresa. Os recebimentos reais dependem da ativação financeira.';if(demoProfile){$('demo').querySelector('p').textContent='Ambiente demonstrativo: matrículas fictícias, sem cobranças reais.';for(const id of ['single','modular'])$(id).disabled=p.remaining===0;}let quotaBox=$('partner-quota');if(!quotaBox){quotaBox=node('section','');quotaBox.id='partner-quota';$('metrics').before(quotaBox);}quotaBox.hidden=p.state!=='active';quotaBox.replaceChildren();quotaVisual(quotaBox,p);if(p.remaining===0)quotaBox.append(node('p','Limite atingido. Novas matrículas bloqueadas.','quota-alert full'));else if(p.capacity&&p.used/p.capacity>=.8)quotaBox.append(node('p','Atenção: você está próximo do limite contratado.','quota-alert warning'));if(p.state==='active'&&p.extraCents>0&&!operationalPartner){const h=node('div','');const purchase=button(demoProfile?'Simular ampliação de vagas':'Adquirir novas vagas',async()=>slotDialog(p));if(previewPartnerId&&!demoProfile){purchase.disabled=true;purchase.title='Operação financeira indisponível na visualização Master';}const actions=node('div','','quota-actions');actions.append(purchase,button('Histórico de compras',()=>slotHistory(h)));quotaBox.append(actions,h);}$('link').value=location.origin+'/app-aluno.html?matricula=eja&parceiro='+encodeURIComponent(p.id)+(demoProfile?'&demonstracao=1':'');$('metrics').replaceChildren();for(const [label,val] of [['Matrículas exibidas',rows.length],['Alunos ativos',rows.filter(r=>r.status==='Ativo').length],['Prova Única',rows.filter(r=>r.mode==='prova-unica').length],['Modular',rows.filter(r=>r.mode==='modular').length],['Concluídos',rows.filter(r=>r.status==='Concluído').length]]){const m=node('div',label,'metric');m.append(node('strong',String(val)));$('metrics').append(m);}$('students').replaceChildren();for(const r of rows){const item=node('div',r.name+' · '+(r.mode==='prova-unica'?'Prova Única':r.mode==='modular'?'Modular':r.courseName||'EJA')+' · '+r.status,'item');if(p.state==='active'){const button=node('button','Acompanhar');button.onclick=()=>run(async()=>{const d=await partnerApi('student',{id:r.id});const detail=node('div','','item');detail.append(node('p','Financeiro: '+(d.paymentState||'Não informado')),node('p','Avaliação: '+(d.examState||'Não iniciada')),node('p','Nota: '+(d.grade??'—')),node('p','Agendamento: '+(d.examDate||'—')));if(!demoProfile&&!previewPartnerId&&!operationalPartner){const finance=node('div','','item');finance.append(node('h3','Cobranças da instituição'));const {rows:charges}=await partnerApi('charges-list',{studentId:r.id});if(!charges.length)finance.append(node('p','Nenhuma cobrança individual registrada.','muted'));for(const c of charges){const line=node('div','','item');line.append(node('p','Parcela '+c.term+' · '+money(c.amountCents)+' · '+c.dueDate+' · '+c.state));if(c.invoiceUrl){const a=node('a','Abrir cobrança');a.href=c.invoiceUrl;a.target='_blank';a.rel='noopener noreferrer';line.append(a);}if(c.state!=='reserved')line.append(button('Consultar pagamento',async()=>{await partnerApi('charges-sync',{studentId:r.id,chargeId:c.id});await partner();}));finance.append(line);}detail.append(finance);}for(const s of d.subjects)detail.append(node('p',s.subjectId+' · '+s.status+' · '+(s.grade??'—')));item.querySelector('.detail')?.remove();detail.classList.add('detail');item.append(detail);});item.append(button);}$('students').append(item);}if(!rows.length)$('students').append(node('p','Nenhum aluno para exibir.','muted'));}
+async function partner(){const {profile:p,rows}=await partnerApi('dashboard');operationalPartner=p.isOperator===true;partnerStaffAvailable=!previewPartnerId&&!p.isDemo&&p.state==='active'&&!operationalPartner;demoProfile=p.isDemo===true;$('welcome').textContent='Bem-vindo(a), '+p.name;$('license').textContent=(labels[p.state]||p.state)+(p.state==='trial'?' até '+date(p.trialEndsAt):p.licenseEndsAt?' · Vigência até '+date(p.licenseEndsAt):'');let info=$('partner-plan');if(!info){info=node('section','');info.id='partner-plan';$('license').after(info);}const details=node('div','');info.replaceChildren(node('h3','Meu plano'),node('p',(p.plan||'Sem plano comercial')+' · '+money(p.monthlyCents)),button('Histórico de licenças',()=>history(null,details)),details);if(p.commercialBillingEnabled&&!operationalPartner&&!previewPartnerId)info.append(button('Boletos mensais',async()=>monthlyList(details)));$('demo').hidden=p.state!=='trial'&&!demoProfile;$('real').hidden=p.state!=='active';$('partner-enroll').disabled=!demoProfile&&(!!previewPartnerId||p.remaining===0);$('copy').disabled=!demoProfile&&(p.remaining===0||!!previewPartnerId);$('partner-share').disabled=$('copy').disabled;$('enrollment-note').textContent=demoProfile?'Modo de teste: explore a ficha e o link. Nenhum cadastro real ou cobrança será criado.':p.remaining===0?'Limite atingido. Adquira novas vagas para matricular.':'Matrículas vinculadas exclusivamente à sua empresa. Os recebimentos reais dependem da ativação financeira.';if(demoProfile){$('demo').querySelector('p').textContent='Ambiente demonstrativo: matrículas fictícias, sem cobranças reais.';for(const id of ['single','modular'])$(id).disabled=p.remaining===0;}let quotaBox=$('partner-quota');if(!quotaBox){quotaBox=node('section','');quotaBox.id='partner-quota';$('metrics').before(quotaBox);}quotaBox.hidden=p.state!=='active';quotaBox.replaceChildren();quotaVisual(quotaBox,p);if(p.remaining===0)quotaBox.append(node('p','Limite atingido. Novas matrículas bloqueadas.','quota-alert full'));else if(p.capacity&&p.used/p.capacity>=.8)quotaBox.append(node('p','Atenção: você está próximo do limite contratado.','quota-alert warning'));if(p.state==='active'&&p.extraCents>0&&!operationalPartner){const h=node('div','');const purchase=button(demoProfile?'Simular ampliação de vagas':'Adquirir novas vagas',async()=>slotDialog(p));if(previewPartnerId&&!demoProfile){purchase.disabled=true;purchase.title='Operação financeira indisponível na visualização Master';}const actions=node('div','','quota-actions');actions.append(purchase,button('Histórico de compras',()=>slotHistory(h)));quotaBox.append(actions,h);}$('link').value=location.origin+'/app-aluno.html?matricula=eja&parceiro='+encodeURIComponent(p.id)+(demoProfile?'&demonstracao=1':'');$('metrics').replaceChildren();for(const [label,val] of [['Matrículas exibidas',rows.length],['Alunos ativos',rows.filter(r=>r.status==='Ativo').length],['Prova Única',rows.filter(r=>r.mode==='prova-unica').length],['Modular',rows.filter(r=>r.mode==='modular').length],['Concluídos',rows.filter(r=>r.status==='Concluído').length]]){const m=node('div',label,'metric');m.append(node('strong',String(val)));$('metrics').append(m);}$('students').replaceChildren();for(const r of rows){const item=node('div',r.name+' · '+(r.mode==='prova-unica'?'Prova Única':r.mode==='modular'?'Modular':r.courseName||'EJA')+' · '+r.status,'item');if(p.state==='active'){const button=node('button','Acompanhar');button.onclick=()=>run(async()=>{const d=await partnerApi('student',{id:r.id});const detail=node('div','','item');detail.append(node('p','Financeiro: '+(d.paymentState||'Não informado')),node('p','Avaliação: '+(d.examState||'Não iniciada')),node('p','Nota: '+(d.grade??'—')),node('p','Agendamento: '+(d.examDate||'—')));if(!demoProfile&&!previewPartnerId&&!operationalPartner){const finance=node('div','','item');finance.append(node('h3','Cobranças da instituição'));const {rows:charges}=await partnerApi('charges-list',{studentId:r.id});if(!charges.length)finance.append(node('p','Nenhuma cobrança individual registrada.','muted'));for(const c of charges){const line=node('div','','item');line.append(node('p','Parcela '+c.term+' · '+money(c.amountCents)+' · '+c.dueDate+' · '+c.state));if(c.invoiceUrl){const a=node('a','Abrir cobrança');a.href=c.invoiceUrl;a.target='_blank';a.rel='noopener noreferrer';line.append(a);}if(c.state!=='reserved')line.append(button('Consultar pagamento',async()=>{await partnerApi('charges-sync',{studentId:r.id,chargeId:c.id});await partner();}));finance.append(line);}detail.append(finance);}for(const s of d.subjects)detail.append(node('p',s.subjectId+' · '+s.status+' · '+(s.grade??'—')));item.querySelector('.detail')?.remove();detail.classList.add('detail');item.append(detail);});item.append(button);}$('students').append(item);}if(!rows.length)$('students').append(node('p','Nenhum aluno para exibir.','muted'));}
 let commercialLogo='',masterBell;
 function showCommercialLogo(target,logo){
  target.replaceChildren();
@@ -394,6 +407,35 @@ async function maintenancePanel(target){
  const {rows}=await api('maintenance-list');
  masterBell?.(rows);
  const partners=window.partnerMasterData.rows;
+ const toolbar=node('div','','maintenance-list-toolbar');
+ toolbar.append(node('h2','Manutenções ativas e agendadas'),
+  button('Agendar manutenção',async()=>openMaintenanceEditor(target,rows,partners)));
+ const list=node('section','','commercial-maintenance-list');
+ list.append(toolbar);
+
+ for(const row of rows){
+  const item=node('div','','item');
+  const name=row.scope==='all'?'Todos os parceiros':partners.find(p=>p.id===row.scope)?.name||row.scope;
+  item.append(node('span',row.active?'Em andamento':'Agendada','commercial-state '+(row.active?'is-active':'')),node('strong',name),
+   node('p',maintenanceDate.format(new Date(row.startsAt))+' até '+(row.endsAt?maintenanceDate.format(new Date(row.endsAt)):'liberação manual')),
+   button(row.active?'Encerrar manutenção':'Cancelar agendamento',async()=>{
+    const action=row.active?'Encerrar manutenção':'Cancelar agendamento';
+    if(!await confirmMaintenance({
+     title:action+'?',scope:name,action,
+     description:row.active?'O bloqueio desta manutenção será removido.':'O bloqueio previsto para este período será cancelado.'
+    }))return;
+    await api('maintenance-cancel',{scope:row.scope});
+    await maintenancePanel(target);
+   }));
+  list.append(item);
+ }
+ if(!rows.length)list.append(node('p','Nenhuma manutenção programada.','muted'));
+ target.replaceChildren(list);
+}
+function openMaintenanceEditor(target,rows,partners){
+ const dialog=node('dialog','','slot-dialog maintenance-editor-dialog');
+ dialog.setAttribute('aria-labelledby','maintenance-editor-title');
+ const title=node('h2','Agendar manutenção');title.id='maintenance-editor-title';
  const scope=node('select','');
  scope.append(new Option('Todos os parceiros','all'));
  for(const p of partners)scope.append(new Option(p.name,p.id));
@@ -411,7 +453,12 @@ async function maintenancePanel(target){
   endField.hidden=end.disabled=mode.value==='indefinite';
   save.textContent=mode.value==='scheduled'?'Agendar manutenção':'Ativar bloqueio';
  };
- form.append(field('Abrangência',scope),field('Tipo de bloqueio',mode),startField,endField,save);
+ const message=node('p','','slot-message');message.setAttribute('role','status');
+ const actions=node('div','','maintenance-editor-actions');
+ const cancel=node('button','Cancelar','partner-secondary');cancel.type='button';cancel.onclick=()=>{if(!save.disabled)dialog.close();};
+ actions.append(cancel,save);
+ form.append(field('Abrangência',scope),field('Tipo de bloqueio',mode),startField,endField,message,actions);
+ dialog.addEventListener('cancel',event=>{if(save.disabled)event.preventDefault();});
  form.onsubmit=event=>{
   event.preventDefault();
   run(async()=>{
@@ -435,33 +482,19 @@ async function maintenancePanel(target){
      if(!accepted)return;
     }
     await api('maintenance-save',request);
+    dialog.close();
     await maintenancePanel(target);
     status.textContent='Manutenção salva.';
+   }catch(error){
+    if(!dialog.open)throw error;
+    message.textContent=error.message;
    }finally{save.disabled=false;}
   });
  };
- const list=node('section','','commercial-maintenance-list');
- list.append(node('h2','Manutenções'));
- for(const row of rows){
-  const item=node('div','','item');
-  const name=row.scope==='all'?'Todos os parceiros':partners.find(p=>p.id===row.scope)?.name||row.scope;
-  item.append(node('span',row.active?'Em andamento':'Agendada','commercial-state '+(row.active?'is-active':'')),node('strong',name),
-   node('p',maintenanceDate.format(new Date(row.startsAt))+' até '+(row.endsAt?maintenanceDate.format(new Date(row.endsAt)):'liberação manual')),
-   button(row.active?'Encerrar manutenção':'Cancelar agendamento',async()=>{
-    const action=row.active?'Encerrar manutenção':'Cancelar agendamento';
-    if(!await confirmMaintenance({
-     title:action+'?',scope:name,action,
-     description:row.active?'O bloqueio desta manutenção será removido.':'O bloqueio previsto para este período será cancelado.'
-    }))return;
-    await api('maintenance-cancel',{scope:row.scope});
-    await maintenancePanel(target);
-   }));
-  list.append(item);
- }
- if(!rows.length)list.append(node('p','Nenhuma manutenção programada.','muted'));
- const editor=node('section','','commercial-maintenance-editor');
- editor.append(node('h2','Agendar manutenção'),node('p','Use o horário de Brasília. Bloqueios sem prazo exigem liberação manual.','muted'),form);
- target.replaceChildren(editor,list);
+ dialog.append(title,node('p','Horário de Brasília. Bloqueios sem prazo exigem liberação manual.','muted'),form);
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ document.body.append(dialog);
+ dialog.showModal();
 }
 async function watchPartnerMaintenance(){
  const panel=node('dialog','','partner-maintenance-screen');
@@ -524,7 +557,24 @@ async function watchPartnerMaintenance(){
  document.addEventListener('visibilitychange',tick);
  await check();
 }
-async function operatorPixDialog(person,monthlyCents,onPaid){
+async function monthlyList(target,id){
+ const {rows}=await api('monthly-list',id?{id}:{});
+ let list=target.querySelector('.commercial-invoices');
+ if(!list){list=node('div','','commercial-invoices');target.append(list);}
+ list.replaceChildren(node('h3','Boletos mensais'));
+ const labels={paid:'Pago',issued:'Emitido',overdue:'Vencido',reserved:'Pendente',sending:'Em confirmação',review:'Em análise'};
+ for(const row of rows){
+  const item=node('div','','item');
+  item.append(node('strong',row.due.split('-').reverse().join('/')+' · '+money(row.amountCents)+' · '+(labels[row.state]||'Pendente')),
+   node('p','Plano '+money(row.totals.base)+' · Vagas '+money(row.totals.students)+' · Usuários '+money(row.totals.operators)));
+  if(row.url&&['issued','overdue'].includes(row.state)){
+   const link=node('a','Abrir boleto','partner-back');link.href=row.url;link.target='_blank';link.rel='noopener noreferrer';item.append(link);
+  }
+  list.append(item);
+ }
+ if(!rows.length)list.append(node('p','Nenhum boleto emitido.','muted'));
+}
+async function operatorPixDialog(person,monthlyCents,consolidated,onPaid){
  const dialog=node('dialog','','slot-dialog');
  dialog.setAttribute('aria-label','Mensalidade do usuário adicional');
  const tax=input('text','',{maxlength:18,placeholder:'CPF ou CNPJ do pagador'});
@@ -546,7 +596,7 @@ async function operatorPixDialog(person,monthlyCents,onPaid){
     button('Copiar Pix',()=>navigator.clipboard.writeText(order.pix.payload)));
   }
  });
- dialog.append(node('h2','Mensalidade do usuário adicional'),node('p',person.name+' · '+money(monthlyCents)+' por 30 dias.'),
+ dialog.append(node('h2',consolidated?'Adesão do usuário adicional':'Mensalidade do usuário adicional'),node('p',person.name+' · '+money(monthlyCents)+(consolidated?' de adesão e '+money(Math.round(monthlyCents/2))+' na fatura mensal.':' por 30 dias.')),
   result);
  if(!exists)dialog.append(field('CPF ou CNPJ do pagador',tax));
  const actions=node('div','','commercial-inline-actions');
@@ -556,7 +606,7 @@ async function operatorPixDialog(person,monthlyCents,onPaid){
  dialog.showModal();
 }
 async function operatorsPanel(target){
- const {rows,included,monthlyCents}=await partnerApi('operators-list');
+ const {rows,included,monthlyCents,consolidated}=await partnerApi('operators-list');
  const count=rows.filter(row=>!row.extra).length;
  const form=node('form','','maintenance-form');
  const name=input('text','',{required:'',minlength:3,maxlength:120});
@@ -581,10 +631,10 @@ async function operatorsPanel(target){
  list.append(node('h2','Usuários cadastrados'));
  for(const person of rows){
   const item=node('div','','item');
-  const state=person.extra?(person.active?'Ativo até '+date(person.paidUntil):'Aguardando pagamento'):'Incluído no plano';
+  const state=person.extra?(person.active?(person.recurring?'Incluído no boleto mensal':'Ativo até '+date(person.paidUntil)):'Aguardando pagamento'):'Incluído no plano';
   item.append(node('strong',person.name),node('p',person.email+' · '+state));
-  if(person.extra&&(monthlyCents||person.orderId))item.append(button(person.orderId?'Consultar Pix':person.active?'Renovar acesso':'Pagar mensalidade',async()=>{
-   await operatorPixDialog(person,monthlyCents,()=>operatorsPanel(target));
+  if(person.extra&&!person.recurring&&(monthlyCents||person.orderId))item.append(button(person.orderId?'Consultar Pix':person.active?'Renovar acesso':'Pagar mensalidade',async()=>{
+   await operatorPixDialog(person,monthlyCents,consolidated,()=>operatorsPanel(target));
   }));
   const remove=button('Desativar acesso',async()=>{
    if(!await confirmMaintenance({title:'Desativar acesso?',scope:person.name,description:'O usuário perderá o acesso ao painel do parceiro.',action:'Desativar'}))return;
@@ -595,7 +645,7 @@ async function operatorsPanel(target){
  }
  if(!rows.length)list.append(node('p','Nenhum usuário operacional cadastrado.','muted'));
  target.replaceChildren(node('h2','Usuários e acessos'),node('p',count+' de '+included+' acessos incluídos usados. O titular tem acesso próprio.','muted'),
-  node('p',monthlyCents?'Usuário adicional: '+money(monthlyCents)+' por 30 dias, com renovação via Pix.':'Preço de usuário adicional ainda não definido pela gestão comercial.','muted'),form,list);
+  node('p',monthlyCents?'Usuário adicional: '+money(monthlyCents)+(consolidated?' de adesão e '+money(Math.round(monthlyCents/2))+' na fatura mensal.':' por 30 dias, com renovação via Pix.'):'Preço de usuário adicional ainda não definido pela gestão comercial.','muted'),form,list);
 }
 function refreshMasterOverview(rows,plans){
  const area=$('master-metrics');if(!area)return;
