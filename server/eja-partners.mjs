@@ -28,7 +28,7 @@ export async function partnerIdentity(db,user){
 function view(id,p){return {id,name:p.name,email:p.email,state:partnerAccess(p),trialEndsAt:p.trialEndsAt||null,plan:p.plan||'',planId:p.planId||null,licenseEndsAt:p.licenseEndsAt||null,monthlyCents:p.monthlyCents??null,active:p.active===true,isDemo:p.isDemo===true};}
 export async function partnerAction(db,auth,b,u){
  const action=b.action;
- if(b.previewPartnerId!==undefined){if(u.role!=='master')fail(403,'Visualização exclusiva do Master.');if(!['eja-partner-dashboard','eja-partner-student','eja-partner-license-history','eja-partner-slots-history','eja-partner-demo-expand','eja-partner-demo-add','eja-partner-profile-get','eja-partner-profile-save'].includes(action))fail(403,'Visualização somente para consulta.');const id=validId(b.previewPartnerId);const profile=(await db.collection(collection).doc(id).get()).data();if(!profile)fail(404,'Parceiro não encontrado.');if(['eja-partner-demo-expand','eja-partner-demo-add','eja-partner-profile-save'].includes(action)&&profile.isDemo!==true)fail(403,'Simulação exclusiva do cadastro de teste.');u={...u,uid:id,role:'parceiro',profile};}
+ if(b.previewPartnerId!==undefined){if(u.role!=='master')fail(403,'Visualização exclusiva do Master.');if(!['eja-partner-dashboard','eja-partner-student','eja-partner-license-history','eja-partner-slots-history','eja-partner-demo-expand','eja-partner-demo-add','eja-partner-demo-enroll','eja-partner-profile-get','eja-partner-profile-save'].includes(action))fail(403,'Visualização somente para consulta.');const id=validId(b.previewPartnerId);const profile=(await db.collection(collection).doc(id).get()).data();if(!profile)fail(404,'Parceiro não encontrado.');if(['eja-partner-demo-expand','eja-partner-demo-add','eja-partner-demo-enroll','eja-partner-profile-save'].includes(action)&&profile.isDemo!==true)fail(403,'Simulação exclusiva do cadastro de teste.');u={...u,uid:id,role:'parceiro',profile};}
  if(['eja-partner-profile-get','eja-partner-profile-save'].includes(action)){
   if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');
   const ref=db.collection(collection).doc(u.uid),p=(await ref.get()).data();if(!p)fail(404,'Parceiro não encontrado.');
@@ -73,6 +73,14 @@ export async function partnerAction(db,auth,b,u){
   const ref=db.collection(collection).doc(u.uid),quantity=Number(b.quantity);if(!Number.isSafeInteger(quantity)||quantity<1||quantity>1000)fail(400,'Quantidade inválida.');
   const event=ref.collection('demoEvents').doc(validId(b.requestId));
   await db.runTransaction(async tx=>{const [p,e]=await Promise.all([tx.get(ref),tx.get(event)]);if(p.data()?.isDemo!==true||partnerAccess(p.data())!=='active')fail(403,'Simulação indisponível.');if(e.exists)return;tx.update(ref,{studentLimit:p.data().studentLimit+quantity});tx.create(event,{quantity,at:new Date().toISOString()});});return {ok:true};
+ }
+ if(action==='eja-partner-demo-enroll'){
+  if(u.role!=='parceiro')fail(403,'Acesso restrito.');
+  const ref=db.collection(collection).doc(u.uid),requestId=validId(b.requestId),courseId=validId(b.courseId);
+  const course=(await db.collection('courses').doc(courseId).get()).data();
+  if(!course||course.nivel!=='Supletivo'||!['prova-unica','modular'].includes(course.ejaMode))fail(400,'Selecione uma modalidade EJA.');
+  const entry=ref.collection('demoStudents').doc('form-'+requestId);
+  return db.runTransaction(async tx=>{const [account,old]=await Promise.all([tx.get(ref),tx.get(entry)]);const p=account.data();if(p?.isDemo!==true||partnerAccess(p)!=='active')fail(403,'Ficha exclusiva do parceiro demonstrativo.');if(old.exists)return {student:{id:entry.id,code:old.data().code},simulated:true};const code='TESTE-'+requestId.slice(0,8).toUpperCase();const used=p.usedSlots||0;tx.create(entry,{name:'Aluno demonstrativo '+(used+1),mode:course.ejaMode,status:'Ativo',code,enrollmentDate:new Date().toISOString().slice(0,10)});tx.update(ref,{usedSlots:used+1,studentLimit:Math.max(p.studentLimit||0,used+1)});return {student:{id:entry.id,code},simulated:true};});
  }
  if(action==='eja-partner-demo-add'){
   if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');

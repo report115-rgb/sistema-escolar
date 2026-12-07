@@ -1064,7 +1064,7 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
         const parametrosMatricula=new URLSearchParams(location.search);
         const parceiroMatricula=parametrosMatricula.get('parceiro')||'';
         const matriculaAssistida=document.documentElement.classList.contains('se7-matricula-embutida');
-        const parceiroAssistido=matriculaAssistida&&parametrosMatricula.get('matricula')==='parceiro';const consultorSelecionado=matriculaAssistida?parametrosMatricula.get('consultor'):null;
+        const parceiroAssistido=matriculaAssistida&&parametrosMatricula.get('matricula')==='parceiro';const demoMatricula=parametrosMatricula.get('demonstracao')==='1';const demoPreview=parametrosMatricula.get('preview');let demoRequestId=null;const consultorSelecionado=matriculaAssistida?parametrosMatricula.get('consultor'):null;
         window.addEventListener('DOMContentLoaded', async () => {
             window.addEventListener('resize',ajustarNomeCarteirinha);
             ajustarAlturaAcessoAluno();
@@ -1097,11 +1097,11 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
                 loading.hidden=false;
                 try{
                     const session=await SE7.api('session');
-                    if(parceiroAssistido?session.role!=='parceiro':session.role!=='consultor'&&!(session.role==='master'&&consultorSelecionado))throw new Error('Entre como consultor ou selecione um consultor no Matriz.');
+                    if(parceiroAssistido?session.role!=='parceiro'&&!(demoMatricula&&demoPreview&&session.role==='master'):session.role!=='consultor'&&!(session.role==='master'&&consultorSelecionado))throw new Error('Entre como consultor ou selecione um consultor no Matriz.');
                     document.getElementById('mat-voltar').style.visibility='hidden';
                     document.getElementById('mat-senha').parentElement.hidden=true;
                     document.getElementById('mat-whatsapp-opt-in').closest('label').hidden=true;
-                    document.getElementById('mat-ficha-instrucoes').textContent=parceiroAssistido?'Preencha os dados do aluno. A matrícula será vinculada à sua empresa.':session.role==='master'
+                    document.getElementById('mat-ficha-instrucoes').textContent=demoMatricula?'AMBIENTE DEMONSTRATIVO — utilize apenas informações fictícias. Nenhuma matrícula real ou cobrança será criada.':parceiroAssistido?'Preencha os dados do aluno. A matrícula será vinculada à sua empresa.':session.role==='master'
                         ?'Preencha os dados do aluno. A matrícula será vinculada ao consultor selecionado.'
                         :'Preencha os dados do aluno. A matrícula será vinculada à sua conta de consultor.';
                     document.getElementById('mat-submit').textContent='Finalizar matrícula';
@@ -1117,6 +1117,7 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
             await carregarConfiguracaoInstituicao();
             popularSelectsDataNascimento();
 
+            if(demoMatricula){document.getElementById('mat-ficha-instrucoes').textContent='AMBIENTE DEMONSTRATIVO — utilize apenas informações fictícias. Nenhum cadastro real ou cobrança será criado.';irParaTelaMatriculaSuave();return;}
             const authProfile=await SE7.restore('aluno');const sessao=authProfile?JSON.stringify(authProfile):null;if(!authProfile)sessionStorage.removeItem('aluno_app_logado');
             if(!sessao&&new URLSearchParams(location.search).get('matricula')==='eja')irParaTelaMatriculaSuave();
             if(sessao) {
@@ -1482,6 +1483,10 @@ let cancelarIdentidadeAluno = null;
                     createdAt: new Date().toISOString()
                 };
 
+                if(demoMatricula){
+                    if(parceiroAssistido){demoRequestId=demoRequestId||crypto.randomUUID();await SE7.api('eja-partner-demo-enroll',{courseId:novoAlunoData.courseId,requestId:demoRequestId,...(demoPreview?{previewPartnerId:demoPreview}:{})});window.parent.postMessage({type:'se7-partner-enrollment-saved'},location.origin);}
+                    document.getElementById('matricula-screen').style.display='none';const notice=document.createElement('div');notice.style.cssText='margin:24px auto;padding:24px;max-width:480px;color:inherit;text-align:center';const heading=document.createElement('h2');heading.textContent='Simulação concluída';const desc=document.createElement('p');desc.textContent=parceiroAssistido?'Matrícula fictícia registrada no painel demonstrativo. Nenhum dado pessoal foi salvo.':'Você concluiu a ficha de teste. Nenhum cadastro ou pagamento foi criado.';notice.append(heading,desc);document.body.append(notice);return;
+                }
                 if(matriculaAssistida){
                     const criado=await SE7.api(parceiroAssistido?'eja-partner-enroll':'eja-consultant-enroll',{student:novoAlunoData,...(!parceiroAssistido&&consultorSelecionado?{consultantId:consultorSelecionado}:{})});
                     mostrarMatriculaAssistida(criado,cpf,whatsapp);
