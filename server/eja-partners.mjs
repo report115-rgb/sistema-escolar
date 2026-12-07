@@ -26,7 +26,21 @@ export async function partnerAction(db,auth,b,u){
    return {profile,rows:rows.docs.map(d=>({id:d.id,...d.data()}))};
   }
   const rows=await db.collection('students').where('partnerId','==',u.uid).limit(500).get();
-  return {profile,rows:rows.docs.map(d=>{const s=d.data();return {id:d.id,name:s.fullname||'',courseId:s.courseId||'',status:s.status||'',enrollmentDate:s.enrollmentDate||''};})};
+  const courseIds=[...new Set(rows.docs.map(d=>d.data().courseId).filter(Boolean))];
+  const courses=new Map(await Promise.all(courseIds.map(async id=>[id,(await db.collection('courses').doc(validId(id)).get()).data()])));
+  const result=rows.docs.map(d=>{const s=d.data(),course=courses.get(s.courseId);return {id:d.id,name:s.fullname||'',courseId:s.courseId||'',mode:course?.ejaMode||'',courseName:course?.name||'',status:s.status||'',enrollmentDate:s.enrollmentDate||'',academic:s.ejaResult?{approved:s.ejaResult.approved===true,grade:s.ejaResult.grade??null}:null,modularFinanceState:s.ejaModularFinanceState||''};});
+  return {profile,rows:result};
+ }
+ if(action==='eja-partner-student'){
+  if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');
+  const p=(await db.collection(collection).doc(u.uid).get()).data();
+  if(partnerAccess(p)!=='active')fail(403,'Acesso comercial inativo.');
+  const id=validId(b.id),s=(await db.collection('students').doc(id).get()).data();
+  if(!s||s.partnerId!==u.uid)fail(404,'Matrícula não encontrada.');
+  const [course,contract,attempt]=await Promise.all([db.collection('courses').doc(validId(s.courseId)).get(),db.collection('se7EjaContracts').doc(id).get(),db.collection('se7EjaAttempts').doc(id).get()]);
+  const c=contract.data(),a=attempt.data(),mode=course.data()?.ejaMode||'';
+  const modular=mode==='modular'?await db.collection('se7EjaModularAttempts').where('studentId','==',id).limit(100).get():null;
+  return {name:s.fullname||'',mode,status:s.status||'',paymentState:c?.paymentState||s.ejaModularFinanceState||'',examDate:c?.exam?.date||'',examState:a?.state||'',grade:s.ejaResult?.grade??null,approved:s.ejaResult?.approved??null,subjects:modular?modular.docs.filter(d=>d.data().courseId===s.courseId).map(d=>({subjectId:d.data().subjectId,status:d.data().status,grade:['completed','expired'].includes(d.data().status)?d.data().grade??null:null})):[]};
  }
  if(action==='eja-partner-demo-add'){
   if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');
