@@ -21,6 +21,7 @@ export async function partnerIdentity(db,user){
 function view(id,p){return {id,name:p.name,email:p.email,state:partnerAccess(p),trialEndsAt:p.trialEndsAt||null,plan:p.plan||'',planId:p.planId||null,licenseEndsAt:p.licenseEndsAt||null,monthlyCents:p.monthlyCents??null,active:p.active===true};}
 export async function partnerAction(db,auth,b,u){
  const action=b.action;
+ if(b.previewPartnerId!==undefined){if(u.role!=='master')fail(403,'Visualização exclusiva do Master.');if(!['eja-partner-dashboard','eja-partner-student','eja-partner-license-history','eja-partner-slots-history'].includes(action))fail(403,'Visualização somente para consulta.');const id=validId(b.previewPartnerId);const profile=(await db.collection(collection).doc(id).get()).data();if(!profile)fail(404,'Parceiro não encontrado.');u={...u,uid:id,role:'parceiro',profile};}
  if(action.startsWith('eja-partner-slots-'))return slotAction(db,b,u,partnerAccess);
  if(action==='eja-partner-dashboard'){
   if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');
