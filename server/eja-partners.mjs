@@ -1,6 +1,9 @@
 import {randomUUID} from 'node:crypto';
 import {validId,password} from './security.mjs';
 const collection='se7EjaPartners';
+const defaults=[{id:'se7-prova-unica',name:'SE7 — Prova Única',mode:'prova-unica',studentLimit:20,monthlyCents:29900,extraCents:2000,days:30,active:true},{id:'se7-modular',name:'SE7 — Modular',mode:'modular',studentLimit:30,monthlyCents:39900,extraCents:2000,days:30,active:true},{id:'se7-completo',name:'SE7 — Completo',mode:'both',studentLimit:50,monthlyCents:59900,extraCents:1500,days:30,active:true}];
+async function seedPlans(db,plans){await db.runTransaction(async tx=>{const refs=defaults.map(p=>plans.doc(p.id));const docs=await Promise.all(refs.map(r=>tx.get(r)));for(let i=0;i<docs.length;i++)if(!docs[i].exists){const {id,...p}=defaults[i];tx.create(refs[i],p);}});}
+function quota(p,used){const capacity=Number.isSafeInteger(p.studentLimit)?p.studentLimit:null;return {capacity,used,remaining:capacity===null?null:Math.max(0,capacity-used),mode:p.mode||'both',extraCents:p.extraCents??null};}
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
 const clean=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
 export function partnerAccess(profile,now=Date.now()){
@@ -29,7 +32,7 @@ export async function partnerAction(db,auth,b,u){
   const courseIds=[...new Set(rows.docs.map(d=>d.data().courseId).filter(Boolean))];
   const courses=new Map(await Promise.all(courseIds.map(async id=>[id,(await db.collection('courses').doc(validId(id)).get()).data()])));
   const result=rows.docs.map(d=>{const s=d.data(),course=courses.get(s.courseId);return {id:d.id,name:s.fullname||'',courseId:s.courseId||'',mode:course?.ejaMode||'',courseName:course?.name||'',status:s.status||'',enrollmentDate:s.enrollmentDate||'',academic:s.ejaResult?{approved:s.ejaResult.approved===true,grade:s.ejaResult.grade??null}:null,modularFinanceState:s.ejaModularFinanceState||''};});
-  return {profile,rows:result};
+  return {profile:{...profile,...quota(p,Number.isSafeInteger(p.usedSlots)?p.usedSlots:rows.size)},rows:result};
  }
  if(action==='eja-partner-student'){
   if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');
@@ -64,13 +67,15 @@ export async function partnerAction(db,auth,b,u){
  if(u.role!=='master')fail(403,'Acesso exclusivo do Master.');
  const plans=db.collection('se7EjaPartnerPlans');
  if(action==='eja-partner-plans'){
-  const rows=await plans.limit(100).get();return {rows:rows.docs.map(d=>({id:d.id,...d.data()}))};
+  await seedPlans(db,plans);const rows=await plans.limit(100).get();return {rows:rows.docs.map(d=>({id:d.id,...d.data()}))};
  }
  if(action==='eja-partner-plan-save'){
   const name=clean(b.name,80),monthlyCents=Number(b.monthlyCents),days=Number(b.days);
   if(name.length<2||!Number.isSafeInteger(monthlyCents)||monthlyCents<0||monthlyCents>10000000||!Number.isInteger(days)||days<1||days>366)fail(400,'Informe nome, valor em centavos e vigência de 1 a 366 dias.');
+  const mode=b.mode,studentLimit=Number(b.studentLimit),extraCents=Number(b.extraCents);
+  if(!['prova-unica','modular','both'].includes(mode)||!Number.isSafeInteger(studentLimit)||studentLimit<1||studentLimit>100000||!Number.isSafeInteger(extraCents)||extraCents<1||extraCents>10000000)fail(400,'Informe modalidade, franquia e preço adicional válidos.');
   const ref=b.id?plans.doc(validId(b.id)):plans.doc();
-  await ref.set({name,monthlyCents,days,active:b.active!==false,updatedAt:new Date().toISOString(),updatedBy:u.uid},{merge:true});
+  await ref.set({name,monthlyCents,days,mode,studentLimit,extraCents,active:b.active!==false,updatedAt:new Date().toISOString(),updatedBy:u.uid},{merge:true});
   return {id:ref.id};
  }
  if(action==='eja-partner-license-renew'){
@@ -82,7 +87,9 @@ export async function partnerAction(db,auth,b,u){
    if(!account.exists||!plan.exists||plan.data().active!==true)fail(404,'Parceiro ou plano ativo não encontrado.');
    const p=plan.data(),now=Date.now(),old=account.data(),base=old.state==='active'?Math.max(now,Date.parse(old.licenseEndsAt)||0):now;
    const licenseEndsAt=new Date(base+p.days*86400000).toISOString(),at=new Date(now).toISOString();
-   const fields={active:true,state:'active',planId:plan.id,plan:p.name,monthlyCents:p.monthlyCents,licenseEndsAt,trialEndsAt:null};
+   if(!Number.isSafeInteger(p.studentLimit)||!['prova-unica','modular','both'].includes(p.mode))fail(409,'Configure a franquia e modalidade do plano antes da ativação.');
+   const used=Number.isSafeInteger(old.usedSlots)?old.usedSlots:(await tx.get(db.collection('students').where('partnerId','==',ref.id))).size;
+   const fields={active:true,state:'active',planId:plan.id,plan:p.name,monthlyCents:p.monthlyCents,licenseEndsAt,trialEndsAt:null,mode:p.mode,extraCents:p.extraCents,studentLimit:Math.max(old.studentLimit||0,p.studentLimit),usedSlots:used};
    tx.update(ref,{...fields,updatedAt:at,updatedBy:u.uid});
    tx.create(event,{kind:'manual-renewal',plan:p.name,monthlyCents:p.monthlyCents,licenseEndsAt,at,actor:u.uid});
    return {ok:true,licenseEndsAt};
@@ -121,5 +128,9 @@ export async function partnerReferral(db,tx,data,course){
  if(!id.startsWith('parceiro_'))fail(400,'Link inválido.');
  const p=(await tx.get(db.collection(collection).doc(id))).data();
  if(partnerAccess(p)!=='active')fail(403,'Parceiro indisponível para matrículas reais.');
+ if(!Number.isSafeInteger(p.studentLimit)||!Number.isSafeInteger(p.usedSlots))fail(409,'Configure a franquia do parceiro antes de matricular.');
+ if(p.mode!=='both'&&p.mode!==course.ejaMode)fail(403,'Modalidade não incluída no plano contratado.');
+ if(p.usedSlots>=p.studentLimit)fail(409,'Limite de vagas do parceiro atingido. Adquira novas vagas.');
+ tx.update(db.collection(collection).doc(id),{usedSlots:p.usedSlots+1});
  return {partnerId:id,enrollmentSource:'partner'};
 }
