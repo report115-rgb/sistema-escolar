@@ -7,7 +7,7 @@ export function studentModularAccess(student,course){
  if(!student||student.courseId!==course.id)fail(403,'Matrícula não vinculada ao curso.');
  // A data só é confiável após conciliação financeira de origem autenticada.
  const activation=student.ejaModularActivation;
- if(!activation||activation.source!=='asaas-webhook-confirmed'||!activation.paymentId||!iso(activation.firstPaymentConfirmedDate)||activation.confirmed!==true)
+ if(!activation||(student.partnerId?activation.source!=='asaas-partner-confirmed'||activation.partnerId!==student.partnerId||student.partnerFinance?.paymentState!=='confirmed':activation.source!=='asaas-webhook-confirmed')||!activation.paymentId||!iso(activation.firstPaymentConfirmedDate)||activation.confirmed!==true)
   return {active:false,reason:'Aguardando confirmação financeira autenticada e ativação acadêmica.'};
  if(![3,6,9].includes(activation.months))return {active:false,reason:'Duração modular ainda não validada.'};
  return {active:true,activation};

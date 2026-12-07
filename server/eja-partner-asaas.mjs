@@ -61,7 +61,7 @@ const customerLedger=(db,uid)=>db.collection(collection).doc(safeId(uid)).collec
 const amount=v=>{if(!Number.isSafeInteger(v)||v<1||v>10000000)fail(400,'Valor inválido.');return v;};
 const paymentCents=p=>Math.round(Number(p.originalValue??p.value)*100);
 const safeURL=v=>{try{const u=new URL(v);return u.protocol==='https:'&&(u.hostname==='asaas.com'||u.hostname.endsWith('.asaas.com'))?u.href:'';}catch{return '';}};
-const paid=p=>!p.deleted&&['RECEIVED','CONFIRMED','RECEIVED_IN_CASH'].includes(p.status)&&!(p.refunds||[]).some(r=>r.status==='DONE');
+const paid=p=>!p.deleted&&!p.refunded&&!p.chargeback&&['RECEIVED','CONFIRMED','RECEIVED_IN_CASH'].includes(p.status)&&!(p.refunds||[]).some(r=>r.status==='DONE');
 export function partnerPaymentSchedule(pricing,mode,months,choice,firstDate){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(firstDate)||new Date(firstDate+'T12:00:00Z').toISOString().slice(0,10)!==firstDate)fail(400,'Vencimento inválido.');
  let count=1,cents;
@@ -99,7 +99,15 @@ async function reconcileCharge(db,uid,ref,p,syncStarted){
  const id=safeId(p.id),reverse=db.collection(collection).doc(uid).collection('payments').doc(id);
  return db.runTransaction(async tx=>{const [live,link]=await Promise.all([tx.get(ref),tx.get(reverse)]);const d=live.data();if(!d||d.partnerId!==uid||d.customerId!==p.customer||d.externalReference!==p.externalReference||d.paymentId&&d.paymentId!==id||link.exists&&link.data().chargeId!==ref.id)fail(409,'Vínculo divergente.');
  if((d.syncStarted||0)>syncStarted)return publicCharge(d);
- const next={paymentId:id,state:p.deleted?'cancelled':paid(p)?'paid':p.status==='OVERDUE'?'overdue':p.status==='REFUNDED'?'refunded':'pending',asaasStatus:String(p.status||''),invoiceUrl:safeURL(p.invoiceUrl),bankSlipUrl:safeURL(p.bankSlipUrl),paymentDate:paid(p)?String(p.clientPaymentDate||p.paymentDate||''):'',syncStarted};tx.set(reverse,{chargeId:ref.id,studentId:d.studentId});tx.update(ref,next);return publicCharge({...d,...next});});
+ const studentRef=db.collection('students').doc(safeId(d.studentId));const student=(await tx.get(studentRef)).data();if(!student||student.partnerId!==uid)fail(409,'Matrícula divergente.');
+ const course=(await tx.get(db.collection('courses').doc(safeId(student.courseId)))).data();
+ const next={paymentId:id,state:p.deleted?'cancelled':paid(p)?'paid':p.status==='OVERDUE'?'overdue':p.status==='REFUNDED'?'refunded':'pending',asaasStatus:String(p.status||''),invoiceUrl:safeURL(p.invoiceUrl),bankSlipUrl:safeURL(p.bankSlipUrl),paymentDate:paid(p)?String(p.clientPaymentDate||p.paymentDate||''):'',syncStarted};const paymentDate=next.paymentDate,validDate=/^\d{4}-\d{2}-\d{2}$/.test(paymentDate)&&!Number.isNaN(Date.parse(paymentDate+'T12:00:00Z'))&&new Date(paymentDate+'T12:00:00Z').toISOString().slice(0,10)===paymentDate;
+ if(d.term===1&&course?.nivel==='Supletivo'&&['prova-unica','modular'].includes(course.ejaMode)){
+ const confirmed=next.state==='paid'&&validDate;const previous=student.partnerFinance||{};const patch={partnerFinance:{...previous,paymentState:confirmed?'confirmed':'pending',firstPaymentId:id,firstPaymentConfirmedDate:confirmed?(previous.firstPaymentConfirmedDate||paymentDate):previous.firstPaymentConfirmedDate||null}};
+ if(course.ejaMode==='prova-unica')patch.controleEJA={...(student.controleEJA||{}),apostilaAtiva:confirmed};
+ if(course.ejaMode==='modular'&&course.ejaStage==='medio'&&[3,6,9].includes(student.ejaDurationMonths)){const old=student.ejaModularActivation;patch.ejaModularActivation={confirmed,source:'asaas-partner-confirmed',partnerId:uid,paymentId:id,months:student.ejaDurationMonths,firstPaymentConfirmedDate:old?.source==='asaas-partner-confirmed'&&old.partnerId===uid&&old.paymentId===id&&old.firstPaymentConfirmedDate?old.firstPaymentConfirmedDate:confirmed?paymentDate:null};}
+ tx.update(studentRef,patch);}
+ tx.set(reverse,{chargeId:ref.id,studentId:d.studentId});tx.update(ref,next);return publicCharge({...d,...next});});
 }
 function publicCharge(d){return {id:d.studentId+'_'+d.term,term:d.term,amountCents:d.amountCents,dueDate:d.dueDate,state:d.state,paymentDate:d.paymentDate||'',invoiceUrl:d.invoiceUrl||'',bankSlipUrl:d.bankSlipUrl||''};}
 export async function partnerChargeAction(db,b,u){
