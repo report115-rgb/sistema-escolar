@@ -6,7 +6,7 @@ window.SE7={
  ready(){if(!this.readyPromise)this.readyPromise=new Promise(resolve=>{const cancel=firebase.auth().onAuthStateChanged(u=>{cancel();resolve(u);});});return this.readyPromise;},
  async staffLogin(email,password){await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.SESSION);await firebase.auth().signInWithEmailAndPassword(email,password);try{const d=await this.api('session');if(!['master','secretaria','professor','financeiro','totem','preceptor','consultor'].includes(d.role))throw new Error('Conta sem acesso administrativo.');await firebase.auth().currentUser.getIdToken(true);return d.role==='preceptor'?{...d.profile,perfil:'preceptor'}:d.profile;}catch(e){await firebase.auth().signOut();throw e;}},
  async studentLogin(cpf,password){const d=await this.api('student-login',{cpf,password},false);await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.SESSION);await firebase.auth().signInWithCustomToken(d.customToken);return (await this.api('session')).profile;},
- async restore(kind,{onRetry}={}){
+ async restore(kind,{onRetry,onDenied}={}){
   await this.ready();
   const auth=firebase.auth(),user=auth.currentUser;
   if(!user)return null;
@@ -28,7 +28,7 @@ window.SE7={
     const retryable=error.name==='TypeError'||error.name==='TimeoutError'||
      ['auth/network-request-failed','auth/internal-error','auth/too-many-requests'].includes(error.code)||
      [408,425,429].includes(error.httpStatus)||error.httpStatus>=500;
-    if(kind!=='matriz'||!retryable||auth.currentUser?.uid!==user.uid)return null;
+    if(kind!=='matriz'||!retryable||auth.currentUser?.uid!==user.uid){onDenied?.(error);return null;}
     onRetry?.();
     await new Promise(resolve=>setTimeout(resolve,delay));
     delay=Math.min(delay*2,10000);

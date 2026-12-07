@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {financeFixture} from './finance-fixture.mjs';
 import {firstDue,followingDue,billingToday} from '../server/eja-partner-cycle.mjs';
-import {issueMonthly,monthlyTotals,partnerMonthlyWebhook} from '../server/eja-partner-monthly.mjs';
+import {issueMonthly,monthlyAction,monthlyTotals,partnerMonthlyWebhook} from '../server/eja-partner-monthly.mjs';
 
 test('fechamento do dia 10 usa horário de Brasília e separa adesão de mensalidade',()=>{
  assert.equal(billingToday(new Date('2026-12-10T02:59:59Z')),'2026-12-09');
@@ -55,4 +55,42 @@ test('boleto único por parceiro e vencimento, com baixa reconciliada no Asaas',
  assert.equal(invoice.amountCents,65000);
  assert.equal(db.data.get(partner).commercialPaidDue,due);
  assert.equal(db.data.get(partner).licenseEndsAt,'2027-01-11T02:59:59.000Z');
+});
+
+
+test('primeiro boleto é único e só a baixa ativa o plano escolhido',async t=>{
+ const db=financeFixture(),uid='parceiro_primeiro',path='se7EjaPartners/'+uid;
+ const u={role:'parceiro',uid},tax='52998224725';
+ db.data.set(path,{active:true,state:'trial',name:'Parceiro',trialEndsAt:'2000-01-01T00:00:00.000Z',requestedPlanId:'modular',businessProfile:{taxId:tax}});
+ db.data.set('se7EjaPartnerPlans/modular',{active:true,name:'Modular',monthlyCents:30000,days:30,mode:'modular',studentLimit:30,extraCents:1000});
+ for(const [name,value] of Object.entries({ASAAS_ENABLED:'true',ASAAS_CREATE_ENABLED:'true',ASAAS_API_KEY:'test',ASAAS_WEBHOOK_TOKEN:'test'})){
+  const before=process.env[name];process.env[name]=value;
+  t.after(()=>{if(before===undefined)delete process.env[name];else process.env[name]=before;});
+ }
+ let payment,count=0;
+ t.mock.method(globalThis,'fetch',async(input,options)=>{
+  const url=new URL(input);
+  if(url.pathname==='/v3/customers')return Response.json({data:[{id:'cus_1',externalReference:'se7-partner:'+uid,cpfCnpj:tax}]});
+  if(url.pathname==='/v3/payments'&&options.method==='POST'){
+   count++;
+   const request=JSON.parse(options.body);
+   assert.equal(request.value,300);
+   payment={...request,id:'pay_first',status:'PENDING',invoiceUrl:'https://asaas.com/i/first'};
+   return Response.json(payment);
+  }
+  if(url.pathname==='/v3/payments/pay_first')return Response.json(payment);
+  throw Error('Rota Asaas inesperada.');
+ });
+ const action={action:'eja-partner-monthly-first',emit:true};
+ assert.equal((await monthlyAction(db,action,u)).state,'issued');
+ await monthlyAction(db,action,u);
+ assert.equal(count,1);
+ assert.equal(db.data.get(path).state,'trial');
+ payment.status='CONFIRMED';
+ assert.equal(await partnerMonthlyWebhook(db,{payment}),true);
+ const profile=db.data.get(path);
+ assert.equal(profile.state,'active');
+ assert.equal(profile.planId,'modular');
+ assert.equal(profile.trialStudentBlockAt,null);
+ assert.equal(profile.commercialBillingEnabled,true);
 });

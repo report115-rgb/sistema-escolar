@@ -25,3 +25,15 @@ export async function trialPlan(db,transaction){
  const plan=(await (transaction?transaction.get(ref):ref.get())).data();
  return {name:plan?.name||'SE7 — Completo',mode:'both',studentLimit:plan?.studentLimit||50,operatorLimit:plan?.operatorLimit??4};
 }
+
+export const trialGraceMs=7*86400000;
+export const expiredTrial=(profile,now=Date.now())=>profile?.state==='trial'&&
+ Number.isFinite(Date.parse(profile.trialEndsAt))&&Date.parse(profile.trialEndsAt)<=now;
+export const studentBlockedMessage='Seu acesso foi bloqueado. Entre em contato com a instituição.';
+export async function assertTrialStudentAccess(db,student,now=Date.now()){
+ if(!student?.partnerId)return;
+ const profile=(await db.collection('se7EjaPartners').doc(student.partnerId).get()).data();
+ const endedAt=Date.parse(profile?.trialEndsAt);
+ if((profile?.state==='trial'||profile?.state==='suspended')&&!profile.isDemo&&Number.isFinite(endedAt)&&now>=endedAt+trialGraceMs)
+  throw Object.assign(new Error(studentBlockedMessage),{status:403});
+}

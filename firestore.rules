@@ -15,10 +15,26 @@ service cloud.firestore {
   function ownTeacher(id){return secretaryPolo() != '' && exists(/databases/$(database)/documents/teachers/$(id)) && secretaryPolo() in get(/databases/$(database)/documents/teachers/$(id)).data.get('poloIds',[]);}
   function validClass(d){return d.get('classId','') == '' || (exists(/databases/$(database)/documents/classes/$(d.classId)) && get(/databases/$(database)/documents/classes/$(d.classId)).data.get('poloId','') == d.get('poloId','') && get(/databases/$(database)/documents/classes/$(d.classId)).data.courseId == d.courseId);}
   function studentId(){return request.auth.token.get('studentId','');}
+  function legacyTrialBlockAt(ends){
+   let parts=ends.split('[T:Z.-]');
+   return timestamp.date(int(parts[0]),int(parts[1]),int(parts[2])).toMillis() + 604800000 +
+    (parts.size() >= 6 ? (int(parts[3])*3600+int(parts[4])*60+int(parts[5]))*1000 : 0) +
+    (parts.size() >= 7 && parts[6].size() == 3 ? int(parts[6]) : 0);
+  }
+  function partnerStudentAllowed(id){
+   let path=/databases/$(database)/documents/se7EjaPartners/$(id);
+   let p=get(path).data;
+   return !exists(path) || !(p.get('state','') in ['trial','suspended']) ||
+    p.get('isDemo',false) || (p.get('trialStudentBlockAt',null) is int ?
+      request.time.toMillis() < p.trialStudentBlockAt :
+      (! (p.get('trialEndsAt',null) is string) || request.time.toMillis() < legacyTrialBlockAt(p.trialEndsAt)));
+  }
+  function studentPartnerId(){return get(/databases/$(database)/documents/students/$(studentId())).data.get('partnerId',null);}
   function studentActive(){
    return signed() && studentId() != '' && exists(/databases/$(database)/documents/students/$(studentId()))
     && get(/databases/$(database)/documents/students/$(studentId())).data.get('se7AuthUid','') == request.auth.uid
     && (get(/databases/$(database)/documents/students/$(studentId())).data.get('poloId','') == '' || activePolo(get(/databases/$(database)/documents/students/$(studentId())).data.get('poloId','')))
+    && (studentPartnerId() == null || studentPartnerId() == '' || partnerStudentAllowed(studentPartnerId()))
     && get(/databases/$(database)/documents/students/$(studentId())).data.get('portalBlocked',false) == false
     && get(/databases/$(database)/documents/students/$(studentId())).data.get('portalMustChangePassword',false) == false
     && get(/databases/$(database)/documents/students/$(studentId())).data.get('se7AuthLock',null) == null

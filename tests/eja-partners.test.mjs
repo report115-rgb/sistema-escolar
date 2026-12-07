@@ -1,3 +1,4 @@
+import {assertTrialStudentAccess,trialGraceMs} from '../server/eja-partner-plan-values.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {financeFixture} from './finance-fixture.mjs';
@@ -68,4 +69,18 @@ test('demonstração usa a franquia Completo e escolha posterior fica pendente s
  assert.equal(db.data.get(ref).state,'trial');
  assert.equal(db.data.get(ref).planId,undefined);
  assert.ok(db.writes.every(path=>path.startsWith(ref)));
+});
+
+test('prazo de sete dias bloqueia somente os alunos do parceiro sem pagamento',async()=>{
+ const db=financeFixture(),uid='parceiro_expirado',ref='se7EjaPartners/'+uid;
+ const trialEndsAt='2026-12-07T12:00:00Z',deadline=Date.parse(trialEndsAt)+trialGraceMs;
+ db.data.set(ref,{active:true,state:'trial',trialEndsAt,requestedPlanId:'completo'});
+ await assertTrialStudentAccess(db,{partnerId:uid},deadline-1);
+ await assert.rejects(assertTrialStudentAccess(db,{partnerId:uid},deadline),{status:403,message:'Seu acesso foi bloqueado. Entre em contato com a instituição.'});
+ await assertTrialStudentAccess(db,{},deadline);
+ await assertTrialStudentAccess(db,{partnerId:'parceiro_outro'},deadline);
+ const u={uid,role:'parceiro'};
+ await assert.rejects(partnerAction(db,null,{action:'eja-partner-profile-get'},u),{status:403});
+ db.data.set(ref,{active:true,state:'active'});
+ await assertTrialStudentAccess(db,{partnerId:uid},deadline);
 });

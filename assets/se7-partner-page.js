@@ -345,7 +345,7 @@ function trialNotice(p){
  trialTimer=setInterval(update,15000);
  update();
 }
-async function chooseTrialPlan(target,p){
+async function chooseTrialPlan(target,p,onSelected){
  const {rows}=await partnerApi('trial-plans');
  target.replaceChildren(node('h3',p.isDemo?'Simulação da escolha do plano':'Escolha seu plano comercial'));
  if(!rows.length){target.append(node('p','Nenhum plano disponível no momento.','muted'));return;}
@@ -361,8 +361,57 @@ async function chooseTrialPlan(target,p){
   if(!p.isDemo)await partnerApi('trial-plan-request',{planId:chosen});
   p.requestedPlanId=chosen;
   p.requestedPlanName=rows.find(plan=>plan.id===chosen).name;
-  feedback.textContent=p.isDemo?'Escolha simulada: '+p.requestedPlanName+'.':'Plano escolhido: '+p.requestedPlanName+'. Aguardando ativação pela SE7.';
+  feedback.textContent=p.isDemo?'Escolha simulada: '+p.requestedPlanName+'.':'Plano escolhido: '+p.requestedPlanName+'.';
+  if(onSelected)await onSelected();
  }),feedback);
+}
+async function showTrialGate(profile,simulate=false){
+ if($('partner-trial-gate'))return;
+ const dialog=node('dialog','','slot-dialog');dialog.id='partner-trial-gate';
+ dialog.setAttribute('aria-labelledby','partner-trial-gate-title');
+ dialog.addEventListener('cancel',e=>{if(!simulate)e.preventDefault();});
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ const title=node('h2','Escolha um plano para continuar');
+ title.id='partner-trial-gate-title';
+ const intro=node('p','Seu período de demonstração terminou.');
+ const warning=node('p','Se a escolha do plano e o pagamento não forem concluídos em até sete dias após o fim da demonstração, todos os seus alunos terão o acesso bloqueado.','partner-preview');
+ const deadline=!simulate&&profile.deadline?node('p','Prazo: '+maintenanceDate.format(new Date(profile.deadline))+' (horário de Brasília).','muted'):null;
+ const choice=node('div','','partner-plan-choice');
+ const invoice=node('div','','partner-plan-billing');
+ invoice.hidden=true;
+ const exit=button(simulate?'Fechar simulação':previewPartnerId?'Voltar à gestão':'Sair',async()=>{
+  if(simulate){dialog.close();return;}
+  if(previewPartnerId){location.href='/app-parceiro.html';return;}
+  await firebase.auth().signOut();location.reload();
+ });
+ exit.className='partner-secondary';
+ dialog.append(title,intro,warning,...(deadline?[deadline]:[]),choice,invoice,exit);
+ if(simulate)intro.textContent='Simulação da tela exibida ao terminar a demonstração.';
+ document.body.append(dialog);dialog.showModal();
+ const prepareInvoice=async()=>{
+  invoice.hidden=false;
+  const tax=input('text','',{inputmode:'numeric',maxlength:18,placeholder:'CNPJ da instituição'});
+  const body=node('div','');
+  const refresh=button('Gerar ou consultar boleto',async()=>{
+   const row=simulate?{state:'issued',amountCents:0}:await partnerApi('monthly-first',{emit:true,taxId:tax.value});
+   draw(row);
+  });
+  function draw(row){
+   body.replaceChildren();
+   if(!row.state)return;
+   body.append(node('p',simulate?'Exemplo de boleto emitido. Simulação sem cobrança.':
+    money(row.amountCents)+' · '+(row.due?.split('-').reverse().join('/')||'')+' · '+(row.state==='paid'?'Pago':row.url?'Boleto disponível':'Aguardando emissão')));
+   if(row.url){const a=node('a','Abrir boleto','partner-back');a.href=row.url;a.target='_blank';a.rel='noopener noreferrer';body.append(a);}
+   if(row.state==='paid'&&!simulate)location.reload();
+  }
+  invoice.replaceChildren(node('h3','Primeira mensalidade'),...(!profile.hasTaxId&&!simulate?[field('CNPJ da instituição',tax)]:[]),refresh,body);
+  if(!simulate)draw(await partnerApi('monthly-first'));
+ };
+ const load=button('Ver planos disponíveis',async()=>{
+  await chooseTrialPlan(choice,{...profile,isDemo:simulate},prepareInvoice);
+ });
+ choice.append(load);
+ if(profile.requestedPlanId&&!simulate)await prepareInvoice();
 }
 function renderPartnerPlan(info,p){
  const details=node('div','');
@@ -382,8 +431,7 @@ function renderPartnerPlan(info,p){
    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
    document.body.append(dialog);dialog.showModal();
   }));
-  const choice=node('div','','partner-plan-choice');
-  info.append(billing,button('Simular escolha de plano',()=>chooseTrialPlan(choice,p)),choice);
+  info.append(billing,button('Simular fim da demonstração',()=>showTrialGate(p,true)));
   return;
  }
  if(previewPartnerId)return;
@@ -714,6 +762,14 @@ async function watchPartnerMaintenance(){
    }
    return;
   }
+  const license=await partnerApi('license-status');
+  if(license.blocked){
+   $('partner').hidden=true;
+   if(panel.open)panel.close();
+   await showTrialGate(license);
+   return;
+  }
+  if($('partner-trial-gate')?.open&&$('partner').hidden){location.reload();return;}
   if(!ready){
    await partner();
    setupWorkspace('parceiro');

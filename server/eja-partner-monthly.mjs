@@ -1,4 +1,4 @@
-import {partnerPlanValues,readPartnerPlan} from './eja-partner-plan-values.mjs';
+import {partnerPlanValues,readPartnerPlan,expiredTrial,trialGraceMs} from './eja-partner-plan-values.mjs';
 import {billingToday,firstDue,followingDue} from './eja-partner-cycle.mjs';
 import * as asaas from './asaas.mjs';
 import {validId} from './security.mjs';
@@ -18,6 +18,7 @@ const invoiceId=(uid,due)=>uid+'_'+due;
 const safeUrl=value=>{try{const url=new URL(value);return url.protocol==='https:'&&(url.hostname==='asaas.com'||url.hostname.endsWith('.asaas.com'))?url.href:'';}catch{return '';}};
 
 export async function monthlyAction(db,b,u){
+ if(b.action==='eja-partner-monthly-first')return firstTrialInvoice(db,b,u);
  if(b.action==='eja-partner-monthly-list'){
   if(!['master','parceiro'].includes(u.role)||u.operatorUid)fail(403,'Consulta restrita.');
   const uid=u.role==='master'?validId(b.id):u.uid;
@@ -46,6 +47,59 @@ export async function monthlyAction(db,b,u){
  });
 }
 
+async function firstTrialInvoice(db,b,u){
+ if(u.role!=='parceiro'||u.operatorUid)fail(403,'Pagamento exclusivo do titular.');
+ const pr=db.collection(partners).doc(u.uid);
+ const account=(await pr.get()).data();
+ if(!account?.active||account.isDemo||!expiredTrial(account))fail(403,'Contratação indisponível.');
+ const firstId=u.uid+'_adesao_'+Date.parse(account.trialEndsAt);
+ const ref=db.collection(invoices).doc(firstId);
+ const publicInvoice=row=>({state:row?.state||null,url:safeUrl(row?.url),due:row?.due||null,amountCents:row?.amountCents??null});
+ if(b.emit!==true)return publicInvoice((await ref.get()).data());
+ const cfg=asaas.config();
+ if(!cfg.enabled||!cfg.configured||!cfg.creationEnabled)fail(503,'Emissão temporariamente indisponível.');
+ const row=await db.runTransaction(async tx=>{
+  const [fresh,existing]=await Promise.all([tx.get(pr),tx.get(ref)]);
+  const p=fresh.data();
+  if(!p?.active||p.isDemo||!expiredTrial(p)||p.trialEndsAt!==account.trialEndsAt||!p.requestedPlanId)fail(409,'Escolha um plano antes de gerar o boleto.');
+  if(existing.exists)return existing.data();
+  const selected=(await tx.get(db.collection('se7EjaPartnerPlans').doc(validId(p.requestedPlanId)))).data();
+  if(selected?.active!==true||!Number.isSafeInteger(selected.monthlyCents)||selected.monthlyCents<1||
+     !Number.isInteger(selected.days)||selected.days<1||!Number.isSafeInteger(selected.studentLimit)||
+     !['both','modular','prova-unica'].includes(selected.mode))fail(409,'Plano indisponível para contratação.');
+  const days=billingToday(new Date(Date.parse(p.trialEndsAt)+trialGraceMs)),today=billingToday();
+  const tax=partnerPayerTaxId(p.businessProfile?.taxId||b.taxId);
+  const record={kind:'trial-first',trialEndsAt:p.trialEndsAt,partnerId:u.uid,due:days>today?days:today,amountCents:selected.monthlyCents,
+   totals:monthlyTotals(selected.monthlyCents,[],today),state:'reserved',tax,planId:p.requestedPlanId,plan:selected.name,
+   planDays:selected.days,mode:selected.mode,studentLimit:selected.studentLimit,extraCents:selected.extraCents??null};
+  tx.create(ref,record);
+  tx.update(pr,{trialInvoiceId:firstId,trialStudentBlockAt:Date.parse(p.trialEndsAt)+trialGraceMs});
+  return record;
+ });
+ if(row.state==='reserved'){
+  const customerId=await partnerBillingCustomer(account,u.uid,row.tax);
+  const claimed=await db.runTransaction(async tx=>{
+   const [live,owner]=await Promise.all([tx.get(ref),tx.get(pr)]);
+   if(live.data()?.state!=='reserved'||owner.data()?.trialInvoiceId!==firstId||owner.data()?.state!=='trial')return false;
+   tx.update(ref,{state:'sending',customerId});
+   return true;
+  });
+  if(claimed){
+   const value=await asaas.api('/payments','POST',{customer:customerId,billingType:'BOLETO',value:row.amountCents/100,
+    dueDate:row.due,externalReference:prefix+firstId,description:'SE7 EJA | Primeira mensalidade — '+row.plan});
+   await reconcile(db,firstId,value);
+  }
+ }else if(row.state==='sending'){
+  const page=await asaas.api('/payments?externalReference='+encodeURIComponent(prefix+firstId)+'&limit=2');
+  const matches=(page.data||[]).filter(p=>p.externalReference===prefix+firstId);
+  if(page.hasMore||matches.length>1)fail(409,'Há cobranças duplicadas no Asaas.');
+  if(matches.length===1)await reconcile(db,firstId,matches[0]);
+ }else if(row.paymentId&&['issued','overdue'].includes(row.state)){
+  await reconcile(db,firstId,await asaas.api('/payments/'+validId(row.paymentId)));
+ }
+ return publicInvoice((await ref.get()).data());
+}
+
 async function reconcile(db,id,payment){
  const ref=db.collection(invoices).doc(id);
  await db.runTransaction(async tx=>{
@@ -58,7 +112,20 @@ async function reconcile(db,id,payment){
   if(!p)fail(404,'Parceiro não encontrado.');
   const paid=asaas.paymentIsPaid(payment),providerStatus=String(payment.status||'');
   const reversed=payment.deleted||/REFUND|CHARGEBACK/.test(providerStatus);
+  const activateTrial=row.kind==='trial-first'&&paid&&p.active&&p.state==='trial'&&p.trialEndsAt===row.trialEndsAt&&p.trialInvoiceId===id&&p.requestedPlanId===row.planId;
+  const trialUsed=activateTrial?(Number.isSafeInteger(p.usedSlots)?p.usedSlots:(await tx.get(db.collection('students').where('partnerId','==',row.partnerId))).size):0;
   tx.update(ref,{paymentId:payment.id,state:paid?'paid':reversed?'review':providerStatus==='OVERDUE'?'overdue':'issued',url:safeUrl(payment.bankSlipUrl||payment.invoiceUrl)});
+  if(row.kind==='trial-first'){
+   if(activateTrial){
+    const at=new Date().toISOString(),licenseEndsAt=new Date(Date.now()+row.planDays*86400000).toISOString();
+    tx.update(partnerRef,{state:'active',planId:row.planId,plan:row.plan,monthlyCents:row.amountCents,mode:row.mode,extraCents:row.extraCents,
+     studentLimit:row.studentLimit,usedSlots:trialUsed,licenseEndsAt,trialEndsAt:null,trialStudentBlockAt:null,requestedPlanId:null,requestedPlanName:null,requestedPlanAt:null,
+     ...(!p.businessProfile?.taxId?{businessProfile:{...(p.businessProfile||{}),taxId:row.tax}}:{}),
+     commercialBillingEnabled:true,commercialNextDue:firstDue(billingToday(new Date(licenseEndsAt)))});
+    tx.set(partnerRef.collection('licenseEvents').doc(id),{at,kind:'first-payment',plan:row.plan,monthlyCents:row.amountCents,licenseEndsAt});
+   }
+   return;
+  }
   const patch={};
   if(p.commercialNextDue===row.due)Object.assign(patch,{commercialNextDue:followingDue(row.due),commercialBillingIssue:null});
   if(paid&&row.state!=='paid'&&p.commercialBillingEnabled&&p.active&&p.state==='active'){

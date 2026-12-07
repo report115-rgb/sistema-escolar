@@ -1148,7 +1148,7 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
             popularSelectsDataNascimento();
 
             if(demoMatricula){document.getElementById('mat-ficha-instrucoes').textContent='AMBIENTE DEMONSTRATIVO — utilize apenas informações fictícias. Nenhum cadastro real ou cobrança será criado.';irParaTelaMatriculaSuave();return;}
-            const authProfile=await SE7.restore('aluno');const sessao=authProfile?JSON.stringify(authProfile):null;if(!authProfile)sessionStorage.removeItem('aluno_app_logado');
+            const authProfile=await SE7.restore('aluno',{onDenied:erro=>{if(bloqueioParceiro(erro))void mostrarBloqueioParceiro();}});const sessao=authProfile?JSON.stringify(authProfile):null;if(!authProfile)sessionStorage.removeItem('aluno_app_logado');
             if(!sessao&&new URLSearchParams(location.search).get('matricula')==='eja')irParaTelaMatriculaSuave();
             if(sessao) {
                 alunoLogado = JSON.parse(sessao);
@@ -1809,7 +1809,29 @@ let cancelarIdentidadeAluno = null;
 
 let cancelarControlePortal=null;
 let saidaAlunoEmAndamento=false;
-let se7LastGradesSignature=null;function acompanharControlePortal(){if(window.SE7Preview?.active||window.SE7AdminPortal?.active)return;if(cancelarControlePortal)cancelarControlePortal();if(!alunoLogado?.id||alunoLogado.portalMustChangePassword)return;cancelarControlePortal=db.collection('students').doc(alunoLogado.id).onSnapshot(doc=>{if(saidaAlunoEmAndamento||!alunoLogado||doc.metadata.hasPendingWrites||doc.metadata.fromCache)return;const d=doc.exists?doc.data():null;if(d&&JSON.stringify(d.documentos||{})!==JSON.stringify(alunoLogado.documentos||{})){alunoLogado.documentos=d.documentos||{};guardarSessaoPortal(alunoLogado);renderizarDocumentosObrigatorios();verificarPendenciaDocumentos();}const attendanceSignature=JSON.stringify(d?.attendance||{});if(d&&attendanceSignature!==JSON.stringify(alunoLogado.attendance||{})){alunoLogado.attendance=d.attendance||{};alunoLogado.attendanceFailures=d.attendanceFailures||{};if(window.se7CalendarCourse){renderizarFrequenciaAluno();window.SE7AttendanceRules?.applyPortal(alunoLogado,window.se7CalendarCourse,eventosCalendarioCache);}}const signature=JSON.stringify(d?.grades||{});if(se7LastGradesSignature!==null&&signature!==se7LastGradesSignature)void window.SE7ExamsStudent?.refresh(true);se7LastGradesSignature=signature;if(!d||d.portalBlocked||(d.portalSessionVersion||0)!==(alunoLogado.portalSessionVersion||0)){alert('Seu acesso foi alterado. Entre novamente.');SE7.logout();}},e=>{if(saidaAlunoEmAndamento||!firebase.auth().currentUser)return;if(e.code==='permission-denied'){alert('Sessão sem acesso. Entre novamente.');SE7.logout();}else console.warn(e.message);});}
+function bloqueioParceiro(error){
+ return error?.message==='Seu acesso foi bloqueado. Entre em contato com a instituição.';
+}
+async function mostrarBloqueioParceiro(){
+ cancelarControlePortal?.();
+ cancelarControlePortal=null;
+ alunoLogado=null;
+ sessionStorage.removeItem('aluno_app_logado');
+ document.getElementById('main-app').style.display='none';
+ document.getElementById('login-screen').style.display='flex';
+ mostrarAvisoMatricula('Entre em contato com a instituição.','','Seu acesso foi bloqueado');
+ await firebase.auth().signOut().catch(()=>{});
+}
+let se7LastGradesSignature=null;function acompanharControlePortal(){if(window.SE7Preview?.active||window.SE7AdminPortal?.active)return;if(cancelarControlePortal)cancelarControlePortal();if(!alunoLogado?.id||alunoLogado.portalMustChangePassword)return;const partnerId=alunoLogado.partnerId;const stop=db.collection('students').doc(alunoLogado.id).onSnapshot(doc=>{if(saidaAlunoEmAndamento||!alunoLogado||doc.metadata.hasPendingWrites||doc.metadata.fromCache)return;const d=doc.exists?doc.data():null;if(d&&JSON.stringify(d.documentos||{})!==JSON.stringify(alunoLogado.documentos||{})){alunoLogado.documentos=d.documentos||{};guardarSessaoPortal(alunoLogado);renderizarDocumentosObrigatorios();verificarPendenciaDocumentos();}const attendanceSignature=JSON.stringify(d?.attendance||{});if(d&&attendanceSignature!==JSON.stringify(alunoLogado.attendance||{})){alunoLogado.attendance=d.attendance||{};alunoLogado.attendanceFailures=d.attendanceFailures||{};if(window.se7CalendarCourse){renderizarFrequenciaAluno();window.SE7AttendanceRules?.applyPortal(alunoLogado,window.se7CalendarCourse,eventosCalendarioCache);}}const signature=JSON.stringify(d?.grades||{});if(se7LastGradesSignature!==null&&signature!==se7LastGradesSignature)void window.SE7ExamsStudent?.refresh(true);se7LastGradesSignature=signature;if(!d||d.portalBlocked||(d.portalSessionVersion||0)!==(alunoLogado.portalSessionVersion||0)){alert('Seu acesso foi alterado. Entre novamente.');SE7.logout();}},async e=>{if(saidaAlunoEmAndamento||!firebase.auth().currentUser)return;if(e.code==='permission-denied'){
+ if(partnerId)try{await SE7.api('session');}catch(error){if(bloqueioParceiro(error)){await mostrarBloqueioParceiro();return;}}
+ alert('Sessão sem acesso. Entre novamente.');SE7.logout();
+ }else console.warn(e.message);});
+ const timer=partnerId?setInterval(async()=>{
+  if(saidaAlunoEmAndamento||!alunoLogado||document.visibilityState==='hidden')return;
+  try{await SE7.api('session');}catch(error){if(bloqueioParceiro(error))await mostrarBloqueioParceiro();}
+ },30000):null;
+ cancelarControlePortal=()=>{stop();clearInterval(timer);};
+}
 let abaPortalAtual = null;
 function guardarSessaoPortal(aluno) {
     if(window.SE7Preview?.active)return;
@@ -1874,7 +1896,11 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                 const portal=document.getElementById('main-app');portal.style.visibility='hidden';portal.style.display = 'flex';
                 try{await carregarConfiguracaoAlunoAutenticado();await registrarEventoPortal('login');acompanharControlePortal();await carregarDadosPainel();}
                 finally{portal.style.visibility='visible';}
-            } catch (e) {if (boasVindas) await boasVindas;alert(e.message);}
+            } catch (e) {
+                if (boasVindas) await boasVindas;
+                if(bloqueioParceiro(e))await mostrarBloqueioParceiro();
+                else alert(e.message);
+            }
             finally {if (boasVindas) await boasVindas;clearInterval(animacaoLogin);if(btn){btn.disabled=false;btn.removeAttribute('aria-busy');btn.textContent=textoLogin;}}
         }
 
