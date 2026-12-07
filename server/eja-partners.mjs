@@ -44,7 +44,7 @@ function view(id,p){return {id,name:p.name,email:p.email,state:partnerAccess(p),
 export async function partnerAction(db,auth,b,u){
  const action=b.action;
  if(u.operatorUid&&!operatorOperationAllowed(action))fail(403,'Operação exclusiva do titular da conta.');
- if(b.previewPartnerId!==undefined){if(u.role!=='master')fail(403,'Visualização exclusiva do Master.');if(!['eja-partner-maintenance-status','eja-partner-dashboard','eja-partner-student','eja-partner-license-history','eja-partner-slots-history','eja-partner-demo-expand','eja-partner-demo-add','eja-partner-demo-enroll','eja-partner-profile-get','eja-partner-profile-save','eja-partner-brand-save','eja-partner-pricing-get','eja-partner-pricing-save','eja-partner-asaas-get','eja-partner-asaas-simulate'].includes(action))fail(403,'Visualização somente para consulta.');const id=validId(b.previewPartnerId);const profile=(await db.collection(collection).doc(id).get()).data();if(!profile)fail(404,'Parceiro não encontrado.');if(['eja-partner-demo-expand','eja-partner-demo-add','eja-partner-demo-enroll','eja-partner-profile-save','eja-partner-brand-save','eja-partner-pricing-save','eja-partner-asaas-simulate'].includes(action)&&profile.isDemo!==true)fail(403,'Simulação exclusiva do cadastro de teste.');u={...u,uid:id,role:'parceiro',profile};}
+ if(b.previewPartnerId!==undefined){if(u.role!=='master')fail(403,'Visualização exclusiva do Master.');if(!['eja-partner-maintenance-status','eja-partner-trial-plans','eja-partner-dashboard','eja-partner-student','eja-partner-license-history','eja-partner-slots-history','eja-partner-demo-expand','eja-partner-demo-add','eja-partner-demo-enroll','eja-partner-profile-get','eja-partner-profile-save','eja-partner-brand-save','eja-partner-pricing-get','eja-partner-pricing-save','eja-partner-asaas-get','eja-partner-asaas-simulate'].includes(action))fail(403,'Visualização somente para consulta.');const id=validId(b.previewPartnerId);const profile=(await db.collection(collection).doc(id).get()).data();if(!profile)fail(404,'Parceiro não encontrado.');if(['eja-partner-demo-expand','eja-partner-demo-add','eja-partner-demo-enroll','eja-partner-profile-save','eja-partner-brand-save','eja-partner-pricing-save','eja-partner-asaas-simulate'].includes(action)&&profile.isDemo!==true)fail(403,'Simulação exclusiva do cadastro de teste.');u={...u,uid:id,role:'parceiro',profile};}
  if(action.startsWith('eja-partner-maintenance-'))return maintenanceAction(db,b,u);
  if(u.role==='parceiro')await assertPartnerAvailable(db,u.uid);
  if(action==='eja-partner-brand-save'){
@@ -68,7 +68,7 @@ export async function partnerAction(db,auth,b,u){
   const eligible=p=>p?.active===true&&p.state==='trial'&&!p.isDemo&&partnerAccess(p)==='expired';
   if(action==='eja-partner-trial-plans'){
    const p=(await ref.get()).data();
-   if(!eligible(p))fail(403,'A escolha do plano fica disponível ao fim da demonstração.');
+   if(!eligible(p)&&p?.isDemo!==true)fail(403,'A escolha do plano fica disponível ao fim da demonstração.');
    const rows=await plans.where('active','==',true).limit(100).get();
    return {rows:rows.docs.map(doc=>{const {name,monthlyCents,days,studentLimit,mode}=doc.data();return {id:doc.id,name,monthlyCents,days,studentLimit,mode};})};
   }

@@ -316,23 +316,25 @@ function trialNotice(p){
   panel=node('section','','partner-trial-notice');panel.id='partner-trial-notice';
   $('partner-quota').before(panel);
  }
- panel.hidden=!p.trialEndsAt||!['trial','expired'].includes(p.state);
+ const deadline=p.isDemo?p.licenseEndsAt:p.trialEndsAt;
+ panel.hidden=p.isDemo?p.state==='suspended':!deadline||!['trial','expired'].includes(p.state);
  if(panel.hidden)return;
- const title=node('h2',p.state==='trial'?'Demonstração do plano Completo':'Demonstração encerrada');
+ const title=node('h2',p.state==='expired'?'Demonstração encerrada':'Demonstração do plano Completo');
  const text=node('p','');
  panel.replaceChildren(title,text);
  if(p.state==='expired'){
-  text.textContent='Escolha seu plano comercial para continuar.';
-  if(!previewPartnerId&&!operationalPartner)panel.append(button('Escolher plano',async()=>document.querySelector('button[data-tab="partner-plan"]')?.click()));
+  text.textContent=p.isDemo?'A vigência do cadastro de teste terminou.':'Escolha seu plano comercial para continuar.';
+  if(!p.isDemo&&!previewPartnerId&&!operationalPartner)panel.append(button('Escolher plano',async()=>document.querySelector('button[data-tab="partner-plan"]')?.click()));
   return;
  }
- const end=Date.parse(p.trialEndsAt),offset=p.serverNow?Date.now()-p.serverNow:0;
+ const end=Date.parse(deadline),offset=p.serverNow?Date.now()-p.serverNow:0;
+ if(!Number.isFinite(end)){text.textContent='Cadastro demonstrativo sem prazo definido.';return;}
  const update=()=>{
   const minutes=Math.ceil((end-Date.now()+offset)/60000);
   if(minutes<=0){
    clearInterval(trialTimer);
    text.textContent='O prazo da demonstração terminou.';
-   void run(partner);
+   if(!p.isDemo)void run(partner);
    return;
   }
   const days=Math.floor(minutes/1440),hours=Math.floor(minutes%1440/60),rest=minutes%60;
@@ -345,7 +347,7 @@ function trialNotice(p){
 }
 async function chooseTrialPlan(target,p){
  const {rows}=await partnerApi('trial-plans');
- target.replaceChildren(node('h3','Escolha seu plano comercial'));
+ target.replaceChildren(node('h3',p.isDemo?'Simulação da escolha do plano':'Escolha seu plano comercial'));
  if(!rows.length){target.append(node('p','Nenhum plano disponível no momento.','muted'));return;}
  const select=node('select','');
  select.append(new Option('Selecione o plano',''));
@@ -356,10 +358,10 @@ async function chooseTrialPlan(target,p){
  target.append(field('Plano comercial',select),button('Confirmar escolha',async()=>{
   if(!select.value)throw Error('Selecione um plano.');
   const chosen=select.value;
-  await partnerApi('trial-plan-request',{planId:chosen});
+  if(!p.isDemo)await partnerApi('trial-plan-request',{planId:chosen});
   p.requestedPlanId=chosen;
   p.requestedPlanName=rows.find(plan=>plan.id===chosen).name;
-  feedback.textContent='Plano escolhido: '+p.requestedPlanName+'. Aguardando ativação pela SE7.';
+  feedback.textContent=p.isDemo?'Escolha simulada: '+p.requestedPlanName+'.':'Plano escolhido: '+p.requestedPlanName+'. Aguardando ativação pela SE7.';
  }),feedback);
 }
 function renderPartnerPlan(info,p){
@@ -367,7 +369,24 @@ function renderPartnerPlan(info,p){
  const trial=p.state==='trial';
  const ended=p.state==='expired'&&!!p.trialEndsAt;
  info.replaceChildren(node('h2','Meu plano'),node('p',trial?(p.plan+' · demonstração'):(p.plan||'Sem plano comercial')+(p.monthlyCents==null?'':' · '+money(p.monthlyCents))),button('Histórico de licenças',()=>history(null,details)),details);
- if(operationalPartner||previewPartnerId||p.isDemo)return;
+ if(operationalPartner)return;
+ if(p.isDemo){
+  const billing=node('section','','partner-plan-billing');
+  const example=node('div','','item');
+  example.append(node('strong','Exemplo de mensalidade'),node('p',p.plan+' · '+money(p.monthlyCents)),node('p','Em uma licença ativa, o boleto emitido aparece aqui com vencimento, situação e a opção de abrir para pagar.','muted'));
+  billing.append(node('h3','Boletos da mensalidade'),node('p','Demonstração sem emissão de boletos reais.','muted'),example);
+  example.append(button('Visualizar exemplo',async()=>{
+   const dialog=node('dialog','','slot-dialog');
+   dialog.setAttribute('aria-label','Exemplo de boleto');
+   dialog.append(node('h2','Exemplo de boleto mensal'),node('p',p.plan+' · '+money(p.monthlyCents)),node('p','Vencimento ilustrativo: dia 10'),node('p','Situação simulada: emitido. Nenhum boleto foi gerado.'),button('Fechar',async()=>dialog.close()));
+   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+   document.body.append(dialog);dialog.showModal();
+  }));
+  const choice=node('div','','partner-plan-choice');
+  info.append(billing,button('Simular escolha de plano',()=>chooseTrialPlan(choice,p)),choice);
+  return;
+ }
+ if(previewPartnerId)return;
  if(ended){
   const choice=node('div','','partner-plan-choice');
   info.append(button('Escolher plano',()=>chooseTrialPlan(choice,p)),choice);
