@@ -40,9 +40,19 @@ export async function partnerIdentity(db,user){
  if(!profile)fail(403,'Parceiro não cadastrado.');
  return {...user,role:'parceiro',profile};
 }
-function view(id,p){return {id,name:p.name,email:p.email,state:partnerAccess(p),trialEndsAt:p.trialEndsAt||null,plan:p.plan||'',planId:p.planId||null,licenseEndsAt:p.licenseEndsAt||null,monthlyCents:p.monthlyCents??null,active:p.active===true,isDemo:p.isDemo===true,commercialBillingEnabled:p.commercialBillingEnabled===true,commercialNextDue:p.commercialNextDue||null,commercialBillingIssue:p.commercialBillingIssue||null,requestedPlanId:p.requestedPlanId||null,requestedPlanName:p.requestedPlanName||null};}
+function view(id,p){return {id,name:p.name,email:p.email,state:partnerAccess(p),trialEndsAt:p.trialEndsAt||null,plan:p.plan||'',planId:p.planId||null,licenseEndsAt:p.licenseEndsAt||null,monthlyCents:p.monthlyCents??null,active:p.active===true,isDemo:p.isDemo===true,trialGatePreview:p.isDemo===true&&p.trialGatePreview===true,commercialBillingEnabled:p.commercialBillingEnabled===true,commercialNextDue:p.commercialNextDue||null,commercialBillingIssue:p.commercialBillingIssue||null,requestedPlanId:p.requestedPlanId||null,requestedPlanName:p.requestedPlanName||null};}
 export async function partnerAction(db,auth,b,u){
  const action=b.action;
+ if(action==='eja-partner-demo-trial-gate'){
+  if(u.role!=='master'||typeof b.enabled!=='boolean')fail(403,'Simulação exclusiva do Master.');
+  const ref=db.collection(collection).doc(validId(b.id));
+  await db.runTransaction(async tx=>{
+   const p=(await tx.get(ref)).data();
+   if(p?.isDemo!==true)fail(403,'Simulação exclusiva do cadastro de teste.');
+   tx.update(ref,{trialGatePreview:b.enabled});
+  });
+  return {ok:true};
+ }
  if(u.operatorUid&&!operatorOperationAllowed(action))fail(403,'Operação exclusiva do titular da conta.');
  if(b.previewPartnerId!==undefined){if(u.role!=='master')fail(403,'Visualização exclusiva do Master.');if(!['eja-partner-maintenance-status','eja-partner-license-status','eja-partner-trial-plans','eja-partner-dashboard','eja-partner-student','eja-partner-license-history','eja-partner-slots-history','eja-partner-demo-expand','eja-partner-demo-add','eja-partner-demo-enroll','eja-partner-profile-get','eja-partner-profile-save','eja-partner-brand-save','eja-partner-pricing-get','eja-partner-pricing-save','eja-partner-asaas-get','eja-partner-asaas-simulate'].includes(action))fail(403,'Visualização somente para consulta.');const id=validId(b.previewPartnerId);const profile=(await db.collection(collection).doc(id).get()).data();if(!profile)fail(404,'Parceiro não encontrado.');if(['eja-partner-demo-expand','eja-partner-demo-add','eja-partner-demo-enroll','eja-partner-profile-save','eja-partner-brand-save','eja-partner-pricing-save','eja-partner-asaas-simulate'].includes(action)&&profile.isDemo!==true)fail(403,'Simulação exclusiva do cadastro de teste.');u={...u,uid:id,role:'parceiro',profile};}
  if(action.startsWith('eja-partner-maintenance-'))return maintenanceAction(db,b,u);
@@ -51,8 +61,9 @@ export async function partnerAction(db,auth,b,u){
   const account=(await db.collection(collection).doc(u.uid).get()).data();
   if(action==='eja-partner-license-status'){
    const blocked=account?.active===true&&!account?.isDemo&&expiredTrial(account);
-   return {blocked,deadline:blocked?new Date(Date.parse(account.trialEndsAt)+trialGraceMs).toISOString():null,requestedPlanId:account?.requestedPlanId||null,requestedPlanName:account?.requestedPlanName||null,hasTaxId:!!account?.businessProfile?.taxId};
+   return {blocked,simulate:account?.isDemo===true&&account.trialGatePreview===true,deadline:blocked?new Date(Date.parse(account.trialEndsAt)+trialGraceMs).toISOString():null,requestedPlanId:account?.requestedPlanId||null,requestedPlanName:account?.requestedPlanName||null,hasTaxId:!!account?.businessProfile?.taxId};
   }
+  if(account?.isDemo&&account.trialGatePreview===true&&action!=='eja-partner-trial-plans')fail(403,'Simulação do fim da demonstração ativa.');
   if(!account?.isDemo&&expiredTrial(account)&&!['eja-partner-dashboard','eja-partner-trial-plans','eja-partner-trial-plan-request','eja-partner-monthly-first'].includes(action))
    fail(403,'Escolha um plano e confirme o pagamento para continuar.');
  }
@@ -79,7 +90,7 @@ export async function partnerAction(db,auth,b,u){
    const p=(await ref.get()).data();
    if(!eligible(p)&&p?.isDemo!==true)fail(403,'A escolha do plano fica disponível ao fim da demonstração.');
    const rows=await plans.where('active','==',true).limit(100).get();
-   return {rows:rows.docs.map(doc=>{const {name,monthlyCents,days,studentLimit,mode}=doc.data();return {id:doc.id,name,monthlyCents,days,studentLimit,mode};})};
+   return {rows:rows.docs.map(doc=>{const {name,monthlyCents,days,studentLimit,operatorLimit,mode}=doc.data();return {id:doc.id,name,monthlyCents,days,studentLimit,operatorLimit:operatorLimit??null,mode};})};
   }
   const planRef=plans.doc(validId(b.planId));
   return db.runTransaction(async tx=>{

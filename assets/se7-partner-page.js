@@ -130,7 +130,15 @@ async function master(){
   const details=node('div','');const controls=node('details','');controls.append(node('summary','Gerenciar parceiro'));item.append(controls);controls.append(field('Dias de experiência',days),button('Prorrogar teste',async()=>{if(!days.checkValidity())throw Error('Prazo inválido.');await api('state',{id:p.id,state:'trial',days:Number(days.value)});await master();}),field('Plano comercial',plan));
   let requestId;
   controls.append(button('Ativar / renovar licença',async()=>{if(!plan.value)throw Error('Selecione um plano.');if(!confirm('Confirmar a renovação da licença comercial?'))return;requestId=requestId||crypto.randomUUID();await api('license-renew',{id:p.id,planId:plan.value,requestId});requestId=null;await master();}),button('Suspender',async()=>{if(!confirm('Suspender este parceiro?'))return;await api('state',{id:p.id,state:'suspended'});await master();}),button('Histórico',()=>history(p.id,details)),details);
-  if(p.isDemo){item.append(node('p','Cadastro demonstrativo · sem cobranças reais'),button('Excluir parceiro de teste',async()=>{if(!confirm('Excluir definitivamente o cadastro de teste?'))return;await api('demo-delete');await master();}));}item.append(button('Visualizar ambiente',async()=>{location.href='/app-parceiro.html?preview='+encodeURIComponent(p.id);}));$('companies').append(item);
+  if(p.isDemo){
+   item.append(node('p',p.trialGatePreview?'Simulação de bloqueio ativa':'Cadastro demonstrativo · sem cobranças reais'),
+    button(p.trialGatePreview?'Desativar simulação de bloqueio':'Ativar simulação de bloqueio',async()=>{
+     await api('demo-trial-gate',{id:p.id,enabled:!p.trialGatePreview});await master();
+    }),button('Excluir parceiro de teste',async()=>{
+     if(!confirm('Excluir definitivamente o cadastro de teste?'))return;await api('demo-delete');await master();
+    }));
+  }
+  item.append(button('Visualizar ambiente',async()=>{location.href='/app-parceiro.html?preview='+encodeURIComponent(p.id);}));$('companies').append(item);
  }
 }
 function slotDialog(p){
@@ -370,27 +378,53 @@ async function chooseTrialPlan(target,p,onSelected){
  const {rows}=await partnerApi('trial-plans');
  target.replaceChildren(node('h3',p.isDemo?'Simulação da escolha do plano':'Escolha seu plano comercial'));
  if(!rows.length){target.append(node('p','Nenhum plano disponível no momento.','muted'));return;}
- const select=node('select','');
- select.append(new Option('Selecione o plano',''));
- for(const plan of rows)select.append(new Option(plan.name+' · '+money(plan.monthlyCents)+' / '+plan.days+' dias · '+plan.studentLimit+' vagas',plan.id));
- select.value=p.requestedPlanId||'';
- const feedback=node('p',p.requestedPlanName?'Plano escolhido: '+p.requestedPlanName+'. Aguardando ativação pela SE7.':'','muted');
+ const grid=node('div','','plan-catalog-grid');
+ const feedback=node('p',p.requestedPlanName?'Plano escolhido: '+p.requestedPlanName+'.':'','muted');
  feedback.setAttribute('role','status');
- target.append(field('Plano comercial',select),button('Confirmar escolha',async()=>{
-  if(!select.value)throw Error('Selecione um plano.');
-  const chosen=select.value;
-  if(!p.isDemo)await partnerApi('trial-plan-request',{planId:chosen});
-  p.requestedPlanId=chosen;
-  p.requestedPlanName=rows.find(plan=>plan.id===chosen).name;
-  feedback.textContent=p.isDemo?'Escolha simulada: '+p.requestedPlanName+'.':'Plano escolhido: '+p.requestedPlanName+'.';
-  if(onSelected)await onSelected();
- }),feedback);
+ const buttons=[];
+ for(const plan of rows){
+  const card=node('article','','plan-summary');
+  const title=node('div','','plan-summary-title');
+  title.append(planIcon('clipboard-list'),node('h2',plan.name));
+  const price=node('p','','plan-summary-price');
+  price.append(node('strong',money(plan.monthlyCents)),node('span',' / '+plan.days+' dias'));
+  const limits=node('div','','plan-summary-limits');
+  const included=plan.operatorLimit??({both:4,modular:3,'prova-unica':2})[plan.mode]??0;
+  for(const [icon,label] of [['graduation-cap',plan.studentLimit+' vagas'],['users',included+' usuários']]){
+   const limit=node('span','');limit.append(planIcon(icon),document.createTextNode(label));limits.append(limit);
+  }
+  const select=button('Escolher plano',async()=>{
+   buttons.forEach(entry=>{entry.button.disabled=true;});
+   try{
+    if(!p.isDemo)await partnerApi('trial-plan-request',{planId:plan.id});
+    p.requestedPlanId=plan.id;
+    p.requestedPlanName=plan.name;
+    feedback.textContent=(p.isDemo?'Escolha simulada: ':'Plano escolhido: ')+plan.name+'.';
+    mark();
+    if(onSelected)await onSelected();
+   }catch(error){feedback.textContent=error.message;}
+   finally{buttons.forEach(entry=>{entry.button.disabled=false;});}
+  });
+  select.setAttribute('aria-label','Escolher '+plan.name);
+  buttons.push({id:plan.id,button:select,card});
+  card.append(title,price,limits,select);grid.append(card);
+ }
+ function mark(){
+  for(const {id,button,card} of buttons){
+   const chosen=id===p.requestedPlanId;
+   card.classList.toggle('chosen',chosen);
+   button.textContent=chosen?'Plano escolhido':'Escolher plano';
+   button.setAttribute('aria-pressed',String(chosen));
+  }
+ }
+ mark();
+ target.append(grid,feedback);
 }
 async function showTrialGate(profile,simulate=false){
  if($('partner-trial-gate'))return;
  const dialog=node('dialog','','slot-dialog');dialog.id='partner-trial-gate';
  dialog.setAttribute('aria-labelledby','partner-trial-gate-title');
- dialog.addEventListener('cancel',e=>{if(!simulate)e.preventDefault();});
+ dialog.addEventListener('cancel',e=>e.preventDefault());
  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
  const title=node('h2','Escolha um plano para continuar');
  title.id='partner-trial-gate-title';
@@ -400,8 +434,7 @@ async function showTrialGate(profile,simulate=false){
  const choice=node('div','','partner-plan-choice');
  const invoice=node('div','','partner-plan-billing');
  invoice.hidden=true;
- const exit=button(simulate?'Fechar simulação':previewPartnerId?'Voltar à gestão':'Sair',async()=>{
-  if(simulate){dialog.close();return;}
+ const exit=button(previewPartnerId?'Voltar à gestão':'Sair',async()=>{
   if(previewPartnerId){location.href='/app-parceiro.html';return;}
   await firebase.auth().signOut();location.reload();
  });
@@ -428,10 +461,12 @@ async function showTrialGate(profile,simulate=false){
   invoice.replaceChildren(node('h3','Primeira mensalidade'),...(!profile.hasTaxId&&!simulate?[field('CNPJ da instituição',tax)]:[]),refresh,body);
   if(!simulate)draw(await partnerApi('monthly-first'));
  };
- const load=button('Ver planos disponíveis',async()=>{
-  await chooseTrialPlan(choice,{...profile,isDemo:simulate},prepareInvoice);
- });
- choice.append(load);
+ const load=async()=>{
+  choice.replaceChildren(node('p','Carregando planos…','muted'));
+  try{await chooseTrialPlan(choice,{...profile,isDemo:simulate},prepareInvoice);}
+  catch(error){choice.replaceChildren(node('p',error.message),button('Tentar novamente',load));}
+ };
+ await load();
  if(profile.requestedPlanId&&!simulate)await prepareInvoice();
 }
 function renderPartnerPlan(info,p){
@@ -452,7 +487,7 @@ function renderPartnerPlan(info,p){
    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
    document.body.append(dialog);dialog.showModal();
   }));
-  info.append(billing,button('Simular fim da demonstração',()=>showTrialGate(p,true)));
+  info.append(billing);
   return;
  }
  if(previewPartnerId)return;
@@ -784,10 +819,10 @@ async function watchPartnerMaintenance(){
    return;
   }
   const license=await partnerApi('license-status');
-  if(license.blocked){
+  if(license.blocked||license.simulate){
    $('partner').hidden=true;
    if(panel.open)panel.close();
-   await showTrialGate(license);
+   await showTrialGate(license,license.simulate);
    return;
   }
   if($('partner-trial-gate')?.open&&$('partner').hidden){location.reload();return;}
