@@ -45,6 +45,18 @@ const invitationCollection='se7EjaPartnerInvitations';
 const trialDuration=7*86400000;
 const invitationHash=token=>createHash('sha256').update(token).digest('hex');
 
+const institutionFields={companyName:160,tradeName:120,taxId:18,representative:120,contactEmail:200,phone:22,cep:9,street:160,number:20,complement:100,neighborhood:100,city:100,state:2};
+function validateInstitutionLogo(logo){
+  if(typeof logo!=='string'||logo.length>10000||logo&&!/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(logo))
+   fail(400,'Selecione uma imagem válida para a logomarca.');
+  if(logo){
+   const bytes=Buffer.from(logo.slice('data:image/webp;base64,'.length),'base64');
+   if(bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP')
+    fail(400,'Formato de imagem inválido.');
+  }
+ return logo;
+}
+
 export async function registerPartnerInvitation(db,auth,b){
  if(typeof b.token!=='string'||!/^[-_A-Za-z0-9]{43}$/.test(b.token))fail(404,'Convite inválido.');
  const inviteRef=db.collection(invitationCollection).doc(invitationHash(b.token));
@@ -52,8 +64,8 @@ export async function registerPartnerInvitation(db,auth,b){
   if(!invite||invite.usedAt||!Number.isFinite(invite.expiresAt)||invite.expiresAt<=Date.now())fail(410,'Convite expirado ou utilizado. Solicite uma nova ficha à SE7.');
  };
  check((await inviteRef.get()).data());
- const fields={companyName:160,tradeName:120,representative:120,phone:22,cep:9,street:160,number:20,complement:100,neighborhood:100,city:100,state:2};
- const profile=Object.fromEntries(Object.entries(fields).map(([key,size])=>[key,clean(b.profile?.[key],size)]));
+ const logo=validateInstitutionLogo(b.logo??'');
+ const profile=Object.fromEntries(Object.entries(institutionFields).map(([key,size])=>[key,clean(b.profile?.[key],size)]));
  const email=clean(b.email,200).toLowerCase();
  if(profile.companyName.length<3||profile.representative.length<3||!/^\S+@\S+\.\S+$/.test(email))fail(400,'Informe a razão social, o responsável e um e-mail válido.');
  const phone=profile.phone.replace(/\D/g,'');
@@ -63,7 +75,8 @@ export async function registerPartnerInvitation(db,auth,b){
  profile.taxId=partnerPayerTaxId(tax);
  profile.state=profile.state.toUpperCase();
  if(!/^(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)$/.test(profile.state)||!profile.city)fail(400,'Informe a cidade e a UF da instituição.');
- profile.contactEmail=email;
+ if(profile.contactEmail&&!/^\S+@\S+\.\S+$/.test(profile.contactEmail))fail(400,'E-mail de contato inválido.');
+ profile.contactEmail=profile.contactEmail.toLowerCase()||email;
  password(b.password);
  const uid='parceiro_'+randomUUID(),partnerRef=db.collection(collection).doc(uid);
  try{await auth.createUser({uid,email,password:b.password,displayName:profile.tradeName||profile.companyName});}
@@ -74,7 +87,7 @@ export async function registerPartnerInvitation(db,auth,b){
    const record=invite.data();check(record);
    if(duplicate.size)fail(409,'Esta instituição já possui cadastro. Entre em contato com a SE7.');
    const now=Date.now(),ends=now+trialDuration;
-   tx.create(partnerRef,{name:profile.tradeName||profile.companyName,email,businessProfile:profile,active:true,state:'trial',
+   tx.create(partnerRef,{name:profile.tradeName||profile.companyName,email,businessProfile:profile,...(logo?{institutionLogo:logo,institutionLogoUpdatedAt:new Date(now).toISOString()}:{}),active:true,state:'trial',
     trialEndsAt:new Date(ends).toISOString(),trialStudentBlockAt:ends+trialGraceMs,createdAt:new Date(now).toISOString(),createdBy:record.createdBy,registrationSource:'invitation'});
    tx.update(inviteRef,{usedAt:now,partnerId:uid});
   });
@@ -118,14 +131,7 @@ export async function partnerAction(db,auth,b,u){
   if(u.role!=='parceiro'||u.operatorUid)fail(403,'Configuração exclusiva do titular da instituição.');
   const ref=db.collection(collection).doc(u.uid);
   if(!['trial','active'].includes(partnerAccess((await ref.get()).data())))fail(403,'Licença indisponível.');
-  const logo=b.logo;
-  if(typeof logo!=='string'||logo.length>10000||logo&&!/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(logo))
-   fail(400,'Selecione uma imagem válida para a logomarca.');
-  if(logo){
-   const bytes=Buffer.from(logo.slice('data:image/webp;base64,'.length),'base64');
-   if(bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP')
-    fail(400,'Formato de imagem inválido.');
-  }
+  const logo=validateInstitutionLogo(b.logo);
   await ref.update({institutionLogo:logo,institutionLogoUpdatedAt:new Date().toISOString()});
   return {logo};
  }
@@ -168,7 +174,7 @@ export async function partnerAction(db,auth,b,u){
  if(['eja-partner-profile-get','eja-partner-profile-save'].includes(action)){
   if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');
   const ref=db.collection(collection).doc(u.uid),p=(await ref.get()).data();if(!p)fail(404,'Parceiro não encontrado.');
-  const fields={companyName:160,tradeName:120,taxId:18,representative:120,contactEmail:200,phone:22,cep:9,street:160,number:20,complement:100,neighborhood:100,city:100,state:2};
+  const fields=institutionFields;
   if(action==='eja-partner-profile-get')return {profile:{...Object.fromEntries(Object.keys(fields).map(k=>[k,p.businessProfile?.[k]||''])),loginEmail:p.email||'',companyName:p.businessProfile?.companyName||p.name||''}};
   if(!['active','trial'].includes(partnerAccess(p)))fail(403,'Licença indisponível.');
   const data=Object.fromEntries(Object.entries(fields).map(([k,n])=>[k,clean(b.profile?.[k],n)]));

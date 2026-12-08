@@ -29,38 +29,66 @@ async function sharePartnerInvitation(){
  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
  document.body.append(dialog);dialog.showModal();
 }
+const institutionFields=[
+ ['companyName','Razão social / nome da empresa','text',160],['tradeName','Nome fantasia','text',120],
+ ['taxId','CNPJ','text',18],['representative','Responsável legal','text',120],
+ ['contactEmail','E-mail de contato','email',200],['phone','WhatsApp / telefone','tel',22],
+ ['cep','CEP','text',9],['street','Rua / logradouro','text',160],['number','Número','text',20],
+ ['complement','Complemento','text',100],['neighborhood','Bairro','text',100],
+ ['city','Cidade','text',100],['state','UF','text',2]
+];
 function showPartnerRegistration(token){
  $('partner-loading').hidden=true;
  document.querySelector('main h1').textContent='Cadastro de instituição';
  const panel=node('section','','partner-registration');
  panel.append(node('p','Preencha os dados da sua instituição para iniciar a demonstração de 7 dias.'));
  const form=node('form','','partner-registration-form');
- const fields=[
-  ['companyName','Razão social','text',160,true],['tradeName','Nome fantasia','text',120,false],
-  ['taxId','CNPJ','text',18,true],['representative','Responsável pela instituição','text',120,true],
-  ['phone','WhatsApp com DDD','tel',22,true],['email','E-mail para acesso','email',200,true],
-  ['cep','CEP','text',9,false],['street','Endereço','text',160,false],['number','Número','text',20,false],
-  ['complement','Complemento','text',100,false],['neighborhood','Bairro','text',100,false],
-  ['city','Cidade','text',100,true],['state','UF','text',2,true],['password','Crie uma senha','password',128,true],
-  ['confirmPassword','Confirme a senha','password',128,true]
- ];
+ const logoPreview=node('span','','partner-registration-avatar');showInstitutionLogo(logoPreview,'');
+ const logoPicker=input('file','',{accept:'image/png,image/jpeg,image/webp'});
+ const logoField=field('Logomarca da instituição',logoPicker);
+ const logoBox=node('div','','partner-registration-logo');logoBox.append(logoPreview,logoField);
+ form.append(logoBox);
+ const fields=[...institutionFields,['email','E-mail de acesso (login)','email',200],['password','Crie uma senha','password',128],['confirmPassword','Confirme a senha','password',128]];
+ const required=new Set(['companyName','taxId','representative','phone','city','state','email','password','confirmPassword']);
  const feedback=node('p','','partner-registration-feedback');feedback.setAttribute('role','status');
- for(const [key,label,type,maxlength,required] of fields){
-  const control=input(type,'',{name:key,maxlength,...(required?{required:''}:{}),...(type==='password'?{minlength:8,autocomplete:'new-password'}:{})});
+ logoPicker.onchange=async()=>{
+  const selected=logoPicker.files[0];
+  feedback.textContent='';
+  if(!selected){showInstitutionLogo(logoPreview,'');return;}
+  try{
+   const logo=await encodeInstitutionLogo(selected);
+   if(logoPicker.files[0]===selected)showInstitutionLogo(logoPreview,logo);
+  }catch(error){
+   if(logoPicker.files[0]!==selected)return;
+   logoPicker.value='';showInstitutionLogo(logoPreview,'');feedback.textContent=error.message;
+  }
+ };
+ for(const [key,label,type,maxlength] of fields){
+  const control=input(type,'',{name:key,maxlength,...(required.has(key)?{required:''}:{}),...(type==='password'?{minlength:8,autocomplete:'new-password'}:{})});
   form.append(field(label,control));
  }
  const submit=node('button','Concluir cadastro');submit.type='submit';
  form.append(submit,feedback);
  form.onsubmit=async event=>{
   event.preventDefault();
+  if(submit.disabled)return;
   const {email,password,confirmPassword,...profile}=Object.fromEntries(new FormData(form));
   if(password!==confirmPassword){feedback.textContent='As senhas precisam ser iguais.';return;}
   submit.disabled=true;feedback.textContent='Concluindo cadastro…';
   try{
-   await SE7.api('partner-invitation-register',{token,email,password,profile},false);
+   const file=logoPicker.files[0];
+   const logo=file?await encodeInstitutionLogo(file):'';
+   await SE7.api('partner-invitation-register',{token,email,password,profile,logo},false);
    window.history.replaceState(null,'',location.pathname);
-   const enter=node('a','Entrar no sistema SE7','partner-back');enter.href='/index.html';
-   panel.replaceChildren(node('h2','Cadastro concluído'),node('p','Sua demonstração de 7 dias já começou. Use seu e-mail e a senha escolhida para entrar pela página da SE7.'),enter);
+   const enter=node('a','Ir para o login','partner-back');enter.href='/index.html';
+   const success=node('h2','Parabéns! Seu cadastro foi concluído.');
+   success.tabIndex=-1;
+   panel.replaceChildren(success,
+    node('p','A partir de agora, você tem acesso completo ao ambiente de demonstração por 7 dias. Depois desse prazo, escolha um plano para continuar.'),
+    node('p','Você será direcionado à página de login da SE7. Entre com o e-mail e a senha cadastrados.'),
+    enter);
+   success.focus();
+   setTimeout(()=>location.replace(enter.href),8000);
   }catch(error){feedback.textContent=error.message;}
   finally{submit.disabled=false;}
  };
@@ -220,9 +248,9 @@ let previewPartnerId=null, demoProfile=false;
 function partnerApi(action,data={}){return api(action,previewPartnerId?{...data,previewPartnerId}:data);}
 async function institutionPanel(target){
  const {profile:p}=await partnerApi('profile-get');target.replaceChildren(institutionLogoSettings(),node('h2','Dados do parceiro'),node('p','Mantenha os dados cadastrais da empresa atualizados. O e-mail de acesso é exibido apenas para consulta.','muted'));
- const form=node('form','','partner-settings-form'),inputs={};const fields=[['companyName','Razão social / nome da empresa','text'],['tradeName','Nome fantasia','text'],['taxId','CNPJ','text'],['representative','Responsável legal','text'],['contactEmail','E-mail de contato','email'],['phone','WhatsApp / telefone','tel'],['cep','CEP','text'],['street','Rua / logradouro','text'],['number','Número','text'],['complement','Complemento','text'],['neighborhood','Bairro','text'],['city','Cidade','text'],['state','UF','text']];
+ const form=node('form','','partner-settings-form'),inputs={};
  const readOnly=!!previewPartnerId&&!demoProfile;
- for(const [key,label,type] of fields){const n=input(type,p[key]||'');n.disabled=readOnly;n.name=key;if(key==='companyName')n.required=true;if(key==='state')n.maxLength=2;inputs[key]=n;const f=field(label,n);if(['companyName','tradeName','street'].includes(key))f.classList.add('wide');form.append(f);}
+ for(const [key,label,type,maxlength] of institutionFields){const n=input(type,p[key]||'',{maxlength});n.disabled=readOnly;n.name=key;if(key==='companyName')n.required=true;if(key==='state')n.maxLength=2;inputs[key]=n;const f=field(label,n);if(['companyName','tradeName','street'].includes(key))f.classList.add('wide');form.append(f);}
  const login=input('email',p.loginEmail,{readonly:''});const loginField=field('E-mail de acesso (login)',login);loginField.classList.add('wide');form.append(loginField);
  const msg=node('p','','wide');msg.setAttribute('role','status');if(!readOnly){const save=node('button','Salvar configurações');save.type='submit';save.className='wide';form.append(save);form.onsubmit=e=>{e.preventDefault();run(async()=>{save.disabled=true;try{await partnerApi('profile-save',{profile:Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value]))});msg.textContent='Dados salvos com sucesso.';}finally{save.disabled=false;}});};}else msg.textContent='Visualização administrativa somente para consulta.';form.append(msg);target.append(form);
 }
