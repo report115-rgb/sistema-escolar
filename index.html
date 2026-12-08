@@ -269,7 +269,7 @@
 <link rel="stylesheet" href="/assets/se7-consultants.css?v=lista-1">
 <script src="/assets/se7-consultant-artwork.js?v=envio-2" defer></script>
 <script src="/assets/se7-consultants.js?v=lista-1" defer></script>
-    <link rel="stylesheet" href="/assets/se7-matriz-mobile.css?v=fundo-mobile-1">
+    <link rel="stylesheet" href="/assets/se7-matriz-mobile.css?v=gestao-alunos-1">
     <script src="/assets/se7-matriz-mobile.js?v=matriz-se7-1" defer></script>
     <script src="/assets/se7-matriz-push.js?v=consultor-1" defer></script>
 </head>
@@ -593,7 +593,7 @@
 </div>
 
 <div id="tab-gestion-students" class="tab-content active space-y-4">
-            <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-md p-6 border border-gray-200 dark:border-slate-700">
+            <div class="bg-white dark:bg-slate-800 se7-gestion-panel rounded-2xl shadow-md p-6 border border-gray-200 dark:border-slate-700">
                 <div id="se7-student-management-nav" class="flex space-x-2 mb-6 border-b border-gray-200 dark:border-slate-700 pb-3">
                     <button class="subtab-button active px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white shadow" aria-label="Lista de Alunos" onclick="openSubTab(event, 'subtab-alunos-lista')"><i class="fa-solid fa-list" aria-hidden="true"></i><span class="se7-student-tab-full">Lista de Alunos</span><span class="se7-student-tab-short" aria-hidden="true">Alunos</span></button>
                     <button class="subtab-button px-4 py-2 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" aria-label="Matrículas canceladas / inativas" onclick="openSubTab(event,'subtab-alunos-inativos')"><i class="fa-solid fa-user-slash" aria-hidden="true"></i><span class="se7-student-tab-full">Matrículas canceladas / inativas</span><span class="se7-student-tab-short" aria-hidden="true">Inativos</span></button>
@@ -601,22 +601,22 @@
                 </div>
 
                 <div id="subtab-alunos-lista" class="subtab-content active space-y-4">
-    <div class="flex justify-between items-center mb-4 pb-2 border-b border-gray-100 dark:border-slate-700 flex-wrap gap-2">
-        <h2 class="text-xl font-bold text-gray-900 dark:text-white">Alunos com Matrícula Ativa</h2>
+    <div class="se7-gestion-toolbar">
+        <h2 class="text-xl font-bold text-gray-900 dark:text-white">Matrículas ativas</h2>
         
         <!-- COLE ESTE BLOCO DA LUPA EXATAMENTE AQUI -->
-        <div class="relative w-full md:w-72">
+        <div class="se7-gestion-search relative">
             <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-gray-400">
                 <i class="fa-solid fa-magnifying-glass"></i>
             </span>
-            <p id="se7-ingress-migration" class="text-xs text-blue-600" role="status"></p><input type="text" id="input-busca-aluno-gestao" oninput="renderGestionStudentsTable()" placeholder="Pesquisar por nome ou CPF..." class="w-full pl-9 pr-4 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-xs dark:bg-slate-900 dark:text-white focus:ring-2 focus:ring-blue-600 focus:outline-none">
+            <p id="se7-ingress-migration" class="text-xs text-blue-600" role="status"></p><input type="text" id="input-busca-aluno-gestao" aria-label="Buscar aluno por nome ou CPF" oninput="renderGestionStudentsTable()" placeholder="Pesquisar por nome ou CPF..." class="w-full pl-9 pr-4 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-xs dark:bg-slate-900 dark:text-white focus:ring-2 focus:ring-blue-600 focus:outline-none">
         </div>
         <!-- FIM DO BLOCO DA LUPA -->
 
-        <div class="flex items-center gap-2 flex-wrap">
+        <div class="se7-gestion-filters">
           <span class="text-xs text-gray-500 font-semibold" id="total-alunos-count">Total da rede: 0 alunos</span>
           <div class="relative">
-            <button type="button" id="btn-filtro-alunos" onclick="alternarFiltrosAlunos()" aria-expanded="false" aria-controls="painel-filtro-alunos" class="px-3 py-2 text-xs font-semibold rounded-lg border border-gray-300 dark:border-slate-600 bg-gray-100 dark:bg-slate-800"><i class="fa-solid fa-filter mr-1"></i> Filtrar</button>
+            <button type="button" id="btn-filtro-alunos" onclick="alternarFiltrosAlunos()" aria-expanded="false" aria-controls="painel-filtro-alunos" class="px-3 py-2 text-xs font-semibold rounded-lg border border-gray-300 dark:border-slate-600 bg-gray-100 dark:bg-slate-800"><i class="fa-solid fa-filter mr-1"></i> Filtros</button>
             <style id="se7-alunos-filtro-modal-style">
 #painel-filtro-alunos.se7-alunos-filtro-modal{position:fixed;inset:0;margin:auto;width:min(460px,calc(100vw - 32px));max-height:85vh;overflow:auto;border:1px solid var(--se7-border,#bccddb);border-radius:16px;padding:24px;background:var(--se7-panel,#fff);color:var(--se7-text,#172e4c);box-shadow:0 25px 75px #0006;z-index:5000}
 #painel-filtro-alunos.se7-alunos-filtro-modal::backdrop{background:rgba(1,12,29,.62);backdrop-filter:blur(2px)}
@@ -632,7 +632,7 @@
           <span id="total-alunos-filtrados" hidden class="text-xs text-blue-600 dark:text-blue-400 font-semibold"></span>
         </div>
     </div>
-    <div class="overflow-x-auto">
+    <div class="se7-gestion-table overflow-x-auto">
                         <table class="w-full text-left text-xs">
                             <thead>
                                 <tr class="border-b border-gray-200 dark:border-slate-700 text-gray-500">
