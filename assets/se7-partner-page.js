@@ -13,6 +13,59 @@ function planIcon(name){
  icon.setAttribute('aria-hidden','true');
  return icon;
 }
+async function sharePartnerInvitation(){
+ const {token}=await api('invite');
+ const url=new URL('/app-parceiro.html',location.origin);
+ url.hash='cadastro='+token;
+ const dialog=node('dialog','','slot-dialog');
+ const title=node('h2','Enviar ficha de cadastro');title.id='partner-invite-title';
+ dialog.setAttribute('aria-labelledby',title.id);
+ const whatsapp=node('a','Enviar pelo WhatsApp','partner-back');
+ whatsapp.href='https://wa.me/?text='+encodeURIComponent('Olá! Preencha a ficha da sua instituição para começar a demonstração de 7 dias do Parceiro EJA SE7: '+url.href);
+ whatsapp.target='_blank';whatsapp.rel='noopener noreferrer';
+ const actions=node('div','','partner-share-actions');
+ actions.append(whatsapp,button('Fechar',async()=>dialog.close()));
+ dialog.append(title,node('p','O convite pode ser usado uma vez. A demonstração começa quando o cadastro for concluído.'),actions);
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ document.body.append(dialog);dialog.showModal();
+}
+function showPartnerRegistration(token){
+ $('partner-loading').hidden=true;
+ document.querySelector('main h1').textContent='Cadastro de instituição';
+ const panel=node('section','','partner-registration');
+ panel.append(node('p','Preencha os dados da sua instituição para iniciar a demonstração de 7 dias.'));
+ const form=node('form','','partner-registration-form');
+ const fields=[
+  ['companyName','Razão social','text',160,true],['tradeName','Nome fantasia','text',120,false],
+  ['taxId','CNPJ','text',18,true],['representative','Responsável pela instituição','text',120,true],
+  ['phone','WhatsApp com DDD','tel',22,true],['email','E-mail para acesso','email',200,true],
+  ['cep','CEP','text',9,false],['street','Endereço','text',160,false],['number','Número','text',20,false],
+  ['complement','Complemento','text',100,false],['neighborhood','Bairro','text',100,false],
+  ['city','Cidade','text',100,true],['state','UF','text',2,true],['password','Crie uma senha','password',128,true],
+  ['confirmPassword','Confirme a senha','password',128,true]
+ ];
+ const feedback=node('p','','partner-registration-feedback');feedback.setAttribute('role','status');
+ for(const [key,label,type,maxlength,required] of fields){
+  const control=input(type,'',{name:key,maxlength,...(required?{required:''}:{}),...(type==='password'?{minlength:8,autocomplete:'new-password'}:{})});
+  form.append(field(label,control));
+ }
+ const submit=node('button','Concluir cadastro');submit.type='submit';
+ form.append(submit,feedback);
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  const {email,password,confirmPassword,...profile}=Object.fromEntries(new FormData(form));
+  if(password!==confirmPassword){feedback.textContent='As senhas precisam ser iguais.';return;}
+  submit.disabled=true;feedback.textContent='Concluindo cadastro…';
+  try{
+   await SE7.api('partner-invitation-register',{token,email,password,profile},false);
+   window.history.replaceState(null,'',location.pathname);
+   const enter=node('a','Entrar no sistema SE7','partner-back');enter.href='/index.html';
+   panel.replaceChildren(node('h2','Cadastro concluído'),node('p','Sua demonstração de 7 dias já começou. Use seu e-mail e a senha escolhida para entrar pela página da SE7.'),enter);
+  }catch(error){feedback.textContent=error.message;}
+  finally{submit.disabled=false;}
+ };
+ panel.append(form);document.querySelector('main').append(panel);
+}
 async function master(){
  const [{rows},{rows:plans}]=await Promise.all([api('list'),api('plans')]);window.partnerMasterData={rows,plans};refreshMasterOverview(rows,plans);
  let area=$('commercial-plans');if(!area){area=node('section','');area.id='commercial-plans';$('companies').before(area);}
@@ -112,6 +165,7 @@ async function master(){
  $('companies').replaceChildren(node('h2','Parceiros cadastrados'));
  for(const p of rows){
   const item=node('div','','item');item.append(node('strong',p.name),node('p',p.email+' · '+(labels[p.state]||p.state)+' · '+(p.plan||'Sem plano')+' · '+money(p.monthlyCents)+' · Vencimento: '+date(p.licenseEndsAt||p.trialEndsAt)));
+  if(p.registrationSource==='invitation')item.append(node('p','Cadastro por ficha · '+date(p.createdAt),'muted'));
   const days=input('number',7,{min:1,max:90}),plan=node('select','');plan.setAttribute('aria-label','Plano comercial');plan.append(new Option('Selecione o plano',''));for(const x of plans.filter(x=>x.active))plan.append(new Option(x.name+' · '+money(x.monthlyCents)+' / '+x.days+' dias',x.id));if(p.requestedPlanId||p.planId)plan.value=p.requestedPlanId||p.planId;
   if(p.requestedPlanName)item.append(node('p','Plano escolhido pelo parceiro: '+p.requestedPlanName,'partner-preview'));
   if(!p.isDemo){
@@ -719,7 +773,7 @@ function setupWorkspace(role){
  if(operationalPartner)groups=groups.filter(([id])=>['overview','students'].includes(id));
  if(partnerStaffAvailable)groups.push(['partner-operators','Usuários e acessos','users']);
  const overview=node('div','','partner-content');overview.id='overview';const panels=new Map();
- if(isMaster){const form=$('create'),dlg=node('dialog','');dlg.id='partner-create-dialog';const close=button('Fechar',async()=>dlg.close());close.className='partner-secondary';dlg.append(node('h2','Cadastrar parceiro'),form,close);document.body.append(dlg);dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close();});const action=button('+ Cadastrar parceiro',async()=>dlg.showModal());action.classList.add('consultant-button');const company=$('companies'),wrapper=node('div','','partner-content');company.before(wrapper);wrapper.append(action,company);const metrics=node('div','','grid');metrics.id='master-metrics';overview.append(metrics);host.prepend(overview);panels.set('companies',[wrapper]);const maintenance=node('section','','partner-content');maintenance.id='partner-maintenance';host.append(maintenance);
+ if(isMaster){const form=$('create'),dlg=node('dialog','');dlg.id='partner-create-dialog';const close=button('Fechar',async()=>dlg.close());close.className='partner-secondary';dlg.append(node('h2','Cadastrar parceiro'),form,close);document.body.append(dlg);dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close();});const action=button('+ Cadastrar parceiro',async()=>dlg.showModal());action.classList.add('consultant-button');const company=$('companies'),wrapper=node('div','','partner-content');company.before(wrapper);const actions=node('div','','plan-catalog-toolbar');actions.append(button('Enviar ficha de cadastro',sharePartnerInvitation),action);wrapper.append(actions,company);const metrics=node('div','','grid');metrics.id='master-metrics';overview.append(metrics);host.prepend(overview);panels.set('companies',[wrapper]);const maintenance=node('section','','partner-content');maintenance.id='partner-maintenance';host.append(maintenance);
  masterBell=mountMaintenanceBell(header,()=>select('partner-maintenance'));
  }
  else{const heading=$('students').previousElementSibling;overview.append($('partner-trial-notice'),$('partner-quota'),$('real'),$('metrics'),$('demo'));const wrapper=node('div','','partner-content');host.insertBefore(overview,heading||$('students'));host.insertBefore(wrapper,heading||$('students'));if(heading?.tagName==='H2')heading.remove();wrapper.append($('students'));panels.set('students',[wrapper]);const settings=node('section','','partner-content');settings.id='partner-settings';settings.hidden=true;host.append(settings);const config=button('Configurações',async()=>{select('partner-settings');accountMenu.hidden=true;});if(!operationalPartner)accountMenu.prepend(config);else $('partner-plan').hidden=true;
@@ -1039,7 +1093,7 @@ async function restore(){
  const loading=$('partner-loading');
  try{
   const user=await SE7.ready();
-  if(!user){$('login').hidden=false;return;}
+  if(!user){location.replace('/index.html');return;}
   const session=await SE7.api('session');
   if(session.role==='master'){
    previewPartnerId=new URLSearchParams(location.search).get('preview');
@@ -1095,4 +1149,6 @@ $('partner-share').onclick=()=>run(async()=>{
  document.body.append(dialog);dialog.showModal();
 });
 $('partner-enroll').onclick=()=>run(async()=>{const d=node('dialog','','partner-enroll-dialog');const bar=node('div','','partner-enroll-toolbar');bar.append(node('strong','Nova matrícula'),button('Fechar',async()=>d.close()));const frame=node('iframe','');frame.title='Ficha de matrícula do parceiro';frame.src='/app-aluno.html?matricula=parceiro'+(demoProfile||trialProfile?'&demonstracao=1'+(previewPartnerId?'&preview='+encodeURIComponent(previewPartnerId):''):'');d.append(bar,frame);function saved(e){if(e.origin===location.origin&&e.source===frame.contentWindow&&e.data?.type==='se7-partner-enrollment-saved')void run(partner);}window.addEventListener('message',saved);d.addEventListener('close',()=>{window.removeEventListener('message',saved);d.remove();});document.body.append(d);d.showModal();});
-void restore();
+const registrationToken=new URLSearchParams(location.hash.slice(1)).get('cadastro');
+if(registrationToken)showPartnerRegistration(registrationToken);
+else void restore();

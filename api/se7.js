@@ -6,7 +6,7 @@ import {academicRegister} from '../server/academic-registers.mjs';
 import {consultantArtworkAction} from '../server/eja-consultant-artwork.mjs';
 import {needsEnrollmentPolo,enrollmentPoloIds,publicEnrollmentPolo} from '../server/public-enrollment-polo.mjs';
 import {consultantAction,consultantPreview,consultantCatalog,requestConsultantAccess,enrollmentReferral,writeReferral} from '../server/eja-consultants.mjs';
-import {partnerIdentity,partnerAction,partnerReferral} from '../server/eja-partners.mjs';
+import {partnerIdentity,partnerAction,partnerReferral,registerPartnerInvitation} from '../server/eja-partners.mjs';
 import {saveEjaEnrollment} from '../server/eja-enrollment.mjs';
 import {getStorage} from 'firebase-admin/storage';
 import {createHash} from 'node:crypto';
@@ -167,6 +167,7 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
     requiresPolo,poloIds:requiresPolo?enrollmentPoloIds(doc.id,groups,poloIds):[]};
   })};
  }
+ if(action==='partner-invitation-register'){await limits(db,req,'signup');return registerPartnerInvitation(db,auth,b);}
  if(action==='student-login')return loginStudent(auth,db,req,b);
  if(action==='eja-consultant-access-request'){await limits(db,req,'signup');return requestConsultantAccess(db,auth,b);}
  if(action==='eja-consultant-catalog'){await limits(db,req,action);return {rows:await consultantCatalog(db)};}

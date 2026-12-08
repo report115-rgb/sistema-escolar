@@ -3,8 +3,8 @@ import {monthlyAction} from './eja-partner-monthly.mjs';
 import {operatorAction,operatorCollection,operatorEnabled,operatorOperationAllowed} from './eja-partner-operators.mjs';
 import {assertPartnerAvailable,maintenanceAction} from './eja-partner-maintenance.mjs';
 import {integrationAction,partnerChargeAction,partnerPaymentSchedule} from './eja-partner-asaas.mjs';
-import {slotAction} from './eja-partner-slots.mjs';
-import {randomUUID} from 'node:crypto';
+import {partnerPayerTaxId,slotAction} from './eja-partner-slots.mjs';
+import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {validId,password} from './security.mjs';
 const collection='se7EjaPartners';
 const demoId='parceiro_se7_homologacao';
@@ -40,7 +40,54 @@ export async function partnerIdentity(db,user){
  if(!profile)fail(403,'Parceiro não cadastrado.');
  return {...user,role:'parceiro',profile};
 }
-function view(id,p){return {id,name:p.name,email:p.email,state:partnerAccess(p),trialEndsAt:p.trialEndsAt||null,plan:p.plan||'',planId:p.planId||null,licenseEndsAt:p.licenseEndsAt||null,monthlyCents:p.monthlyCents??null,active:p.active===true,isDemo:p.isDemo===true,trialGatePreview:p.isDemo===true&&p.trialGatePreview===true,commercialBillingEnabled:p.commercialBillingEnabled===true,commercialNextDue:p.commercialNextDue||null,commercialBillingIssue:p.commercialBillingIssue||null,requestedPlanId:p.requestedPlanId||null,requestedPlanName:p.requestedPlanName||null};}
+function view(id,p){return {id,name:p.name,email:p.email,registrationSource:p.registrationSource||null,createdAt:p.createdAt||null,state:partnerAccess(p),trialEndsAt:p.trialEndsAt||null,plan:p.plan||'',planId:p.planId||null,licenseEndsAt:p.licenseEndsAt||null,monthlyCents:p.monthlyCents??null,active:p.active===true,isDemo:p.isDemo===true,trialGatePreview:p.isDemo===true&&p.trialGatePreview===true,commercialBillingEnabled:p.commercialBillingEnabled===true,commercialNextDue:p.commercialNextDue||null,commercialBillingIssue:p.commercialBillingIssue||null,requestedPlanId:p.requestedPlanId||null,requestedPlanName:p.requestedPlanName||null};}
+const invitationCollection='se7EjaPartnerInvitations';
+const trialDuration=7*86400000;
+const invitationHash=token=>createHash('sha256').update(token).digest('hex');
+
+export async function registerPartnerInvitation(db,auth,b){
+ if(typeof b.token!=='string'||!/^[-_A-Za-z0-9]{43}$/.test(b.token))fail(404,'Convite inválido.');
+ const inviteRef=db.collection(invitationCollection).doc(invitationHash(b.token));
+ const check=invite=>{
+  if(!invite||invite.usedAt||!Number.isFinite(invite.expiresAt)||invite.expiresAt<=Date.now())fail(410,'Convite expirado ou utilizado. Solicite uma nova ficha à SE7.');
+ };
+ check((await inviteRef.get()).data());
+ const fields={companyName:160,tradeName:120,representative:120,phone:22,cep:9,street:160,number:20,complement:100,neighborhood:100,city:100,state:2};
+ const profile=Object.fromEntries(Object.entries(fields).map(([key,size])=>[key,clean(b.profile?.[key],size)]));
+ const email=clean(b.email,200).toLowerCase();
+ if(profile.companyName.length<3||profile.representative.length<3||!/^\S+@\S+\.\S+$/.test(email))fail(400,'Informe a razão social, o responsável e um e-mail válido.');
+ const phone=profile.phone.replace(/\D/g,'');
+ if(!/^\d{10,11}$/.test(phone))fail(400,'Informe um telefone com DDD.');
+ const tax=String(b.profile?.taxId||'').replace(/\D/g,'');
+ if(tax.length!==14)fail(400,'Informe o CNPJ da instituição.');
+ profile.taxId=partnerPayerTaxId(tax);
+ profile.state=profile.state.toUpperCase();
+ if(!/^(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)$/.test(profile.state)||!profile.city)fail(400,'Informe a cidade e a UF da instituição.');
+ profile.contactEmail=email;
+ password(b.password);
+ const uid='parceiro_'+randomUUID(),partnerRef=db.collection(collection).doc(uid);
+ try{await auth.createUser({uid,email,password:b.password,displayName:profile.tradeName||profile.companyName});}
+ catch(error){if(error.code==='auth/email-already-exists')fail(409,'Este e-mail já possui cadastro. Use o login da SE7 ou fale com a instituição.');throw error;}
+ try{
+  await db.runTransaction(async tx=>{
+   const [invite,duplicate]=await Promise.all([tx.get(inviteRef),tx.get(db.collection(collection).where('businessProfile.taxId','==',tax).limit(1))]);
+   const record=invite.data();check(record);
+   if(duplicate.size)fail(409,'Esta instituição já possui cadastro. Entre em contato com a SE7.');
+   const now=Date.now(),ends=now+trialDuration;
+   tx.create(partnerRef,{name:profile.tradeName||profile.companyName,email,businessProfile:profile,active:true,state:'trial',
+    trialEndsAt:new Date(ends).toISOString(),trialStudentBlockAt:ends+trialGraceMs,createdAt:new Date(now).toISOString(),createdBy:record.createdBy,registrationSource:'invitation'});
+   tx.update(inviteRef,{usedAt:now,partnerId:uid});
+  });
+ }catch(error){
+  // In an ambiguous commit, verify the account before cleaning up the new login.
+  const committed=await partnerRef.get().catch(()=>null);
+  if(committed?.exists)return {ok:true};
+  if(committed)await auth.deleteUser(uid).catch(()=>{});
+  throw error;
+ }
+ return {ok:true};
+}
+
 export async function partnerAction(db,auth,b,u){
  const action=b.action;
  if(action==='eja-partner-demo-trial-gate'){
@@ -197,6 +244,11 @@ export async function partnerAction(db,auth,b,u){
   return {rows:rows.docs.map(d=>{const p=d.data();return {id:d.id,at:p.at,kind:p.kind,plan:p.plan||'',monthlyCents:p.monthlyCents??null,licenseEndsAt:p.licenseEndsAt||null};})};
  }
  if(u.role!=='master')fail(403,'Acesso exclusivo do Master.');
+ if(action==='eja-partner-invite'){
+  const token=randomBytes(32).toString('base64url'),now=Date.now();
+  await db.collection(invitationCollection).doc(invitationHash(token)).create({createdBy:u.uid,createdAt:now,expiresAt:now+trialDuration});
+  return {token};
+ }
  const plans=db.collection('se7EjaPartnerPlans');
  if(action==='eja-partner-plans'){
   await seedPlans(db,plans);const rows=await plans.limit(100).get();return {rows:rows.docs.map(d=>({id:d.id,...d.data()}))};
