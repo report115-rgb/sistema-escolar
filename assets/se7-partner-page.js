@@ -1027,7 +1027,7 @@ function showPartnerWelcome(){
  const id=previewPartnerId||firebase.auth().currentUser?.uid;
  if(!id||!partnerInstitutionName)return;
  return window.SE7Welcome?.show({id:partnerWelcomeId(id),name:partnerInstitutionName,
-  title:'Painel de Parceiros EJA',role:'Instituição parceira',footer:'Parceiros EJA',duration:850});
+  title:'Painel de Parceiros EJA',role:'Instituição parceira',footer:'Parceiros EJA'});
 }
 async function watchPartnerMaintenance(){
  const panel=node('dialog','','partner-maintenance-screen');

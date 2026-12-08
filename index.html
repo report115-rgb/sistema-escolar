@@ -177,7 +177,7 @@
 #se7-welcome .welcome-role {font-size:17px;letter-spacing:3px;color:#adc6e9;margin:15px 0 30px;}
 #se7-welcome .welcome-tagline {font-size:13px;letter-spacing:1.5px;color:#a9c3e6;margin:0;}
 #se7-welcome .welcome-progress {width:200px;height:2px;background:#103d76;border-radius:4px;margin:30px auto 0;overflow:hidden;}
-#se7-welcome .welcome-progress::after {content:'';display:block;width:100%;height:100%;background:linear-gradient(90deg,#51d1ff,#2487ff);transform-origin:left;animation:welcome-progress .85s ease-out both;box-shadow:0 0 9px #47c5ff;}
+#se7-welcome .welcome-progress::after {content:'';display:block;width:100%;height:100%;background:linear-gradient(90deg,#51d1ff,#2487ff);transform-origin:left;animation:welcome-progress 5s ease-out both;box-shadow:0 0 9px #47c5ff;}
 #se7-welcome .welcome-footer {position:absolute;bottom:4.5%;left:0;right:0;text-align:center;color:#9fbbe1;font-size:11px;letter-spacing:2px;}
 @keyframes welcome-pulse {0%,100%{opacity:.28}50%{opacity:1}}
 @keyframes welcome-progress {from{transform:scaleX(0)}to{transform:scaleX(1)}}
@@ -2383,7 +2383,6 @@ async function renderizarLogsAuditoria(mais=false){
             const overflow = document.body.style.overflow;
             estados.forEach(([el]) => {el.inert = true;});
             document.body.style.overflow = 'hidden';
-            tela.style.setProperty('--se7-welcome-duration','850ms');
             tela.hidden = false;
             // Uma medição inicia a entrada suave antes de revelar a interface por baixo.
             void tela.offsetWidth;
@@ -2400,8 +2399,8 @@ async function renderizarLogsAuditoria(mais=false){
                         const nome = document.getElementById('header-user-display');
                         if (nome) {nome.setAttribute('tabindex','-1');nome.focus({preventScroll:true});}
                         resolve();
-                    }, reduzido ? 0 : 200);
-                }, reduzido ? 0 : 850);
+                    }, reduzido ? 0 : 450);
+                }, 5000);
             });
         }
         async function fazerLogin() {
