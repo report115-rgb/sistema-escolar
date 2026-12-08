@@ -607,7 +607,7 @@ function renderPartnerPlan(info,p){
 }
 
 let operationalPartner=false,partnerStaffAvailable=false;
-async function partner(){const {profile:p,rows}=await partnerApi('dashboard');institutionLogo=p.institutionLogo||'';partnerInstitutionName=p.institutionName||p.name||'';operationalPartner=p.isOperator===true;partnerStaffAvailable=!previewPartnerId&&!p.isDemo&&['trial','active'].includes(p.state)&&!operationalPartner;demoProfile=p.isDemo===true;trialProfile=p.state==='trial';$('welcome').textContent='Bem-vindo(a), '+p.name;$('license').textContent=(labels[p.state]||p.state)+(p.state==='trial'?' até '+date(p.trialEndsAt):p.licenseEndsAt?' · Vigência até '+date(p.licenseEndsAt):'');let info=$('partner-plan');if(!info){info=node('section','');info.id='partner-plan';$('license').after(info);}renderPartnerPlan(info,p);$('demo').hidden=p.state!=='trial'&&!demoProfile;$('real').hidden=!['active','trial'].includes(p.state);$('partner-enroll').disabled=!demoProfile&&(!!previewPartnerId||p.remaining===0);$('partner-share').disabled=!demoProfile&&(p.remaining===0||!!previewPartnerId);$('enrollment-note').textContent=trialProfile?'Use dados fictícios para simular matrículas da Prova Única e do EJA Modular.':demoProfile?'Modo de teste: explore a ficha e o link. Nenhum cadastro real ou cobrança será criado.':p.remaining===0?'Limite atingido. Adquira novas vagas para matricular.':'Matrículas vinculadas exclusivamente à sua empresa. Os recebimentos reais dependem da ativação financeira.';if(demoProfile){$('demo').querySelector('p').textContent='Ambiente demonstrativo: matrículas fictícias, sem cobranças reais.';for(const id of ['single','modular'])$(id).disabled=p.remaining===0;}let quotaBox=$('partner-quota');if(!quotaBox){quotaBox=node('section','');quotaBox.id='partner-quota';$('metrics').before(quotaBox);}trialNotice(p);quotaBox.hidden=!['active','trial'].includes(p.state);quotaBox.replaceChildren();quotaVisual(quotaBox,p);if(p.remaining===0)quotaBox.append(node('p','Limite atingido. Novas matrículas bloqueadas.','quota-alert full'));else if(p.capacity&&p.used/p.capacity>=.8)quotaBox.append(node('p','Atenção: você está próximo do limite contratado.','quota-alert warning'));if(p.state==='active'&&p.extraCents>0&&!operationalPartner){const h=node('div','');const purchase=button(demoProfile?'Simular ampliação de vagas':'Adquirir novas vagas',async()=>slotDialog(p));if(previewPartnerId&&!demoProfile){purchase.disabled=true;purchase.title='Operação financeira indisponível na visualização Master';}const actions=node('div','','quota-actions');actions.append(purchase,button('Histórico de compras',()=>slotHistory(h)));quotaBox.append(actions,h);}$('link').value=location.origin+'/app-aluno.html?matricula=eja&parceiro='+encodeURIComponent(p.id)+(demoProfile||trialProfile?'&demonstracao=1':'');$('metrics').replaceChildren();for(const [label,val] of [['Matrículas exibidas',rows.length],['Alunos ativos',rows.filter(r=>r.status==='Ativo').length],['Prova Única',rows.filter(r=>r.mode==='prova-unica').length],['Modular',rows.filter(r=>r.mode==='modular').length],['Concluídos',rows.filter(r=>r.status==='Concluído').length]]){const m=node('div',label,'metric');m.append(node('strong',String(val)));$('metrics').append(m);}partnerBell?.({profile:p,rows});partnerDashboard={profile:p,rows};renderPartnerStudents(rows,p);}
+async function partner(dashboard){const {profile:p,rows}=dashboard||await partnerApi('dashboard');institutionLogo=p.institutionLogo||'';partnerInstitutionName=p.institutionName||p.name||'';operationalPartner=p.isOperator===true;partnerStaffAvailable=!previewPartnerId&&!p.isDemo&&['trial','active'].includes(p.state)&&!operationalPartner;demoProfile=p.isDemo===true;trialProfile=p.state==='trial';$('welcome').textContent='Bem-vindo(a), '+p.name;$('license').textContent=(labels[p.state]||p.state)+(p.state==='trial'?' até '+date(p.trialEndsAt):p.licenseEndsAt?' · Vigência até '+date(p.licenseEndsAt):'');let info=$('partner-plan');if(!info){info=node('section','');info.id='partner-plan';$('license').after(info);}renderPartnerPlan(info,p);$('demo').hidden=p.state!=='trial'&&!demoProfile;$('real').hidden=!['active','trial'].includes(p.state);$('partner-enroll').disabled=!demoProfile&&(!!previewPartnerId||p.remaining===0);$('partner-share').disabled=!demoProfile&&(p.remaining===0||!!previewPartnerId);$('enrollment-note').textContent=trialProfile?'Use dados fictícios para simular matrículas da Prova Única e do EJA Modular.':demoProfile?'Modo de teste: explore a ficha e o link. Nenhum cadastro real ou cobrança será criado.':p.remaining===0?'Limite atingido. Adquira novas vagas para matricular.':'Matrículas vinculadas exclusivamente à sua empresa. Os recebimentos reais dependem da ativação financeira.';if(demoProfile){$('demo').querySelector('p').textContent='Ambiente demonstrativo: matrículas fictícias, sem cobranças reais.';for(const id of ['single','modular'])$(id).disabled=p.remaining===0;}let quotaBox=$('partner-quota');if(!quotaBox){quotaBox=node('section','');quotaBox.id='partner-quota';$('metrics').before(quotaBox);}trialNotice(p);quotaBox.hidden=!['active','trial'].includes(p.state);quotaBox.replaceChildren();quotaVisual(quotaBox,p);if(p.remaining===0)quotaBox.append(node('p','Limite atingido. Novas matrículas bloqueadas.','quota-alert full'));else if(p.capacity&&p.used/p.capacity>=.8)quotaBox.append(node('p','Atenção: você está próximo do limite contratado.','quota-alert warning'));if(p.state==='active'&&p.extraCents>0&&!operationalPartner){const h=node('div','');const purchase=button(demoProfile?'Simular ampliação de vagas':'Adquirir novas vagas',async()=>slotDialog(p));if(previewPartnerId&&!demoProfile){purchase.disabled=true;purchase.title='Operação financeira indisponível na visualização Master';}const actions=node('div','','quota-actions');actions.append(purchase,button('Histórico de compras',()=>slotHistory(h)));quotaBox.append(actions,h);}$('link').value=location.origin+'/app-aluno.html?matricula=eja&parceiro='+encodeURIComponent(p.id)+(demoProfile||trialProfile?'&demonstracao=1':'');$('metrics').replaceChildren();for(const [label,val] of [['Matrículas exibidas',rows.length],['Alunos ativos',rows.filter(r=>r.status==='Ativo').length],['Prova Única',rows.filter(r=>r.mode==='prova-unica').length],['Modular',rows.filter(r=>r.mode==='modular').length],['Concluídos',rows.filter(r=>r.status==='Concluído').length]]){const m=node('div',label,'metric');m.append(node('strong',String(val)));$('metrics').append(m);}partnerBell?.({profile:p,rows});partnerDashboard={profile:p,rows};renderPartnerStudents(rows,p);}
 let partnerDashboard,partnerBell;
 function renderPartnerStudents(rows,profile,selectedId){
  const host=$('students');
@@ -1027,7 +1027,7 @@ function showPartnerWelcome(){
  const id=previewPartnerId||firebase.auth().currentUser?.uid;
  if(!id||!partnerInstitutionName)return;
  return window.SE7Welcome?.show({id:partnerWelcomeId(id),name:partnerInstitutionName,
-  title:'Painel de Parceiros EJA',role:'Instituição parceira',footer:'Parceiros EJA'});
+  title:'Painel de Parceiros EJA',role:'Instituição parceira',footer:'Parceiros EJA',duration:850});
 }
 async function watchPartnerMaintenance(){
  const panel=node('dialog','','partner-maintenance-screen');
@@ -1057,7 +1057,7 @@ async function watchPartnerMaintenance(){
  document.body.append(panel);
  let ready=false,checking;
  async function update(){
-  const {maintenance}=await partnerApi('maintenance-status');
+  const {maintenance,license,dashboard}=await partnerApi('maintenance-status',{workspace:true,dashboard:!ready});
   if(maintenance){
    document.body.classList.remove('consultant-nav-open');
    message.textContent=maintenance.message;
@@ -1070,7 +1070,6 @@ async function watchPartnerMaintenance(){
    }
    return;
   }
-  const license=await partnerApi('license-status');
   if(license.blocked||license.simulate){
    $('partner').hidden=true;
    if(panel.open)panel.close();
@@ -1079,7 +1078,7 @@ async function watchPartnerMaintenance(){
   }
   if($('partner-trial-gate')&&$('partner').hidden){$('partner-trial-gate').remove();location.reload();return;}
   if(!ready){
-   await partner();
+   await partner(dashboard);
    setupWorkspace('parceiro');
    $('logout').hidden=!!previewPartnerId;
    $('partner-retry').hidden=true;

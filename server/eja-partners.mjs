@@ -101,6 +101,30 @@ export async function registerPartnerInvitation(db,auth,b){
  return {ok:true};
 }
 
+function partnerLicenseStatus(account){
+ const blocked=account?.active===true&&!account?.isDemo&&expiredTrial(account);
+ return {blocked,simulate:account?.isDemo===true&&account.trialGatePreview===true,deadline:blocked?new Date(Date.parse(account.trialEndsAt)+trialGraceMs).toISOString():null,requestedPlanId:account?.requestedPlanId||null,requestedPlanName:account?.requestedPlanName||null,hasTaxId:!!account?.businessProfile?.taxId};
+}
+
+async function partnerDashboard(db,u,p){
+  const catalogPlan=trialActive(p)?null:await readPartnerPlan(db,p);
+  const trial=trialActive(p),complete=trial?await trialPlan(db):null;
+  const values=trial?{plan:complete.name,monthlyCents:null,extraCents:null}:partnerPlanValues(p||{},catalogPlan);
+  const profile={...view(u.uid,p||{}),...values,isOperator:!!u.operatorUid,institutionLogo:p?.institutionLogo||'',institutionName:p?.businessProfile?.tradeName||p?.businessProfile?.companyName||p?.name||''};
+  if(!['trial','active'].includes(profile.state))return {profile,rows:[]};
+  if(profile.state==='trial'||p.isDemo===true){
+   const rows=await db.collection(collection).doc(u.uid).collection('demoStudents').get();
+   return {profile:{...profile,...quota({...p,...values,...(trial?{mode:complete.mode,studentLimit:complete.studentLimit}: {})},trial?rows.size:p.usedSlots||0),...(trial?{operatorLimit:complete.operatorLimit,serverNow:Date.now()}:{})},rows:rows.docs.map(d=>({id:d.id,...d.data()}))};
+  }
+  const rows=await db.collection('students').where('partnerId','==',u.uid).limit(500).get();
+  const courseIds=[...new Set(rows.docs.map(d=>d.data().courseId).filter(Boolean))];
+  const courses=new Map(await Promise.all(courseIds.map(async id=>[id,(await db.collection('courses').doc(validId(id)).get()).data()])));
+  const result=rows.docs.map(d=>{const s=d.data(),course=courses.get(s.courseId);return {id:d.id,name:s.fullname||'',courseId:s.courseId||'',mode:course?.ejaMode||'',courseName:course?.name||'',status:s.status||'',enrollmentDate:s.enrollmentDate||'',registeredAt:typeof s.createdAt==='string'?s.createdAt:'',academic:s.ejaResult?{approved:s.ejaResult.approved===true,grade:s.ejaResult.grade??null}:null,modularFinanceState:s.ejaModularFinanceState||''};});
+  const capacity=quota({...p,...values},Number.isSafeInteger(p.usedSlots)?p.usedSlots:rows.size);
+  if(p.commercialBillingEnabled)capacity.extraCents=catalogPlan?.studentAdmissionCents||null;
+  return {profile:{...profile,...capacity},rows:result};
+}
+
 export async function partnerAction(db,auth,b,u){
  const action=b.action;
  if(action==='eja-partner-demo-trial-gate'){
@@ -115,14 +139,20 @@ export async function partnerAction(db,auth,b,u){
  }
  if(u.operatorUid&&!operatorOperationAllowed(action))fail(403,'Operação exclusiva do titular da conta.');
  if(b.previewPartnerId!==undefined){if(u.role!=='master')fail(403,'Visualização exclusiva do Master.');if(!['eja-partner-maintenance-status','eja-partner-license-status','eja-partner-trial-plans','eja-partner-dashboard','eja-partner-student','eja-partner-license-history','eja-partner-slots-history','eja-partner-demo-expand','eja-partner-demo-add','eja-partner-demo-enroll','eja-partner-profile-get','eja-partner-profile-save','eja-partner-brand-save','eja-partner-pricing-get','eja-partner-pricing-save','eja-partner-asaas-get','eja-partner-asaas-simulate'].includes(action))fail(403,'Visualização somente para consulta.');const id=validId(b.previewPartnerId);const profile=(await db.collection(collection).doc(id).get()).data();if(!profile)fail(404,'Parceiro não encontrado.');if(['eja-partner-demo-expand','eja-partner-demo-add','eja-partner-demo-enroll','eja-partner-profile-save','eja-partner-brand-save','eja-partner-pricing-save','eja-partner-asaas-simulate'].includes(action)&&profile.isDemo!==true)fail(403,'Simulação exclusiva do cadastro de teste.');u={...u,uid:id,role:'parceiro',profile};}
+ if(action==='eja-partner-maintenance-status'&&b.workspace===true){
+  const {maintenance}=await maintenanceAction(db,b,u);
+  if(maintenance)return {maintenance};
+  const profile=u.profile??(await db.collection(collection).doc(u.uid).get()).data();
+  const license=partnerLicenseStatus(profile);
+  const dashboard=b.dashboard===true&&!license.blocked&&!license.simulate?await partnerDashboard(db,u,profile):null;
+  return {maintenance:null,license,dashboard};
+ }
  if(action.startsWith('eja-partner-maintenance-'))return maintenanceAction(db,b,u);
  if(u.role==='parceiro')await assertPartnerAvailable(db,u.uid);
+ let account;
  if(u.role==='parceiro'){
-  const account=(await db.collection(collection).doc(u.uid).get()).data();
-  if(action==='eja-partner-license-status'){
-   const blocked=account?.active===true&&!account?.isDemo&&expiredTrial(account);
-   return {blocked,simulate:account?.isDemo===true&&account.trialGatePreview===true,deadline:blocked?new Date(Date.parse(account.trialEndsAt)+trialGraceMs).toISOString():null,requestedPlanId:account?.requestedPlanId||null,requestedPlanName:account?.requestedPlanName||null,hasTaxId:!!account?.businessProfile?.taxId};
-  }
+  account=u.profile??(await db.collection(collection).doc(u.uid).get()).data();
+  if(action==='eja-partner-license-status')return partnerLicenseStatus(account);
   if(account?.isDemo&&account.trialGatePreview===true&&action!=='eja-partner-trial-plans')fail(403,'Simulação do fim da demonstração ativa.');
   if(!account?.isDemo&&expiredTrial(account)&&!['eja-partner-dashboard','eja-partner-trial-plans','eja-partner-trial-plan-request','eja-partner-monthly-first'].includes(action))
    fail(403,'Escolha um plano e confirme o pagamento para continuar.');
@@ -187,23 +217,7 @@ export async function partnerAction(db,auth,b,u){
  if(action.startsWith('eja-partner-slots-'))return slotAction(db,b,u,partnerAccess);
  if(action==='eja-partner-dashboard'){
   if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');
-  const p=(await db.collection(collection).doc(u.uid).get()).data();
-  const catalogPlan=await readPartnerPlan(db,p);
-  const trial=trialActive(p),complete=trial?await trialPlan(db):null;
-  const values=trial?{plan:complete.name,monthlyCents:null,extraCents:null}:partnerPlanValues(p||{},catalogPlan);
-  const profile={...view(u.uid,p||{}),...values,isOperator:!!u.operatorUid,institutionLogo:p?.institutionLogo||'',institutionName:p?.businessProfile?.tradeName||p?.businessProfile?.companyName||p?.name||''};
-  if(!['trial','active'].includes(profile.state))return {profile,rows:[]};
-  if(profile.state==='trial'||p.isDemo===true){
-   const rows=await db.collection(collection).doc(u.uid).collection('demoStudents').get();
-   return {profile:{...profile,...quota({...p,...values,...(trial?{mode:complete.mode,studentLimit:complete.studentLimit}: {})},trial?rows.size:p.usedSlots||0),...(trial?{operatorLimit:complete.operatorLimit,serverNow:Date.now()}:{})},rows:rows.docs.map(d=>({id:d.id,...d.data()}))};
-  }
-  const rows=await db.collection('students').where('partnerId','==',u.uid).limit(500).get();
-  const courseIds=[...new Set(rows.docs.map(d=>d.data().courseId).filter(Boolean))];
-  const courses=new Map(await Promise.all(courseIds.map(async id=>[id,(await db.collection('courses').doc(validId(id)).get()).data()])));
-  const result=rows.docs.map(d=>{const s=d.data(),course=courses.get(s.courseId);return {id:d.id,name:s.fullname||'',courseId:s.courseId||'',mode:course?.ejaMode||'',courseName:course?.name||'',status:s.status||'',enrollmentDate:s.enrollmentDate||'',registeredAt:typeof s.createdAt==='string'?s.createdAt:'',academic:s.ejaResult?{approved:s.ejaResult.approved===true,grade:s.ejaResult.grade??null}:null,modularFinanceState:s.ejaModularFinanceState||''};});
-  const capacity=quota({...p,...values},Number.isSafeInteger(p.usedSlots)?p.usedSlots:rows.size);
-  if(p.commercialBillingEnabled)capacity.extraCents=catalogPlan?.studentAdmissionCents||null;
-  return {profile:{...profile,...capacity},rows:result};
+  return partnerDashboard(db,u,account);
  }
  if(action==='eja-partner-student'){
   if(u.role!=='parceiro')fail(403,'Acesso exclusivo do parceiro.');

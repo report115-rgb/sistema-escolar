@@ -9,7 +9,7 @@
   try{sessionStorage.removeItem(storageKey(id));}catch{}
  }
 
- async function show({id,name,title,role,footer=title}){
+ async function show({id,name,title,role,footer=title,duration=5000}){
   const screen=document.getElementById('se7-welcome');
   if(!screen||!id||!name||shown.has(id)||!screen.hidden)return;
   try{if(sessionStorage.getItem(storageKey(id)))return;}catch{}
@@ -24,13 +24,14 @@
   const overflow=body.style.overflow;
   for(const [element] of otherElements)element.inert=true;
   body.style.overflow='hidden';
+  screen.style.setProperty('--se7-welcome-duration',duration+'ms');
   screen.hidden=false;
   void screen.offsetWidth;
   screen.classList.add('is-visible');
   try{
-   await wait(5000);
+   await wait(duration);
    screen.classList.add('is-leaving');
-   if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)await wait(450);
+   if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)await wait(Math.min(450,duration/4));
   }finally{
    screen.hidden=true;
    screen.classList.remove('is-visible','is-leaving');

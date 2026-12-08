@@ -177,7 +177,7 @@
 #se7-welcome .welcome-role {font-size:17px;letter-spacing:3px;color:#adc6e9;margin:15px 0 30px;}
 #se7-welcome .welcome-tagline {font-size:13px;letter-spacing:1.5px;color:#a9c3e6;margin:0;}
 #se7-welcome .welcome-progress {width:200px;height:2px;background:#103d76;border-radius:4px;margin:30px auto 0;overflow:hidden;}
-#se7-welcome .welcome-progress::after {content:'';display:block;width:100%;height:100%;background:linear-gradient(90deg,#51d1ff,#2487ff);transform-origin:left;animation:welcome-progress 5s ease-out both;box-shadow:0 0 9px #47c5ff;}
+#se7-welcome .welcome-progress::after {content:'';display:block;width:100%;height:100%;background:linear-gradient(90deg,#51d1ff,#2487ff);transform-origin:left;animation:welcome-progress .85s ease-out both;box-shadow:0 0 9px #47c5ff;}
 #se7-welcome .welcome-footer {position:absolute;bottom:4.5%;left:0;right:0;text-align:center;color:#9fbbe1;font-size:11px;letter-spacing:2px;}
 @keyframes welcome-pulse {0%,100%{opacity:.28}50%{opacity:1}}
 @keyframes welcome-progress {from{transform:scaleX(0)}to{transform:scaleX(1)}}
@@ -2323,11 +2323,21 @@ atualizarSituacaoDiplomaEJA();
 function iniciarRelogioAoVivo() {
             const relogioEl = document.getElementById('header-live-clock');
             if (!relogioEl) return;
+            const formatarDia=new Intl.DateTimeFormat('pt-BR',{weekday:'long',timeZone:'America/Belem'});
+            const formatarData=new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'America/Belem'});
+            const formatarHora=new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false,timeZone:'America/Belem'});
+            const local=document.createElement('strong'),detalhes=document.createElement('span');
+            relogioEl.replaceChildren(local,detalhes);
+            let dataAnterior='';
             function atualizarHora() {
-                const agora = new Date();
-                let diaSemana = agora.toLocaleDateString('pt-BR', { weekday: 'long' });
-                diaSemana = diaSemana.charAt(0).toUpperCase() + diaSemana.slice(1);
-                const fmt=(opts)=>new Intl.DateTimeFormat('pt-BR',{...opts,timeZone:'America/Belem'}).format(agora); const weekday=fmt({weekday:'long'});const weekdayName=weekday.charAt(0).toUpperCase()+weekday.slice(1);relogioEl.replaceChildren();const place=document.createElement('strong');place.textContent='Vigia – Pará · '+weekdayName;const details=document.createElement('span');details.textContent=fmt({day:'2-digit',month:'2-digit',year:'numeric'})+' · '+fmt({hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});relogioEl.append(place,details);
+                if(document.hidden||!relogioEl.getClientRects().length)return;
+                const agora=new Date(),data=formatarData.format(agora);
+                if(data!==dataAnterior){
+                    const dia=formatarDia.format(agora);
+                    local.textContent='Vigia – Pará · '+dia.charAt(0).toUpperCase()+dia.slice(1);
+                    dataAnterior=data;
+                }
+                detalhes.textContent=data+' · '+formatarHora.format(agora);
             }
             atualizarHora();
             setInterval(atualizarHora, 1000);
@@ -2373,6 +2383,7 @@ async function renderizarLogsAuditoria(mais=false){
             const overflow = document.body.style.overflow;
             estados.forEach(([el]) => {el.inert = true;});
             document.body.style.overflow = 'hidden';
+            tela.style.setProperty('--se7-welcome-duration','850ms');
             tela.hidden = false;
             // Uma medição inicia a entrada suave antes de revelar a interface por baixo.
             void tela.offsetWidth;
@@ -2389,8 +2400,8 @@ async function renderizarLogsAuditoria(mais=false){
                         const nome = document.getElementById('header-user-display');
                         if (nome) {nome.setAttribute('tabindex','-1');nome.focus({preventScroll:true});}
                         resolve();
-                    }, reduzido ? 0 : 450);
-                }, 5000);
+                    }, reduzido ? 0 : 200);
+                }, reduzido ? 0 : 850);
             });
         }
         async function fazerLogin() {
@@ -3559,10 +3570,6 @@ document.getElementById('input-inst-inep').value = data.inep || '';
     void carregarAlunosSemTurma();
     renderAllIntegratedViews();
     void window.SE7Ingress?.migrate();
-    popularSelectAlunosPortalMaster();
-    popularSelectAlunosValidacaoGestao();
-
-                renderFinanceStudentSelect(); // <--- ADICIONADO AQUI
     if (alunoLogadoCache) {
         const atualizado = students.find(s => s.id === alunoLogadoCache.id);
         if (atualizado) carregarDadosPortalAluno(atualizado);
@@ -4025,9 +4032,9 @@ async function addSubjectToCourse() {
                     list.innerHTML = `<li class="py-4 text-center text-xs text-gray-400">Nenhuma turma cadastrada.</li>`;
                     return;
                 }
-                classes.forEach(c => {
+                list.innerHTML=classes.map(c => {
                     const curso = courses.find(curso => curso.id === c.courseId);
-                    list.innerHTML += `
+                    return `
                         <li class="py-3 text-xs flex flex-wrap gap-3 justify-between items-center border-b border-gray-100 dark:border-slate-700">
                             <div>
                                 <strong class="text-sm text-gray-900 dark:text-white">${c.name} — ${window.SE7Polos?.name(c.poloId)||'Polo não definido'}</strong><br>
@@ -4040,7 +4047,7 @@ async function addSubjectToCourse() {
                             </div>
                         </li>
                     `;
-                });
+                }).join('');
             }
         }
 
