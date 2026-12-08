@@ -233,7 +233,7 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
  if(['collaborator-delete-preview','collaborator-delete'].includes(action))return collaboratorDelete(db,auth,b,u);
  if(action==='collaborator-remuneration-get'){master(u);const id=validId(b.id),[t,r,plans]=await Promise.all([db.collection('teachers').doc(id).get(),db.collection('teacherPaymentRates').doc(id).get(),db.collection('se7ExpensePlans').where('employeeId','==',id).get()]);if(!t.exists||t.data().deletedAt)fail(404,'Colaborador não encontrado.');const legacy=r.data()?.valorHora??t.data().valorHora??t.data().valorHoraAula??0;return {history:t.data().compensationHistory||[],legacyHourly:legacy,legacySalary:plans.docs.filter(d=>!d.data().deletedAt).map(d=>({amountCents:d.data().amountCents,dueDay:d.data().dueDay}))[0]||null};}
  if(['employee-point-list','employee-point-save'].includes(action))return employeePoint(db,b,u);
- if(['employee-point-mine','employee-point-punch','employee-point-history'].includes(action)){
+ if(['employee-point-mine','employee-point-punch','employee-point-history','employee-point-preview'].includes(action)){
   if(delegated)fail(403,'Disponível somente no acesso original.');
   return employeePunch(db,b,u);
  }

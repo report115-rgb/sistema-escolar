@@ -3326,12 +3326,13 @@ async function renderizarUsuariosSistemaFirebase(){const list=document.getElemen
 async function removerUsuarioSistemaFirebase(id){if(!confirm('Desativar esse funcionário?'))return;try{await SE7.api('staff-disable',{uid:id});await renderizarUsuariosSistemaFirebase();}catch(e){alert(e.message);}}
 
         function podeAbrirMeuPonto(perfil) {
-    return ['master','secretaria','financeiro','professor'].includes(perfil) && !perfilVisualizadoMatriz &&
-        !sessionStorage.getItem('se7_matriz_perfil_visualizado');
+    if (!['secretaria','financeiro','professor'].includes(perfil)) return false;
+    if (perfilVisualizadoMatriz) return masterAutenticadoMatriz() && Boolean(perfilVisualizadoMatriz.id);
+    return !sessionStorage.getItem('se7_matriz_perfil_visualizado');
 }
 
         function openTab(evt, tabId) {
-    if(tabId==='tab-my-point' && !podeAbrirMeuPonto(sessaoRealMatriz?.perfil)) return;
+    if(tabId==='tab-my-point' && !podeAbrirMeuPonto((perfilVisualizadoMatriz || sessaoRealMatriz)?.perfil)) return;
     if(tabId==='tab-grades'){const button=document.querySelector("#main-tabs-nav button[onclick*="+"'tab-attendance'"+"]");openTab({currentTarget:button},'tab-attendance');window.SE7AcademicRegister?.open('grades');return;}
     if (['tab-settings','tab-portal-admin','tab-employee-point'].includes(tabId) && !usuarioMasterAtivo()) return;
     if (!document.getElementById(tabId)) return;
@@ -3396,7 +3397,7 @@ async function removerUsuarioSistemaFirebase(id){if(!confirm('Desativar esse fun
 
     // 5. Gatilhos de renderização específica para componentes que dependem do DOM visível
     if(tabId === 'tab-controle-ponto-manual'){carregarProfessoresPontoManual();escutarRegistrosPontoManual();}
-    if(tabId === 'tab-my-point') window.SE7MyPoint?.open();
+    if(tabId === 'tab-my-point') window.SE7MyPoint?.open({targetUid:perfilVisualizadoMatriz?.id});
     if(tabId === 'tab-employee-point') window.SE7EmployeePoint?.open();
     if(tabId === 'tab-internships') window.SE7Internships?.open();
     if(tabId === 'tab-settings') setTimeout(renderizarCalendarioSemestralAdmin, 200);
@@ -6762,7 +6763,7 @@ function escutarRegistrosPontoManual() {
 <script src="/assets/se7-account-menu.js?v=cadastro-compacto-1"></script>
 <script src="/assets/se7-ambient.js"></script>
 <script src="/assets/se7-payroll-receipt.js"></script>
-<link rel="stylesheet" href="/assets/se7-annual-statements.css?v=matriz-finance-1"><script src="/assets/se7-annual-statements.js?v=matriz-finance-1"></script><link rel="stylesheet" href="/assets/se7-workforce-sheet.css?v=1"><script type="module" src="/assets/se7-workforce.js?v=linked-teacher-1"></script><script defer src="/assets/se7-employee-point.js?v=5"></script><script defer src="/assets/se7-my-point.js"></script>
+<link rel="stylesheet" href="/assets/se7-annual-statements.css?v=matriz-finance-1"><script src="/assets/se7-annual-statements.js?v=matriz-finance-1"></script><link rel="stylesheet" href="/assets/se7-workforce-sheet.css?v=1"><script type="module" src="/assets/se7-workforce.js?v=linked-teacher-1"></script><script defer src="/assets/se7-employee-point.js?v=5"></script><script defer src="/assets/se7-my-point.js?v=preview-1"></script>
 <link rel="stylesheet" href="/assets/se7-internships.css?v=institucional-20261019"><script src="/assets/se7-internship-pdf.js?v=inscricoes-organizadas-20261022"></script><script src="/assets/se7-preceptor-contract-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-internships.js?v=estagio-1"></script>
 <script src="/assets/se7-eja-modular-editor.js?v=1"></script>
 <script src="/assets/se7-eja-modular-materials.js?v=1"></script>

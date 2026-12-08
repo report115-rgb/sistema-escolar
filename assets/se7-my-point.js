@@ -7,7 +7,7 @@
  const button = get('my-point-open');
  const submit = get('my-point-submit');
  const select = get('my-point-kind');
- let requestId, previousKind, historyVersion = 0;
+ let requestId, previousKind, historyVersion = 0, viewVersion = 0, previewUid;
 
  function render(list, marks) {
   list.replaceChildren();
@@ -28,7 +28,9 @@
    list.append(row);
   }
  }
- async function open(confirmation = '') {
+ async function open({targetUid, confirmation = ''} = {}) {
+  const version = ++viewVersion;
+  previewUid = targetUid;
   const status = get('my-point-status');
   const schedule = get('my-point-schedule');
   button.disabled = true;
@@ -36,27 +38,30 @@
   schedule.textContent = '';
   get('my-point-history').replaceChildren();
   try {
-   const data = await SE7.api('employee-point-mine', {});
+   const data = targetUid ? await SE7.api('employee-point-preview', {targetUid}) : await SE7.api('employee-point-mine', {});
+   if (version !== viewVersion) return;
    schedule.textContent = [data.poloName,
     data.periods.length ? data.periods.map(p => p.start + '–' + p.end).join(' e ') : 'Sem horário previsto para hoje'
    ].filter(Boolean).join(' · ');
    render(get('my-point-history'), data.marks);
    button.disabled = !data.ready;
-   status.textContent = data.ready ? confirmation : 'O vínculo ainda não está pronto. Confira a data de início, o polo e a jornada com o Master.';
-  } catch (error) { status.textContent = error.message; }
+   const message = data.ready ? confirmation : 'O vínculo ainda não está pronto. Confira a data de início, o polo e a jornada.';
+   status.textContent = targetUid ? ['Visualizando como Master. As marcações ficam desativadas nesta prévia.', message].filter(Boolean).join(' ') : message;
+  } catch (error) { if (version === viewVersion) status.textContent = error.message; }
  }
  button.onclick = () => {
   select.value = '';
   requestId = crypto.randomUUID();
   previousKind = '';
-  get('my-point-confirm-status').textContent = '';
+  submit.disabled = Boolean(previewUid);
+  get('my-point-confirm-status').textContent = previewUid ? 'Prévia do Master. Entre com o login do colaborador para registrar uma marcação.' : '';
   dialog.showModal();
  };
- get('my-point-cancel').onclick = () => { if (!submit.disabled) dialog.close(); };
- dialog.addEventListener('cancel', event => { if (submit.disabled) event.preventDefault(); });
+ get('my-point-cancel').onclick = () => { if (!submit.disabled || previewUid) dialog.close(); };
+ dialog.addEventListener('cancel', event => { if (submit.disabled && !previewUid) event.preventDefault(); });
  get('my-point-form').onsubmit = async event => {
   event.preventDefault();
-  if (submit.disabled) return;
+  if (submit.disabled || previewUid) return;
   submit.disabled = true;
   select.disabled = true;
   const status = get('my-point-confirm-status');
@@ -66,7 +71,7 @@
    previousKind = select.value;
    const {mark} = await SE7.api('employee-point-punch', {kind:select.value,requestId});
    dialog.close();
-   await open(labels[mark.kind] + ' registrada em ' + format.format(new Date(mark.at)) + '.');
+   await open({confirmation:labels[mark.kind] + ' registrada em ' + format.format(new Date(mark.at)) + '.'});
   } catch (error) { status.textContent = error.message; }
   finally { submit.disabled = false; select.disabled = false; }
  };

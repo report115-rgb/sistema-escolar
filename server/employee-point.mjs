@@ -57,13 +57,22 @@ export async function employeePoint(db, body, user) {
 
 const markKinds = ['entrada', 'saida_intervalo', 'retorno', 'saida'];
 const localDate = instant => instant.toLocaleDateString('en-CA', {timeZone:'America/Fortaleza'});
-const staffRoles = ['master', 'secretaria', 'financeiro', 'professor'];
+const staffRoles = ['secretaria', 'financeiro', 'professor'];
 
 export async function employeePunch(db, body, user) {
- if (!staffRoles.includes(user.role)) fail(403, 'Acesso exclusivo aos colaboradores.');
- const managing = body.action === 'employee-point-history';
+ const preview = body.action === 'employee-point-preview';
+ const managing = preview || body.action === 'employee-point-history';
  if (managing && user.role !== 'master') fail(403, 'Consulta gerencial exclusiva do Master.');
- const id = managing ? body.employeeId : user.profile?.teacherId;
+ if (!managing && !staffRoles.includes(user.role)) fail(403, 'Registro pessoal exclusivo do perfil de funcionário.');
+ let id = managing ? body.employeeId : user.profile?.teacherId;
+ if (preview) {
+  if (!validId(body.targetUid)) fail(400, 'Selecione o perfil do colaborador.');
+  const target = (await db.collection('se7Staff').doc(body.targetUid).get()).data();
+  if (!target || target.disabled || target.accessAuthorized === false || !staffRoles.includes(target.perfil)) {
+   fail(403, 'Este perfil está indisponível.');
+  }
+  id = target.teacherId;
+ }
  if (!validId(id)) fail(403, 'Seu acesso precisa estar vinculado à ficha de colaborador pelo Master.');
  const employeeRef = db.collection('teachers').doc(id);
  const linkRef = db.collection('se7EmployeePoint').doc(id);
