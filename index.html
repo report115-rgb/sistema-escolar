@@ -1166,7 +1166,7 @@ atualizarSituacaoDiplomaEJA();
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-3">
                             <div>
                                 <label class="block text-xs font-semibold mb-1">Selecione o aluno para reativar</label>
-                                <select id="reactivate-student-select" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-800"></select>
+                                <select id="reactivate-student-select" onchange="renderReactivationSelects()" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-800"></select>
                             </div>
                             <div>
                                 <label class="block text-xs font-semibold mb-1">Nova Turma de Destino</label>
@@ -3935,7 +3935,7 @@ async function addSubjectToCourse() {
         }
 
         function prepararSemestreIngresso(value){const select=document.getElementById('input-class-entry'),current=select.value,year=new Date().getFullYear();for(let y=2000;y<=year+10;y++)for(const half of [1,2]){const v=y+'/'+half;if(![...select.options].some(o=>o.value===v))select.add(new Option(v,v));}if(value!==undefined){const v=String(value).replace('.','/');if(v&&![...select.options].some(o=>o.value===v))select.add(new Option(v,v));select.value=v;}else select.value=current;}
-        function atualizarModalidadeTurma(){prepararSemestreIngresso();const c=courses.find(c=>c.id===document.getElementById('input-class-course').value),single=c?.ejaMode==='prova-unica',modular=c?.ejaMode==='modular',online=modular&&c.modularDelivery!=='presencial';document.getElementById('class-stage-numeric').hidden=single||modular;document.getElementById('class-stage-eja').hidden=!single&&!modular;document.getElementById('class-stage-eja-value').value=single?'Etapa única':c?.ejaStage==='medio'?'Ensino Médio':'Ensino Fundamental';for(const id of ['class-weekdays-panel','class-time-panel','class-finance-panel','class-schedule-help'])document.getElementById(id).hidden=single||online;for(const id of ['input-class-semester','input-class-entry']){const field=document.getElementById(id);field.closest('label,div').hidden=online;}document.getElementById('class-stage-eja').hidden=online;document.getElementById('class-presential-capacity').hidden=!modular||online;for(const key of ['qtdParcelas','valorParcela','valorDesconto','vencimento']){const field=document.getElementById('class-finance-'+key);field.disabled=single||online;field.required=!single&&!online;} }
+        function atualizarModalidadeTurma(){prepararSemestreIngresso();const c=courses.find(c=>c.id===document.getElementById('input-class-course').value),single=c?.ejaMode==='prova-unica',modular=c?.ejaMode==='modular',online=modular&&c.modularDelivery!=='presencial';document.getElementById('class-stage-numeric').hidden=single||modular;document.getElementById('class-stage-eja-value').value=single?'Etapa única':modular?(c.ejaStage==='medio'?'Ensino Médio':'Ensino Fundamental'):'';for(const id of ['class-weekdays-panel','class-time-panel','class-finance-panel','class-schedule-help'])document.getElementById(id).hidden=single||online;for(const id of ['input-class-semester','input-class-entry']){const field=document.getElementById(id);field.closest('label,div').hidden=online;}document.getElementById('class-stage-eja').hidden=(!single&&!modular)||online;document.getElementById('class-presential-capacity').hidden=!modular||online;for(const key of ['qtdParcelas','valorParcela','valorDesconto','vencimento']){const field=document.getElementById('class-finance-'+key);field.disabled=single||online;field.required=!single&&!online;} }
         function carregarFinanceiroCadastroTurma(force=false){const courseId=document.getElementById('input-class-course').value,id=document.getElementById('edit-class-id').value,box=document.getElementById('class-finance-qtdParcelas'),key=id+'|'+courseId;if(!force&&box.dataset.loaded===key)return;box.dataset.loaded=key;const course=courses.find(c=>c.id===courseId),group=classes.find(c=>c.id===id&&c.courseId===courseId);const values=SE7Tuition.tuitionFor(course,group);for(const name of ['qtdParcelas','valorParcela','valorDesconto','vencimento'])document.getElementById('class-finance-'+name).value=values[name]??'';}
         function atualizarPreviewTurmaAutomatica() {
             atualizarModalidadeTurma();carregarFinanceiroCadastroTurma();
@@ -4003,6 +4003,17 @@ async function addSubjectToCourse() {
             }
         }
 
+        async function alterarRecebimentoTurma(id,open,button){
+            button.disabled=true;
+            try{
+                const result=await SE7.api('class-admissions',{id,open});
+                const turma=classes.find(group=>group.id===id);
+                if(turma)turma.admissionsBlocked=result.admissionsBlocked;
+                renderClasses();
+            }catch(error){alert(error.message);}
+            finally{button.disabled=false;}
+        }
+
         function renderClasses() {
             const list = document.getElementById('class-list');
             const counter = document.getElementById('total-classes-count');
@@ -4017,12 +4028,13 @@ async function addSubjectToCourse() {
                 classes.forEach(c => {
                     const curso = courses.find(curso => curso.id === c.courseId);
                     list.innerHTML += `
-                        <li class="py-3 text-xs flex justify-between items-center border-b border-gray-100 dark:border-slate-700">
+                        <li class="py-3 text-xs flex flex-wrap gap-3 justify-between items-center border-b border-gray-100 dark:border-slate-700">
                             <div>
                                 <strong class="text-sm text-gray-900 dark:text-white">${c.name} — ${window.SE7Polos?.name(c.poloId)||'Polo não definido'}</strong><br>
-                                <span class="text-gray-500">Código: ${c.code} &bull; Curso: ${curso ? se7EjaCourseLabel(curso) : '---'} &bull; Ingresso: ${c.entrySemester||c.semestre||'---'} &bull; Calendário: ${c.semestre||'---'}${c.stage?' &bull; Etapa: '+c.stage+'º semestre':''}<br>${(c.weekdays||[]).map(d=>['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'][d]).join(', ')} ${c.startTime&&c.endTime?c.startTime+' às '+c.endTime:'Horário a definir'}</span>
+                                <span class="text-gray-500">Código: ${c.code} &bull; Curso: ${curso ? se7EjaCourseLabel(curso) : '---'} &bull; Ingresso: ${c.entrySemester||c.semestre||'---'} &bull; Calendário: ${c.semestre||'---'}${c.stage?' &bull; Etapa: '+c.stage+'º semestre':''}${c.admissionsBlocked?' &bull; Matrículas bloqueadas':''}<br>${(c.weekdays||[]).map(d=>['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'][d]).join(', ')} ${c.startTime&&c.endTime?c.startTime+' às '+c.endTime:'Horário a definir'}</span>
                             </div>
                             <div class="flex gap-2 shrink-0">
+                                ${c.autoOnline?'':`<button type="button" onclick="alterarRecebimentoTurma('${c.id}',${c.admissionsBlocked===true},this)" class="px-3 py-1 rounded font-semibold border border-slate-500">${c.admissionsBlocked?'Reabrir matrículas':'Bloquear matrículas'}</button>`}
                                 <button onclick="editarTurma('${c.id}')" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-semibold shadow flex items-center gap-1"><i class="fa-solid fa-pen"></i> Editar</button>
                                 <button onclick="excluirTurma('${c.id}')" class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded font-semibold shadow flex items-center gap-1"><i class="fa-solid fa-trash"></i> Excluir</button>
                             </div>
@@ -4630,10 +4642,10 @@ async function addSubjectToCourse() {
             const courseId=document.getElementById('input-student-course').value,poloId=document.getElementById('input-student-polo')?.value,select=document.getElementById('input-student-class');if(!select)return;
             const editing=students.find(s=>s.id===document.getElementById('edit-student-id').value),previous=select.value,online=courses.some(c=>c.id===courseId&&c.ejaMode==='modular'&&c.modularDelivery!=='presencial');
             const presencial=courses.some(c=>c.id===courseId&&c.ejaMode==='modular'&&c.modularDelivery==='presencial');select.replaceChildren(new Option(online?'Vínculo automático — EJA Modular Online':presencial?'Vínculo automático — turma presencial':'Selecione a turma...',''));
-            const allowed=classes.filter(c=>c.courseId===courseId&&((poloId&&c.poloId===poloId)||(usuarioMasterAtivo()&&editing?.classId===c.id))&&(!online||c.autoOnline===true));
+            const allowed=classes.filter(c=>(window.SE7ClassFormat.acceptsNewStudents(c)||editing?.classId===c.id)&&c.courseId===courseId&&((poloId&&c.poloId===poloId)||(usuarioMasterAtivo()&&editing?.classId===c.id))&&(!online||c.autoOnline===true));
             for(const c of allowed)select.add(new Option(c.name+' — '+(c.poloId?(window.SE7Polos?.name(c.poloId)||c.poloName||c.poloId):'Polo ainda não definido')+(c.poloId&&poloId&&c.poloId!==poloId?' (vínculo atual; escolha uma turma do polo selecionado)':''),c.id));
-            const chosen=allowed.some(c=>c.id===previous)?previous:allowed.some(c=>c.id===editing?.classId)?editing.classId:'';select.value=chosen;
-            if(!allowed.length&&!online)select.options[0].textContent=poloId?'Nenhuma turma vinculada a este curso e polo.':'Selecione primeiro o polo e o curso.';select.disabled=online||presencial;select.closest('div').hidden=online||presencial;
+            const chosen=allowed.some(c=>c.id===previous)?previous:allowed.some(c=>c.id===editing?.classId)?editing.classId:!editing&&!online&&!presencial&&allowed.length===1?allowed[0].id:'';select.value=chosen;
+            if(!allowed.length&&!online)select.options[0].textContent=poloId?'Nenhuma turma aberta para matrícula neste curso e polo.':'Selecione primeiro o polo e o curso.';select.disabled=online||presencial;select.closest('div').hidden=online||presencial;
             window.SE7Polos?.studentRepairUI();
         }
 
@@ -4696,6 +4708,21 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
         if(botaoSalvar){botaoSalvar.disabled=false;botaoSalvar.removeAttribute('aria-busy');botaoSalvar.textContent=textoSalvar;}
     }
 }
+
+        async function gravarVinculoTurma(ref,data,editing){
+            await db.runTransaction(async tx=>{
+                const old=editing?(await tx.get(ref)).data():null;
+                if(editing&&!old)throw Error('Aluno não encontrado.');
+                if(data.classId&&data.classId!==old?.classId){
+                    const group=(await tx.get(db.collection('classes').doc(data.classId))).data();
+                    if(!group||group.courseId!==data.courseId||group.poloId!==(data.poloId||old?.poloId))
+                        throw Error('Escolha uma turma do mesmo curso e polo.');
+                    if(!SE7ClassFormat.acceptsNewStudents(group))throw Error('A turma está bloqueada para novas matrículas. Escolha outra turma.');
+                }
+                if(editing)tx.update(ref,data);else tx.set(ref,data);
+            });
+            return ref;
+        }
 
         async function salvarCadastroAlunoComFoto() {
     const editId = document.getElementById('edit-student-id').value;
@@ -4768,7 +4795,7 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
             await salvarMatriculaEja(changeFinancialMode, previousCourseId);
         }else{
             if(!usuarioMasterAtivo()){delete studentData.poloId;delete studentData.poloName;}
-            await db.collection("students").doc(editId).update(studentData);
+            await gravarVinculoTurma(db.collection("students").doc(editId),studentData,true);
         }
         const dateChanged=enrollmentDate!==oldDate;
         const recalculateEntry=!studentData.legacyStudent&&!!enrollmentDate&&(dateChanged||beforeEnrollment.data().classId!==classId||previousCourseId!==courseId);
@@ -4795,7 +4822,7 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
         studentData.fotoAluno = (typeof fotoRostoBase64Temp !== 'undefined' && fotoRostoBase64Temp) ? fotoRostoBase64Temp : "";
 
         if(!presencial){const cpfNumeros=cpf.replace(/\D/g,''),cpfMascara=cpfNumeros.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/,'$1.$2.$3-$4');const existentes=await Promise.all([...new Set([cpf,cpfNumeros,cpfMascara])].map(valor=>db.collection('students').where('poloId','==',studentData.poloId).where('cpf','==',valor).limit(1).get()));if(existentes.some(s=>!s.empty))return alert('Já existe um cadastro com este CPF neste polo. Abra o aluno em Gestão de Alunos e use Editar para concluir ou corrigir a matrícula, sem criar outro cadastro.');}
-        const docRef = presencial ? await salvarMatriculaEja() : await db.collection("students").add(studentData);
+        const docRef = presencial ? await salvarMatriculaEja() : await gravarVinculoTurma(db.collection("students").doc(),studentData,false);
         document.getElementById('edit-student-id').value=docRef.id;
         await SE7.api('prepare-student',{id:docRef.id,newEnrollment:true,...referral,...(ejaChoice?{ejaChoice}:{})});
         await SE7.api('whatsapp-consent',{id:docRef.id,optIn:document.getElementById('whatsapp-opt-in-aluno').checked});
@@ -6617,7 +6644,7 @@ function escutarRegistrosPontoManual() {
 
 <div id="modal-historico-matricula" class="fixed inset-0 z-[4000] flex items-center justify-center bg-black/70 p-4" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="historico-matricula-titulo"><div class="se7-modal-panel rounded-2xl border w-full max-w-lg p-6 max-h-[80vh] overflow-y-auto"><div class="flex justify-between gap-3 mb-4"><h3 id="historico-matricula-titulo" class="font-bold">Histórico da matrícula</h3><button type="button" aria-label="Fechar histórico" onclick="document.getElementById('modal-historico-matricula').style.display='none'">Fechar</button></div><div id="historico-matricula-conteudo" class="space-y-3 text-sm"></div></div></div>
 <script src="/assets/se7-cancellation.js"></script>
-<script src="/assets/se7-enrollment.js"></script>
+<script src="/assets/se7-enrollment.js?v=admissions-1"></script>
 <script type="module" src="/assets/se7-collaborators.js?v=workforce-2"></script>
 <script src="/assets/se7-staff-session.js?v=1"></script>
 <script src="/assets/se7-version.js?v=versao-limpa-20261022"></script>
@@ -6633,7 +6660,7 @@ function escutarRegistrosPontoManual() {
 <script src="/assets/se7-enrollment-auto.js"></script>
 <script type="module" src="/assets/se7-ingress-policy.js"></script><script src="/assets/se7-ingress.js"></script>
 <script src="/assets/se7-motion.js"></script>
-<script type="module" src="/assets/se7-class-format.js"></script>
+<script type="module" src="/assets/se7-class-format.js?v=admissions-1"></script>
 <script type="module" src="/assets/se7-manual-grades.js"></script>
 <script src="/assets/se7-busy.js?v=feedback-3"></script>
 <script src="/assets/se7-matriz-finance.js"></script>

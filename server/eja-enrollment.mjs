@@ -1,3 +1,4 @@
+import {acceptsNewStudents} from '../assets/se7-class-format.js';
 import {validId, validCPF} from './security.mjs';
 
 const fail = (status, message) => { throw Object.assign(new Error(message), {status}); };
@@ -63,7 +64,7 @@ export async function saveEjaEnrollment(db, body, user) {
             if (current) {
                 chosen = current;
             } else {
-                const eligible = matching.filter(doc => ['forming', 'ongoing'].includes(doc.data().enrollmentStatus || 'forming'));
+                const eligible = matching.filter(doc => acceptsNewStudents(doc.data()) && ['forming', 'ongoing'].includes(doc.data().enrollmentStatus || 'forming'));
                 eligible.sort((a, b) => Number(b.data().enrollmentStatus !== 'ongoing') -
                     Number(a.data().enrollmentStatus !== 'ongoing') || String(a.data().code || '').localeCompare(String(b.data().code || '')));
                 for (const candidate of eligible) {
@@ -82,6 +83,8 @@ export async function saveEjaEnrollment(db, body, user) {
                 fail(409, 'Escolha uma turma vinculada ao curso e ao polo do aluno.');
             }
         }
+
+        if(chosen.id!==old?.classId&&!acceptsNewStudents(chosen.data()))fail(409,'A turma está bloqueada para novas matrículas.');
 
         if (isPresential(course) && chosen.id !== old?.classId) {
             // A shared document serializes admissions even when the roster is empty.

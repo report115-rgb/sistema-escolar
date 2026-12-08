@@ -64,7 +64,7 @@ import {modularStudentSnapshotAction,modularStudentMaterialsAction,modularStuden
 import {modularTuitionAction} from '../server/eja-modular-tuition.mjs';
 import {modularBindFirstPayment} from '../server/eja-modular-finance-link.mjs';
 import {modularFinancePlanAction} from '../server/eja-modular-finance-plan.mjs';
-import {saveClass} from '../server/class-registration.mjs';
+import {saveClass,setClassAdmissions} from '../server/class-registration.mjs';
 import * as academicIngress from '../server/academic-ingress.mjs';
 import {today as enrollmentToday,planEntry,canAttend} from '../assets/se7-ingress-policy.js';
 import * as enrollmentAsaas from '../server/enrollment-asaas.mjs';
@@ -454,6 +454,7 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
  if(action==='eja-financial-transition-review'){master(u);const studentId=validId(b.studentId);const [transition,student,invoices]=await Promise.all([db.collection('se7EjaFinancialTransitions').doc(studentId).get(),db.collection('students').doc(studentId).get(),db.collection('se7AsaasInvoices').where('studentId','==',studentId).limit(100).get()]);if(!transition.exists)fail(404,'Nenhuma revisão financeira registrada.');return {transition:transition.data(),student:student.exists?{fullname:student.data().fullname||student.data().name||'',courseId:student.data().courseId}:null,invoices:invoices.docs.map(doc=>({id:doc.id,amount:doc.data().value??doc.data().amount??null,status:doc.data().status||doc.data().paymentStatus||'Não informado',dueDate:doc.data().dueDate||'',description:doc.data().description||'',asaasId:doc.data().asaasId||doc.data().paymentId||''}))};}
  if(action==='eja-financial-transition-note'){master(u);const studentId=validId(b.studentId),note=String(b.note||'').trim();if(note.length>2000)fail(400,'Observação muito longa.');const ref=db.collection('se7EjaFinancialTransitions').doc(studentId),snap=await ref.get();if(!snap.exists||snap.data().status!=='awaiting_review')fail(409,'Revisão financeira não está pendente.');await ref.update({reviewNote:note,reviewedAt:new Date().toISOString(),reviewedBy:u.uid||u.email||'master'});return {saved:true};}
  if(action==='eja-enrollment-save')return saveEjaEnrollment(db,b,u);
+ if(action==='class-admissions')return setClassAdmissions(db,validId(b.id),b.open,u);
  if(action==='class-save')return saveClass(db,{...b,id:b.id?validId(b.id):undefined,courseId:validId(b.courseId)},u);
  if(action==='class-online-ensure')return saveClass(db,{courseId:validId(b.courseId),poloId:validId(b.poloId),autoOnline:true},u);
  if(action==='academic-entry-migrate')return academicIngress.migrate(db,(Array.isArray(b.studentIds)?b.studentIds:[]).map(validId),u);

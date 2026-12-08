@@ -14,6 +14,10 @@ service cloud.firestore {
   function ownStudent(id){return secretaryPolo() != '' && exists(/databases/$(database)/documents/students/$(id)) && ownPolo(get(/databases/$(database)/documents/students/$(id)).data);}
   function ownTeacher(id){return secretaryPolo() != '' && exists(/databases/$(database)/documents/teachers/$(id)) && secretaryPolo() in get(/databases/$(database)/documents/teachers/$(id)).data.get('poloIds',[]);}
   function validClass(d){return d.get('classId','') == '' || (exists(/databases/$(database)/documents/classes/$(d.classId)) && get(/databases/$(database)/documents/classes/$(d.classId)).data.get('poloId','') == d.get('poloId','') && get(/databases/$(database)/documents/classes/$(d.classId)).data.courseId == d.courseId);}
+  function acceptsAdmission(classId){
+   let d=get(/databases/$(database)/documents/classes/$(classId)).data;
+   return d.get('admissionsBlocked',false) == false && d.get('enrollmentStatus','') != 'closed';
+  }
   function studentId(){return request.auth.token.get('studentId','');}
   function legacyTrialBlockAt(ends){
    let parts=ends.split('[T:Z.-]');
@@ -46,8 +50,8 @@ service cloud.firestore {
   match /students/{id} {
    allow get: if finance() || ownPolo(resource.data) || (studentActive() && id == studentId());
    allow list: if finance() || ownPolo(resource.data);
-   allow create: if validClass(request.resource.data) && academic() && (master() || (ownPolo(request.resource.data) && exists(/databases/$(database)/documents/polos/$(request.resource.data.poloId)) && get(/databases/$(database)/documents/polos/$(request.resource.data.poloId)).data.active == true)) && !request.resource.data.keys().hasAny(['se7AuthUid','portalCredential','portalBlocked','portalMustChangePassword','portalSessionVersion','ejaModularActivation','partnerId','partnerFinance']);
-   allow update: if validClass(request.resource.data) && academic() && (master() || (ownPolo(resource.data) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['poloId','poloName','poloUpdatedAt','poloUpdatedBy','controleEJA']))) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['se7AuthUid','portalCredential','portalBlocked','portalMustChangePassword','portalSessionVersion','portalTemporaryExpiresAt','se7AuthLock','ejaModularActivation','partnerId','partnerFinance']);
+   allow create: if validClass(request.resource.data) && (request.resource.data.get('classId','') == '' || acceptsAdmission(request.resource.data.classId)) && academic() && (master() || (ownPolo(request.resource.data) && exists(/databases/$(database)/documents/polos/$(request.resource.data.poloId)) && get(/databases/$(database)/documents/polos/$(request.resource.data.poloId)).data.active == true)) && !request.resource.data.keys().hasAny(['se7AuthUid','portalCredential','portalBlocked','portalMustChangePassword','portalSessionVersion','ejaModularActivation','partnerId','partnerFinance']);
+   allow update: if validClass(request.resource.data) && (request.resource.data.get('classId','') == '' || request.resource.data.get('classId','') == resource.data.get('classId','') || acceptsAdmission(request.resource.data.classId)) && academic() && (master() || (ownPolo(resource.data) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['poloId','poloName','poloUpdatedAt','poloUpdatedBy','controleEJA']))) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['se7AuthUid','portalCredential','portalBlocked','portalMustChangePassword','portalSessionVersion','portalTemporaryExpiresAt','se7AuthLock','ejaModularActivation','partnerId','partnerFinance']);
 
   }
   match /courses/{id} {allow read: if staff() || (studentActive() && id == get(/databases/$(database)/documents/students/$(studentId())).data.courseId);allow write: if master();}
