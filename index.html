@@ -1721,7 +1721,32 @@ atualizarSituacaoDiplomaEJA();
         <button type="button" aria-haspopup="dialog" aria-controls="collaborator-editor-modal" onclick="abrirNovoColaborador()" class="se7-primary-button"><i class="fa-solid fa-user-plus" aria-hidden="true"></i><span>Cadastrar novo colaborador</span></button>
         <button type="button" aria-haspopup="dialog" aria-controls="collaborator-list-modal" onclick="abrirJanelaColaboradores('collaborator-list-modal')" class="se7-primary-button"><i class="fa-solid fa-address-book" aria-hidden="true"></i><span>Colaboradores cadastrados</span></button>
         <button type="button" id="nav-access-requests" aria-haspopup="dialog" aria-controls="collaborator-request-modal" onclick="abrirJanelaColaboradores('collaborator-request-modal')" class="se7-primary-button"><i class="fa-solid fa-user-check" aria-hidden="true"></i><span>Solicitações de acesso</span></button>
+        <button type="button" id="employee-point-open" aria-haspopup="dialog" aria-controls="employee-point-modal" class="se7-primary-button"><i class="fa-solid fa-clock" aria-hidden="true"></i><span>Meu Ponto</span></button>
     </div>
+    <dialog id="employee-point-modal" class="se7-exam-dialog se7-collaborator-dialog" aria-labelledby="employee-point-title">
+        <div class="flex justify-between items-center gap-3">
+            <h3 id="employee-point-title" class="font-bold">Meu Ponto</h3>
+            <button type="button" id="employee-point-close">Fechar</button>
+        </div>
+        <button type="button" id="employee-point-new" class="se7-primary-button" disabled>Vincular colaborador</button>
+        <p id="employee-point-message" role="status"></p>
+        <form id="employee-point-form" hidden>
+            <div class="space-y-3">
+                <h4 id="employee-point-form-title" tabindex="-1" class="font-bold"></h4>
+                <div class="grid gap-3 md:grid-cols-3">
+                    <label>Colaborador<select id="employee-point-employee" class="block w-full min-w-0 rounded border p-2 dark:bg-slate-900" required></select></label>
+                    <label>Polo<select id="employee-point-polo" class="block w-full min-w-0 rounded border p-2 dark:bg-slate-900" required></select></label>
+                    <label>Início da escala<input id="employee-point-from" type="date" class="block w-full min-w-0 rounded border p-2 dark:bg-slate-900" required></label>
+                </div>
+                <div id="employee-point-days" class="grid gap-2 md:grid-cols-2"></div>
+                <div class="flex flex-wrap gap-2">
+                    <button id="employee-point-save" type="submit" class="se7-primary-button">Salvar escala</button>
+                    <button id="employee-point-cancel" type="button">Cancelar</button>
+                </div>
+            </div>
+        </form>
+        <ul id="employee-point-list" class="space-y-2"></ul>
+    </dialog>
     <dialog id="collaborator-editor-modal" class="se7-exam-dialog se7-collaborator-dialog" aria-labelledby="collaborator-editor-title">
         <div class="flex justify-between items-center"><h3 id="collaborator-editor-title">Cadastrar novo colaborador</h3><button type="button" onclick="cancelarEdicaoColaborador()" aria-label="Fechar cadastro">Fechar</button></div>
         <div class="space-y-4">
@@ -6696,7 +6721,7 @@ function escutarRegistrosPontoManual() {
 <script src="/assets/se7-account-menu.js?v=cadastro-compacto-1"></script>
 <script src="/assets/se7-ambient.js"></script>
 <script src="/assets/se7-payroll-receipt.js"></script>
-<link rel="stylesheet" href="/assets/se7-annual-statements.css?v=matriz-finance-1"><script src="/assets/se7-annual-statements.js?v=matriz-finance-1"></script><link rel="stylesheet" href="/assets/se7-workforce-sheet.css?v=1"><script type="module" src="/assets/se7-workforce.js?v=linked-teacher-1"></script>
+<link rel="stylesheet" href="/assets/se7-annual-statements.css?v=matriz-finance-1"><script src="/assets/se7-annual-statements.js?v=matriz-finance-1"></script><link rel="stylesheet" href="/assets/se7-workforce-sheet.css?v=1"><script type="module" src="/assets/se7-workforce.js?v=linked-teacher-1"></script><script defer src="/assets/se7-employee-point.js"></script>
 <link rel="stylesheet" href="/assets/se7-internships.css?v=institucional-20261019"><script src="/assets/se7-internship-pdf.js?v=inscricoes-organizadas-20261022"></script><script src="/assets/se7-preceptor-contract-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-internships.js?v=estagio-1"></script>
 <script src="/assets/se7-eja-modular-editor.js?v=1"></script>
 <script src="/assets/se7-eja-modular-materials.js?v=1"></script>
