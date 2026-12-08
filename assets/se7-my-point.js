@@ -1,6 +1,7 @@
 (() => {
  const get = id => document.getElementById(id);
  const labels = {entrada:'Entrada', saida_intervalo:'Saída para intervalo', retorno:'Retorno do intervalo', saida:'Saída'};
+ const locationLabels = {inside:'Dentro da área informada', outside:'Fora da área informada', uncertain:'Localização imprecisa', unavailable:'GPS indisponível', unconfigured:'Área do polo sem configuração'};
  const format = new Intl.DateTimeFormat('pt-BR', {dateStyle:'short', timeStyle:'medium', timeZone:'America/Fortaleza'});
  const dialog = get('my-point-dialog');
  if (!dialog) return;
@@ -23,7 +24,7 @@
    title.textContent = labels[mark.kind];
    const time = document.createElement('time');
    time.dateTime = mark.at;
-   time.textContent = [format.format(new Date(mark.at)), mark.poloName].filter(Boolean).join(' · ');
+   time.textContent = [format.format(new Date(mark.at)), mark.poloName, locationLabels[mark.location]].filter(Boolean).join(' · ');
    row.append(title, time);
    list.append(row);
   }
@@ -69,7 +70,12 @@
   try {
    if (previousKind && previousKind !== select.value) requestId = crypto.randomUUID();
    previousKind = select.value;
-   const {mark} = await SE7.api('employee-point-punch', {kind:select.value,requestId});
+   let location;
+   if (/\bSE7MeuPonto\/1\b/.test(navigator.userAgent)) {
+    try { location = JSON.parse(window.prompt('SE7_POINT_GPS_V1') || 'null'); }
+    catch { location = null; }
+   }
+   const {mark} = await SE7.api('employee-point-punch', {kind:select.value,requestId,location});
    dialog.close();
    await open({confirmation:labels[mark.kind] + ' registrada em ' + format.format(new Date(mark.at)) + '.'});
   } catch (error) { status.textContent = error.message; }

@@ -10,9 +10,38 @@ function weeklySchedule(row) {
  catch { return []; }
 }
 
+const gpsNumber = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
+const gpsCoordinates = value => gpsNumber(value?.latitude, -90, 90) && gpsNumber(value?.longitude, -180, 180);
+
+export function locationStatus(area, reading, now) {
+ if (!gpsCoordinates(area) || !gpsNumber(area.radius, 25, 500)) return 'unconfigured';
+ if (!gpsCoordinates(reading) || !gpsNumber(reading.accuracy, 1, 100) ||
+     !gpsNumber(reading.capturedAt, now - 30000, now + 5000)) return 'unavailable';
+ const rad = Math.PI / 180;
+ const latitude = (reading.latitude - area.latitude) * rad;
+ const longitude = (reading.longitude - area.longitude) * rad;
+ const h = Math.sin(latitude / 2) ** 2 + Math.cos(area.latitude * rad) *
+  Math.cos(reading.latitude * rad) * Math.sin(longitude / 2) ** 2;
+ const distance = 12742000 * Math.asin(Math.sqrt(Math.min(1, h)));
+ if (distance + reading.accuracy <= area.radius) return 'inside';
+ if (distance - reading.accuracy > area.radius) return 'outside';
+ return 'uncertain';
+}
+
 export async function employeePoint(db, body, user) {
  if (user.role !== 'master') fail(403, 'Configuração de ponto exclusiva do Master.');
  const links = db.collection('se7EmployeePoint');
+ if (['employee-point-location-get','employee-point-location-save'].includes(body.action)) {
+  if (!validId(body.poloId)) fail(400, 'Selecione um polo válido.');
+  const polo = await db.collection('polos').doc(body.poloId).get();
+  if (!active(polo.data())) fail(404, 'Polo indisponível.');
+  const ref = db.collection('se7PointLocations').doc(body.poloId);
+  if (body.action === 'employee-point-location-get') return {area: (await ref.get()).data() || null};
+  const {latitude, longitude, radius} = body;
+  if (!gpsCoordinates(body) || !gpsNumber(radius, 25, 500)) fail(400, 'Confira as coordenadas e informe um raio entre 25 e 500 metros.');
+  await ref.set({latitude, longitude, radius, updatedBy:user.uid, updatedAt:new Date().toISOString()});
+  return {ok:true};
+ }
  if (body.action === 'employee-point-list') {
   const [employees, polos, schedules] = await Promise.all([
    db.collection('teachers').get(), db.collection('polos').get(), links.get()
@@ -107,7 +136,9 @@ export async function employeePunch(db, body, user) {
    if (last && last.kind === body.kind && now.getTime() - Date.parse(last.at) < 60000) {
     return {mark:last};
    }
-   const mark = {kind:body.kind, at:now.toISOString(), date, poloId:current.poloId, poloName:current.poloName};
+   const area = await tx.get(db.collection('se7PointLocations').doc(current.poloId));
+   const location = locationStatus(area.data(), body.location, now.getTime());
+   const mark = {kind:body.kind, at:now.toISOString(), date, poloId:current.poloId, poloName:current.poloName, location};
    tx.create(ref, mark);
    tx.set(punches, {last:mark});
    return {mark};

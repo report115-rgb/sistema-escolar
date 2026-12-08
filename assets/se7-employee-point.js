@@ -79,6 +79,8 @@
    const result = await SE7.api('employee-point-list', {});
    if (version !== loadVersion) return;
    data = result;
+   picker('employee-point-location-polo', 'Selecione', data.locations);
+   void loadLocation();
    create.disabled = !data.locations.length || !data.collaborators.some(row => !data.schedules.some(item => item.employeeId === row.id));
    status.textContent = data.schedules.length ? '' : 'Nenhum colaborador vinculado.';
    if (!data.locations.length) status.textContent = 'Cadastre um polo ativo para configurar uma escala.';
@@ -116,6 +118,39 @@
    if (version === loadVersion) status.textContent = error.message;
   }
  }
+ let locationVersion = 0;
+ const locationFields = ['latitude', 'longitude', 'radius'];
+ async function loadLocation() {
+  const version = ++locationVersion;
+  const poloId = get('employee-point-location-polo').value;
+  const status = get('employee-point-location-status');
+  const save = get('employee-point-location-save');
+  save.disabled = true;
+  status.textContent = '';
+  locationFields.forEach(key => { get('employee-point-' + key).value = ''; });
+  if (!poloId) return;
+  try {
+   const {area} = await SE7.api('employee-point-location-get', {poloId});
+   if (version !== locationVersion) return;
+   locationFields.forEach(key => { get('employee-point-' + key).value = area?.[key] ?? ''; });
+   save.disabled = false;
+  } catch (error) { if (version === locationVersion) status.textContent = error.message; }
+ }
+ get('employee-point-location-polo').onchange = loadLocation;
+ get('employee-point-location-form').onsubmit = async event => {
+  event.preventDefault();
+  const save = get('employee-point-location-save');
+  if (save.disabled) return;
+  const version = locationVersion;
+  const status = get('employee-point-location-status');
+  save.disabled = true;
+  try {
+   const fields = Object.fromEntries(locationFields.map(key => [key, get('employee-point-' + key).valueAsNumber]));
+   await SE7.api('employee-point-location-save', {poloId:get('employee-point-location-polo').value, ...fields});
+   if (version === locationVersion) status.textContent = 'Localização salva.';
+  } catch (error) { if (version === locationVersion) status.textContent = error.message; }
+  finally { if (version === locationVersion) save.disabled = false; }
+ };
  if (!get('tab-employee-point')) return;
  get('employee-point-employee').onchange = refreshLink;
  window.SE7EmployeePoint = {open() {
