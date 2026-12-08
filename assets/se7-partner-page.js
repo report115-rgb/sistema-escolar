@@ -17,15 +17,20 @@ async function sharePartnerInvitation(){
  const {token}=await api('invite');
  const url=new URL('/app-parceiro.html',location.origin);
  url.hash='cadastro='+token;
- const dialog=node('dialog','','slot-dialog');
+ const dialog=node('dialog','','slot-dialog partner-share-dialog partner-invite-dialog');
  const title=node('h2','Enviar ficha de cadastro');title.id='partner-invite-title';
  dialog.setAttribute('aria-labelledby',title.id);
- const whatsapp=node('a','Enviar pelo WhatsApp','partner-back');
+ const whatsapp=node('a','','partner-back');
+ const logo=node('i','','fa-brands fa-whatsapp');logo.setAttribute('aria-hidden','true');
+ whatsapp.append(logo,document.createTextNode('Enviar pelo WhatsApp'));
  whatsapp.href='https://wa.me/?text='+encodeURIComponent('Olá! Preencha a ficha da sua instituição para começar a demonstração de 7 dias do Parceiro EJA SE7: '+url.href);
  whatsapp.target='_blank';whatsapp.rel='noopener noreferrer';
  const actions=node('div','','partner-share-actions');
- actions.append(whatsapp,button('Fechar',async()=>dialog.close()));
- dialog.append(title,node('p','O convite pode ser usado uma vez. A demonstração começa quando o cadastro for concluído.'),actions);
+ const close=node('button','','partner-share-close');close.type='button';close.autofocus=true;
+ close.setAttribute('aria-label','Fechar');close.append(planIcon('xmark'));close.onclick=()=>dialog.close();
+ const header=node('div','','partner-share-header');header.append(planIcon('paper-plane'),title,close);
+ actions.append(whatsapp);
+ dialog.append(header,node('p','O convite pode ser usado uma vez. A demonstração começa quando o cadastro for concluído.'),actions);
  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
  document.body.append(dialog);dialog.showModal();
 }
