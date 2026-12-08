@@ -86,18 +86,39 @@
     const employee = data.collaborators.find(row => row.id === schedule.employeeId);
     const location = data.locations.find(row => row.id === schedule.poloId);
     const card = el('li');
-    card.className = 'rounded-xl border border-slate-400/40 p-3 space-y-2';
-    card.append(el('strong', employee.name), el('p', [employee.role, location?.name || 'Polo indisponível', 'Início em ' + schedule.effectiveFrom.split('-').reverse().join('/')].filter(Boolean).join(' · ')));
-    const days = el('ul');
-    for (const [index, day] of schedule.days.entries()) {
-     if (day.shifts.length) days.append(el('li', weekdays[index] + ' · ' + day.shifts.map(shift => shift.start + '–' + shift.end).join(' e ')));
-    }
-    card.append(days);
+    card.className = 'se7-point-card';
+    const header = el('header');
+    const identity = el('div');
+    identity.append(el('h4', employee.name), el('p', [employee.role, location?.name || 'Polo indisponível'].filter(Boolean).join(' · ')));
     const button = el('button', 'Editar escala');
     button.type = 'button';
-    button.className = 'se7-primary-button';
+    button.className = 'se7-point-edit';
     button.onclick = () => edit(schedule);
-    card.append(button);
+    header.append(identity, button);
+    const date = el('p', 'Início em ' + schedule.effectiveFrom.split('-').reverse().join('/'));
+    date.className = 'se7-point-effective';
+    const groups = new Map();
+    for (const [index, day] of schedule.days.entries()) {
+     if (!day.shifts.length) continue;
+     const key = JSON.stringify(day.shifts);
+     if (!groups.has(key)) groups.set(key, {indexes: [], shifts: day.shifts});
+     groups.get(key).indexes.push(index);
+    }
+    const timetable = el('ul');
+    timetable.className = 'se7-point-times';
+    const shortDays = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+    for (const {indexes, shifts} of groups.values()) {
+     const row = el('li');
+     const consecutive = indexes.length > 2 && indexes.every((day, i) => day === indexes[0] + i);
+     const label = consecutive
+      ? weekdays[indexes[0]].replace('-feira', '') + ' a ' + weekdays[indexes.at(-1)].replace('-feira', '').toLowerCase()
+      : indexes.map(index => shortDays[index]).join(', ');
+     const hours = el('div');
+     hours.append(...shifts.map(shift => el('span', shift.start + '–' + shift.end)));
+     row.append(el('strong', label), hours);
+     timetable.append(row);
+    }
+    card.append(header, date, timetable);
     list.append(card);
    }
   } catch (error) {
