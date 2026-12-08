@@ -1002,6 +1002,33 @@ $('logout').onclick=()=>run(async()=>{await firebase.auth().signOut();location.r
 $('create').onsubmit=e=>{e.preventDefault();run(async()=>{const f=Object.fromEntries(new FormData(e.target));await api('create',f);e.target.reset();$('partner-create-dialog')?.close();await master();status.textContent='Parceiro cadastrado.';});};
 for(const [id,mode] of [['single','prova-unica'],['modular','modular']])$(id).onclick=()=>run(async()=>{if(previewPartnerId&&!demoProfile)throw Error('Visualização somente para consulta.');await partnerApi('demo-add',{mode});await partner();});
 $('copy').onclick=()=>run(async()=>{await navigator.clipboard.writeText($('link').value);status.textContent='Link copiado.';});
-$('partner-share').onclick=()=>run(async()=>{const url=$('link').value;const d=node('dialog','','slot-dialog');d.setAttribute('aria-label','Compartilhar link de matrícula');const actions=node('div','','slot-modal-actions');const wa=node('a','Enviar pelo WhatsApp','partner-back');wa.href='https://wa.me/?text='+encodeURIComponent('Faça sua matrícula EJA: '+url);wa.target='_blank';wa.rel='noopener noreferrer';actions.append(wa,button('Copiar link',()=>navigator.clipboard.writeText(url)));d.append(node('h2','Compartilhar link de matrícula'),field('Link exclusivo',input('text',url,{readonly:''})),actions,button('Fechar',async()=>d.close()));d.addEventListener('close',()=>d.remove());document.body.append(d);d.showModal();});
+$('partner-share').onclick=()=>run(async()=>{
+ const url=$('link').value;
+ const dialog=node('dialog','','slot-dialog partner-share-dialog');
+ dialog.setAttribute('aria-labelledby','partner-share-title');
+ const title=node('h2','Compartilhar matrícula');title.id='partner-share-title';
+ const close=node('button','','partner-share-close');close.type='button';close.autofocus=true;
+ close.setAttribute('aria-label','Fechar');close.append(planIcon('xmark'));close.onclick=()=>dialog.close();
+ const header=node('div','','partner-share-header');
+ header.append(planIcon('share-nodes'),title,close);
+ const preview=node('p',url,'partner-share-url');preview.title=url;
+ const linkBox=node('div','','partner-share-link');linkBox.append(node('span','Link exclusivo de matrícula'),preview);
+ const actions=node('div','','partner-share-actions');
+ const feedback=node('p','','partner-share-feedback');feedback.setAttribute('role','status');feedback.hidden=true;
+ const copy=button('',async()=>{
+  feedback.hidden=false;
+  try{await navigator.clipboard.writeText(url);feedback.textContent='Link copiado.';}
+  catch{feedback.textContent='Não foi possível copiar o link.';}
+ });
+ copy.append(planIcon('copy'),document.createTextNode('Copiar link'));
+ const whatsapp=node('a','','partner-back partner-share-whatsapp');
+ whatsapp.href='https://wa.me/?text='+encodeURIComponent('Faça sua matrícula EJA: '+url);
+ whatsapp.target='_blank';whatsapp.rel='noopener noreferrer';
+ whatsapp.append(planIcon('comment'),document.createTextNode('WhatsApp'));
+ actions.append(copy,whatsapp);
+ dialog.append(header,linkBox,actions,feedback);
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ document.body.append(dialog);dialog.showModal();
+});
 $('partner-enroll').onclick=()=>run(async()=>{const d=node('dialog','','partner-enroll-dialog');const bar=node('div','','partner-enroll-toolbar');bar.append(node('strong','Nova matrícula'),button('Fechar',async()=>d.close()));const frame=node('iframe','');frame.title='Ficha de matrícula do parceiro';frame.src='/app-aluno.html?matricula=parceiro'+(demoProfile||trialProfile?'&demonstracao=1'+(previewPartnerId?'&preview='+encodeURIComponent(previewPartnerId):''):'');d.append(bar,frame);function saved(e){if(e.origin===location.origin&&e.source===frame.contentWindow&&e.data?.type==='se7-partner-enrollment-saved')void run(partner);}window.addEventListener('message',saved);d.addEventListener('close',()=>{window.removeEventListener('message',saved);d.remove();});document.body.append(d);d.showModal();});
 void restore();
