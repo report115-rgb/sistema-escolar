@@ -1,3 +1,4 @@
+import {planEntry,today as localToday} from '../assets/se7-ingress-policy.js';
 import {tuitionFor,isNursingTechnical,nursingEnrollmentDates} from '../assets/se7-tuition.js';
 import {api,config,cents,dueDate,linkCustomer,emit,importPayment} from './asaas.mjs';
 import {randomUUID,createHash} from 'node:crypto';
@@ -5,12 +6,12 @@ const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
 const jobRef=(db,id)=>db.collection('se7EnrollmentBilling').doc(id);
 export const enabled=()=>process.env.ASAAS_ENROLLMENT_AUTO_ENABLED==='true'&&config().enabled&&config().configured&&config().creationEnabled;
 
-export function newInstallments(course,now=new Date()){
+export function newInstallments(course,now=new Date(),entry){
  const count=Number(course.qtdParcelas),amount=cents(course.valorParcela),discount=cents(course.valorDesconto||course.valorParcela),day=Number(course.vencimento||10);
  if(!Number.isInteger(count)||count<1||count>60||!Number.isInteger(day)||day<1||day>31||discount>amount)fail(409,'Configuração financeira do curso inválida.');
  const today=now.toLocaleDateString('en-CA',{timeZone:'America/Fortaleza'}),[year,month]=today.split('-').map(Number);let offset=0;
  const date=i=>{const first=new Date(Date.UTC(year,month-1+i,1)),last=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0)).getUTCDate();return first.getUTCFullYear()+'-'+String(first.getUTCMonth()+1).padStart(2,'0')+'-'+String(Math.min(day,last)).padStart(2,'0');};
- if(isNursingTechnical(course))return nursingEnrollmentDates(count,today).map((date,i)=>({date,amount:amount/100,discountAmount:discount/100,description:'Mensalidade '+(i+1)+'/'+count+' - '+course.name}));
+ if(isNursingTechnical(course))return nursingEnrollmentDates(count,entry).map((date,i)=>({date,amount:amount/100,discountAmount:discount/100,description:'Mensalidade '+(i+1)+'/'+count+' - '+course.name}));
  if(date(0)<today)offset=1;return Array.from({length:count},(_,i)=>({date:date(i+offset),amount:amount/100,discountAmount:discount/100,description:'Mensalidade '+(i+1)+'/'+count+' - '+course.name}));
 }
 export async function markNew(db,id){await db.collection('se7EnrollmentCandidates').doc(id).set({version:1,createdAt:new Date().toISOString()});}
@@ -55,7 +56,20 @@ export async function step(db,id,u){
     payments.sort((a,b)=>dueDate(a.dueDate).localeCompare(dueDate(b.dueDate))||a.id.localeCompare(b.id));
     const reverses=await Promise.all(payments.map(p=>db.collection('se7AsaasPayments').doc(p.id).get()));for(const [index,p] of payments.entries()){if(p.customer!==job.customerId)fail(409,'Cliente divergente.');const reverse=reverses[index];if(reverse.exists)fail(409,'Cobrança já vinculada. Revise os vínculos existentes.');cents(p.originalValue??p.value);dueDate(p.dueDate);entries.push({invoiceId:'auto_'+createHash('sha256').update(id+':'+p.id).digest('hex').slice(0,32),paymentId:p.id,amount:p.originalValue??p.value,date:p.dueDate,description:p.description||'Mensalidade '+(entries.length+1)+'/'+payments.length,mode:'import'});}
    }else{
-    if(!local.docs.length){const c=await db.collection('courses').doc(s.courseId).get();if(!c.exists)fail(409,'Curso não encontrado.');const turma=await db.collection('classes').doc(s.classId).get();if(!turma.exists||turma.data().courseId!==s.courseId)fail(409,'Confira a turma e o curso.');for(const [i,row]of newInstallments(tuitionFor(c.data(),turma.data()),isNursingTechnical(c.data())&&job.enrollmentDate?new Date(job.enrollmentDate+'T12:00:00-03:00'):new Date()).entries())entries.push({...row,invoiceId:'enroll_'+id+'_'+(i+1),mode:'create'});}
+    if(!local.docs.length){
+     const c=await db.collection('courses').doc(s.courseId).get();
+     if(!c.exists)fail(409,'Curso não encontrado.');
+     const turma=await db.collection('classes').doc(s.classId).get();
+     if(!turma.exists||turma.data().courseId!==s.courseId)fail(409,'Confira a turma e o curso.');
+     let entry;
+     if(isNursingTechnical(c.data())){
+      const calendar=await db.collection('academicCalendars').where('classId','==',s.classId).get();
+      entry=planEntry({courseId:s.courseId,classId:s.classId,enrollmentDate:job.enrollmentDate,calendars:calendar.docs.map(d=>d.data())});
+     }
+     const installments=newInstallments(tuitionFor(c.data(),turma.data()),new Date(),entry);
+     if(installments[0].date<localToday())fail(409,'Primeiro vencimento passado. Confira o calendário e a matrícula no financeiro.');
+     for(const [i,row] of installments.entries())entries.push({...row,invoiceId:'enroll_'+id+'_'+(i+1),mode:'create'});
+    }
     for(const d of local.docs){const f=d.data();cents(f.amount);dueDate(f.date);if(f.date<new Date().toLocaleDateString('en-CA',{timeZone:'America/Fortaleza'}))fail(409,'Primeiro vencimento passado. Ajuste as parcelas antes da emissão.');entries.push({invoiceId:d.id,mode:'create'});}
     if(local.docs.length)entries.sort((a,b)=>local.docs.find(d=>d.id===a.invoiceId).data().date.localeCompare(local.docs.find(d=>d.id===b.invoiceId).data().date));
    }

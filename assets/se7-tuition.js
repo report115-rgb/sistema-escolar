@@ -3,5 +3,18 @@ export function validateTuition(data){const fail=m=>{throw Object.assign(Error(m
 if(typeof window!=='undefined')window.SE7Tuition={tuitionFor,validateTuition};
 
 export function isNursingTechnical(course){const clean=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();const level=clean(course?.nivel),name=clean(course?.name);return (!level||level==='tecnico')&&/\benfermagem\b/.test(name);}
-export function nursingEnrollmentDates(count,date){if(!Number.isInteger(count)||count<1||count>60||!/^\d{4}-\d{2}-\d{2}$/.test(date||''))throw Error('Configuração de parcelas inválida.');const base=new Date(date+'T12:00:00Z');if(!Number.isFinite(+base)||base.toISOString().slice(0,10)!==date)throw Error('Data de matrícula inválida.');const first=new Date(base);first.setUTCDate(first.getUTCDate()+1);return Array.from({length:count},(_,i)=>i===0?first.toISOString().slice(0,10):new Date(Date.UTC(base.getUTCFullYear(),base.getUTCMonth()+i,10,12)).toISOString().slice(0,10));}
+export function nursingEnrollmentDates(count,entry){
+ if(!Number.isInteger(count)||count<1||count>60)throw Error('Configuração de parcelas inválida.');
+ if(entry?.state!=='scheduled'||!entry.firstClassDate||!entry.startDate||!entry.enrollmentDate){
+  throw Error('O calendário da turma precisa ter uma primeira aula disponível para definir o vencimento de Enfermagem.');
+ }
+ const beforeStart=entry.enrollmentDate<entry.firstClassDate;
+ const lesson=new Date((beforeStart?entry.firstClassDate:entry.startDate)+'T12:00:00Z');
+ const first=new Date(lesson);
+ if(beforeStart)first.setUTCDate(first.getUTCDate()+1);
+ return Array.from({length:count},(_,index)=>{
+  const due=index===0?first:new Date(Date.UTC(lesson.getUTCFullYear(),lesson.getUTCMonth()+index,10,12));
+  return due.toISOString().slice(0,10);
+ });
+}
 if(typeof window!=='undefined')Object.assign(window.SE7Tuition,{isNursingTechnical,nursingEnrollmentDates});

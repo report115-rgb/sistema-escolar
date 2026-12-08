@@ -4862,11 +4862,20 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
                 const valDesc = valoresTurma.valorDesconto || valP;
                 const diaVenc = valoresTurma.vencimento || 10;
                 
+                let vencimentosEnfermagem;
+                if (SE7Tuition.isNursingTechnical(cursoObj)) {
+                    const entry = await SE7.api('academic-entry-plan', {studentId: novoAlunoId});
+                    vencimentosEnfermagem = SE7Tuition.nursingEnrollmentDates(Number(qtdP), entry);
+                    if (vencimentosEnfermagem[0] < SE7AcademicPolicy.today()) {
+                        throw new Error('Primeiro vencimento passado. Confira o calendário e a matrícula no financeiro.');
+                    }
+                }
+
                 for (let i = 1; i <= qtdP; i++) {
                     const dataV = new Date();
                     dataV.setMonth(dataV.getMonth() + (i - 1));
                     dataV.setDate(diaVenc);
-                    const dataStr = SE7Tuition.isNursingTechnical(cursoObj)?SE7Tuition.nursingEnrollmentDates(qtdP,SE7AcademicPolicy.today())[i-1]:dataV.toISOString().slice(0,10);
+                    const dataStr = vencimentosEnfermagem?.[i - 1] ?? dataV.toISOString().slice(0,10);
 
                     await db.collection("financeLogs").add({
                         studentId: novoAlunoId,
@@ -4882,6 +4891,10 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
             }
         } catch (erroGatilho) {
             console.error("Erro no gatilho financeiro:", erroGatilho);
+            if (SE7Tuition.isNursingTechnical(cursoObj)) {
+                alert('Matrícula salva. Confira a geração das mensalidades no financeiro. ' + erroGatilho.message);
+                return;
+            }
         }
     }
     
