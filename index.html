@@ -1683,6 +1683,7 @@ atualizarSituacaoDiplomaEJA();
                     <div id="manage-cal-graphic" style="display:none"><div class="flex justify-between items-center mt-6 mb-2">
                         <h4 class="font-bold text-sm text-gray-700 dark:text-gray-300">Visualização Gráfica do Calendário Semestral</h4>
                     </div>
+                    <p id="admin-calendar-schedule" class="text-xs text-gray-600 dark:text-gray-300 mb-3" hidden></p>
                     <div id="admin-calendar-view" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
                     <div id="manage-cal-export" class="mt-4 flex flex-wrap items-center gap-3" hidden>
                         <button type="button" onclick="visualizarCalendarioSemestralPdf(this)" data-busy-managed="true" class="se7-primary-button">
@@ -4450,7 +4451,8 @@ async function addSubjectToCourse() {
                 writer.line(title,{size:16,strong:true,color:writer.blue});
                 writer.fields([
                     ['Curso',course?.name||events[0].courseName],['Polo',polo],['Turma',turma],
-                    ['Semestre de referência',semestre]
+                    ['Semestre de referência',semestre],
+                    ...(!ementas&&SE7ClassFormat.classScheduleLabel(group)?[['Turno e horário',SE7ClassFormat.classScheduleLabel(group)]]:[])
                 ]);
                 if(ementas){
                     for(const discipline of disciplines){
@@ -4504,6 +4506,11 @@ async function addSubjectToCourse() {
             const events=eventosCalendarioGerenciado();
             document.getElementById('manage-cal-export').hidden=!events.length;
             document.getElementById('manage-cal-export-status').textContent='';
+            const group=classes.find(item=>item.id===classId);
+            const schedule=SE7ClassFormat.classScheduleLabel(group);
+            const scheduleLabel=document.getElementById('admin-calendar-schedule');
+            scheduleLabel.textContent=schedule?(group.name?group.name+' · ':'')+schedule:'';
+            scheduleLabel.hidden=!schedule;
             if(!courseId||!classId||!semestreSelecionado){container.innerHTML='';return;}
             let mesesDoSemestre = [];
 
@@ -4599,7 +4606,9 @@ async function addSubjectToCourse() {
             const anoStr = semestreSelecionado.split('/')[0];
             const eventosTurma = ordenarDatasCalendario(academicCalendars.filter(ev => ev.classId === alunoLogadoCache.classId && (!ev.semestre || ev.semestre === semestreSelecionado)));
 
-            let htmlGrid = '<div class="grid grid-cols-1 md:grid-cols-3 gap-4">';
+            const agendaTurma=classes.find(item=>item.id===alunoLogadoCache.classId);
+            const horarioTurma=SE7ClassFormat.classScheduleLabel(agendaTurma);
+            let htmlGrid = (horarioTurma?'<p class="text-xs mb-3">'+SE7Safe.escape([agendaTurma.name,horarioTurma].filter(Boolean).join(' · '))+'</p>':'')+'<div class="grid grid-cols-1 md:grid-cols-3 gap-4">';
             mesesDoSemestre.forEach(m => {
                 let htmlEventosDoMes = '';
                 
@@ -6666,7 +6675,7 @@ function escutarRegistrosPontoManual() {
 <script src="/assets/se7-enrollment-auto.js"></script>
 <script type="module" src="/assets/se7-ingress-policy.js"></script><script src="/assets/se7-ingress.js"></script>
 <script src="/assets/se7-motion.js"></script>
-<script type="module" src="/assets/se7-class-format.js?v=admissions-1"></script>
+<script type="module" src="/assets/se7-class-format.js?v=calendar-schedule-1"></script>
 <script type="module" src="/assets/se7-manual-grades.js"></script>
 <script src="/assets/se7-busy.js?v=feedback-3"></script>
 <script src="/assets/se7-matriz-finance.js"></script>
