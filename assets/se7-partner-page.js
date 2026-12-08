@@ -421,11 +421,29 @@ async function chooseTrialPlan(target,p,onSelected){
  target.append(grid,feedback);
 }
 async function showTrialGate(profile,simulate=false){
- if($('partner-trial-gate'))return;
+ const existing=$('partner-trial-gate');
+ if(existing){
+  if(!existing.open&&!existing.dataset.reopening)existing.showModal();
+  return;
+ }
  const dialog=node('dialog','','slot-dialog');dialog.id='partner-trial-gate';
  dialog.setAttribute('aria-labelledby','partner-trial-gate-title');
- dialog.addEventListener('cancel',e=>e.preventDefault());
- dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ const dismiss=event=>{
+  event.preventDefault();
+  if(dialog.open)dialog.close();
+ };
+ dialog.addEventListener('cancel',dismiss);
+ dialog.addEventListener('keydown',event=>{
+  if(event.key==='Escape')dismiss(event);
+ });
+ dialog.addEventListener('close',()=>{
+  if(!dialog.isConnected||dialog.dataset.reopening)return;
+  dialog.dataset.reopening='true';
+  setTimeout(()=>{
+   delete dialog.dataset.reopening;
+   if(dialog.isConnected&&!dialog.open&&!document.querySelector('.partner-maintenance-screen[open]'))dialog.showModal();
+  },2000);
+ });
  const title=node('h2','Escolha um plano para continuar');
  title.id='partner-trial-gate-title';
  const intro=node('p','Seu período de demonstração terminou.');
@@ -825,7 +843,7 @@ async function watchPartnerMaintenance(){
    await showTrialGate(license,license.simulate);
    return;
   }
-  if($('partner-trial-gate')?.open&&$('partner').hidden){location.reload();return;}
+  if($('partner-trial-gate')&&$('partner').hidden){$('partner-trial-gate').remove();location.reload();return;}
   if(!ready){
    await partner();
    setupWorkspace('parceiro');
