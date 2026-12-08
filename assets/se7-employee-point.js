@@ -104,16 +104,12 @@
    if (version === loadVersion) status.textContent = error.message;
   }
  }
- const dialog = get('employee-point-modal');
- if (!dialog) return;
+ if (!get('tab-employee-point')) return;
  weekdays.forEach(addDay);
- get('employee-point-open').onclick = () => {
-  if (!usuarioMasterAtivo()) return;
+ window.SE7EmployeePoint = {open() {
   get('employee-point-form').hidden = true;
-  dialog.showModal();
   void load();
- };
- get('employee-point-close').onclick = () => dialog.close();
+ }};
  get('employee-point-new').onclick = () => edit(null);
  get('employee-point-cancel').onclick = () => { get('employee-point-form').hidden = true; };
  get('employee-point-form').onsubmit = async event => {
