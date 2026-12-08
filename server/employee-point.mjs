@@ -54,3 +54,58 @@ export async function employeePoint(db, body, user) {
   return {ok: true};
  });
 }
+
+const markKinds = ['entrada', 'saida_intervalo', 'retorno', 'saida'];
+const localDate = instant => instant.toLocaleDateString('en-CA', {timeZone:'America/Fortaleza'});
+const staffRoles = ['master', 'secretaria', 'financeiro', 'professor'];
+
+export async function employeePunch(db, body, user) {
+ if (!staffRoles.includes(user.role)) fail(403, 'Acesso exclusivo aos colaboradores.');
+ const managing = body.action === 'employee-point-history';
+ if (managing && user.role !== 'master') fail(403, 'Consulta gerencial exclusiva do Master.');
+ const id = managing ? body.employeeId : user.profile?.teacherId;
+ if (!validId(id)) fail(403, 'Seu acesso precisa estar vinculado à ficha de colaborador pelo Master.');
+ const employeeRef = db.collection('teachers').doc(id);
+ const linkRef = db.collection('se7EmployeePoint').doc(id);
+ const punches = db.collection('se7EmployeePunches').doc(id);
+ const entries = punches.collection('entries');
+ const now = new Date();
+ const date = localDate(now);
+
+ async function context(read) {
+  const [employee, link] = await Promise.all([read(employeeRef), read(linkRef)]);
+  const row = employee.data(), enrollment = link.data();
+  if (!active(row) || !enrollment) fail(403, 'Aguarde o Master vincular seu cadastro em Ponto do colaborador.');
+  const polo = await read(db.collection('polos').doc(enrollment.poloId));
+  const ready = enrollment.effectiveFrom <= date && active(polo.data()) &&
+   poloIds(row).includes(enrollment.poloId) && weeklySchedule(row).length > 0;
+  const weekday = new Date(date + 'T12:00:00Z').getUTCDay();
+  return {ready, date, name:row.fullname || 'Colaborador', poloId:enrollment.poloId,
+   poloName:polo.data()?.name || '', effectiveFrom:enrollment.effectiveFrom,
+   periods:weeklySchedule(row).find(day => day.day === weekday)?.periods || []};
+ }
+
+ if (body.action === 'employee-point-punch') {
+  if (!markKinds.includes(body.kind) || typeof body.requestId !== 'string' ||
+      !/^[a-f\d-]{36}$/.test(body.requestId)) fail(400, 'Confira o tipo de marcação.');
+  const ref = entries.doc(body.requestId);
+  return db.runTransaction(async tx => {
+   const [previous, state] = await Promise.all([tx.get(ref), tx.get(punches)]);
+   if (previous.exists) return {mark:previous.data()};
+   const current = await context(ref => tx.get(ref));
+   if (!current.ready) fail(409, 'O vínculo ainda não está pronto para marcações. Confira a data, o polo e a jornada com o Master.');
+   const last = state.data()?.last;
+   if (last && last.kind === body.kind && now.getTime() - Date.parse(last.at) < 60000) {
+    return {mark:last};
+   }
+   const mark = {kind:body.kind, at:now.toISOString(), date, poloId:current.poloId, poloName:current.poloName};
+   tx.create(ref, mark);
+   tx.set(punches, {last:mark});
+   return {mark};
+  });
+ }
+ const [current, history] = await Promise.all([
+  context(ref => ref.get()), entries.orderBy('at', 'desc').limit(80).get()
+ ]);
+ return {...current, marks:history.docs.map(doc => doc.data())};
+}

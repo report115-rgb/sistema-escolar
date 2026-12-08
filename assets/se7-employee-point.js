@@ -94,7 +94,14 @@
     button.type = 'button';
     button.className = 'se7-point-edit';
     button.onclick = () => edit(schedule);
-    header.append(identity, button);
+    const history = el('button', 'Ver marcações');
+    history.type = 'button';
+    history.className = 'se7-point-edit';
+    history.onclick = () => window.SE7MyPoint.history(employee.id, employee.name);
+    const actions = el('div');
+    actions.className = 'flex flex-wrap gap-2';
+    actions.append(button, history);
+    header.append(identity, actions);
     const date = el('p', 'Vínculo desde ' + schedule.effectiveFrom.split('-').reverse().join('/'));
     date.className = 'se7-point-effective';
     card.append(header, date);

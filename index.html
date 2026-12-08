@@ -269,7 +269,7 @@
 <link rel="stylesheet" href="/assets/se7-consultants.css?v=lista-1">
 <script src="/assets/se7-consultant-artwork.js?v=envio-2" defer></script>
 <script src="/assets/se7-consultants.js?v=lista-1" defer></script>
-    <link rel="stylesheet" href="/assets/se7-matriz-mobile.css?v=ponto-colaborador-1">
+    <link rel="stylesheet" href="/assets/se7-matriz-mobile.css?v=meu-ponto-1">
     <script src="/assets/se7-matriz-mobile.js?v=matriz-se7-1" defer></script>
     <script src="/assets/se7-matriz-push.js?v=consultor-1" defer></script>
 </head>
@@ -532,6 +532,7 @@
 <button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" onclick="openTab(event, 'tab-history')"><i class="fa-solid fa-file-pdf mr-1.5"></i><span class="se7-nav-label" style="white-space:nowrap">Emitir Documentos</span></button>
 <button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" onclick="openTab(event, 'tab-controle-ponto-manual')"><i class="fa-solid fa-business-time mr-1.5"></i><span class="se7-nav-label">Ponto Manual</span></button>
 <button id="nav-btn-employee-point" style="display:none" class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" onclick="openTab(event, 'tab-employee-point')"><i class="fa-solid fa-clock mr-1.5" aria-hidden="true"></i><span class="se7-nav-label">Ponto do colaborador</span></button>
+<button id="nav-btn-my-point" style="display:none" class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap" onclick="openTab(event, 'tab-my-point')"><i class="fa-solid fa-clock mr-1.5" aria-hidden="true"></i><span class="se7-nav-label">Registrar ponto</span></button>
 <button id="nav-btn-portal-admin" style="display:none" class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap" onclick="openTab(event,'tab-portal-admin')"><i class="fa-solid fa-mobile-screen-button mr-1.5" aria-hidden="true"></i><span class="se7-nav-label">Portal do Aluno</span></button>
 <button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap" id="nav-btn-internships" style="display:none" onclick="openTab(event, 'tab-internships')"><i class="fa-solid fa-user-nurse mr-1.5"></i><span class="se7-nav-label">Gestão de Estágio</span></button>
 <button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" id="nav-btn-settings" onclick="openTab(event, 'tab-settings')"><i class="fa-solid fa-gear mr-1.5"></i><span class="se7-nav-label">Sistema</span></button>
@@ -1246,6 +1247,29 @@ atualizarSituacaoDiplomaEJA();
 </div>
 
         <!-- FREQUÊNCIA -->
+<section id="tab-my-point" class="tab-content space-y-4" style="display:none" aria-labelledby="se7-page-title">
+    <div class="se7-point-card bg-white rounded-xl border border-gray-200 dark:border-slate-700 p-4 md:p-6 space-y-4">
+        <div class="se7-point-toolbar">
+            <h3>Meu Ponto</h3>
+            <button type="button" id="my-point-open" class="se7-primary-button" disabled>Registrar ponto</button>
+        </div>
+        <p id="my-point-schedule"></p>
+        <p id="my-point-status" role="status"></p>
+        <h4 class="font-semibold">Minhas marcações</h4>
+        <ul id="my-point-history" class="se7-point-times"></ul>
+    </div>
+    <dialog id="my-point-dialog" class="se7-exam-dialog se7-collaborator-dialog" aria-labelledby="my-point-confirm-title">
+        <form id="my-point-form" class="space-y-3">
+            <h3 id="my-point-confirm-title" class="font-bold">Registrar ponto</h3>
+            <label>Tipo de marcação<select id="my-point-kind" class="block w-full rounded border p-2 dark:bg-slate-900" required>
+                <option value="">Selecione</option><option value="entrada">Entrada</option><option value="saida_intervalo">Saída para intervalo</option><option value="retorno">Retorno do intervalo</option><option value="saida">Saída</option>
+            </select></label>
+            <p id="my-point-confirm-status" role="status"></p>
+            <div class="flex flex-wrap gap-2"><button type="submit" id="my-point-submit" class="se7-primary-button">Confirmar marcação</button><button type="button" id="my-point-cancel">Cancelar</button></div>
+        </form>
+    </dialog>
+</section>
+
 <section id="tab-employee-point" class="tab-content" style="display:none" aria-labelledby="se7-page-title">
     <div class="se7-point-toolbar">
         <h3>Escalas de trabalho</h3>
@@ -1268,6 +1292,11 @@ atualizarSituacaoDiplomaEJA();
             </div>
         </form>
         <ul id="employee-point-list"></ul>
+    <dialog id="employee-point-history-dialog" class="se7-exam-dialog se7-collaborator-dialog" aria-labelledby="employee-point-history-title">
+        <div class="se7-point-toolbar"><h3 id="employee-point-history-title">Marcações</h3><button type="button" id="employee-point-history-close">Fechar</button></div>
+        <p id="employee-point-history-status" role="status"></p>
+        <ul id="employee-point-history-list" class="se7-point-times"></ul>
+    </dialog>
 </section>
 
         <div id="tab-attendance" class="tab-content space-y-4" style="display:none">
@@ -3081,6 +3110,8 @@ async function rejeitarSolicitacaoFirebase(id) {
     const acessoMaster=perfil==='master'&&usuarioMasterAtivo()&&!sessionStorage.getItem('se7_matriz_perfil_visualizado');
     document.getElementById('btn-avisos-portal').style.display=acessoMaster?'inline-block':'none';
     document.getElementById('nav-btn-portal-admin').style.display=acessoMaster?'flex':'none';
+    document.getElementById('nav-btn-my-point').style.display=podeAbrirMeuPonto(perfil)?'flex':'none';
+    if(!podeAbrirMeuPonto(perfil))document.getElementById('tab-my-point').style.display='none';
     document.getElementById('nav-btn-employee-point').style.display=acessoMaster?'flex':'none';
     if(!acessoMaster)document.getElementById('tab-employee-point').style.display='none';
     if(!acessoMaster){document.getElementById('tab-portal-admin').style.display='none';}
@@ -3294,7 +3325,13 @@ async function renderizarUsuariosSistemaFirebase(){const list=document.getElemen
 // 3. Remover usuário da nuvem
 async function removerUsuarioSistemaFirebase(id){if(!confirm('Desativar esse funcionário?'))return;try{await SE7.api('staff-disable',{uid:id});await renderizarUsuariosSistemaFirebase();}catch(e){alert(e.message);}}
 
+        function podeAbrirMeuPonto(perfil) {
+    return ['master','secretaria','financeiro','professor'].includes(perfil) && !perfilVisualizadoMatriz &&
+        !sessionStorage.getItem('se7_matriz_perfil_visualizado');
+}
+
         function openTab(evt, tabId) {
+    if(tabId==='tab-my-point' && !podeAbrirMeuPonto(sessaoRealMatriz?.perfil)) return;
     if(tabId==='tab-grades'){const button=document.querySelector("#main-tabs-nav button[onclick*="+"'tab-attendance'"+"]");openTab({currentTarget:button},'tab-attendance');window.SE7AcademicRegister?.open('grades');return;}
     if (['tab-settings','tab-portal-admin','tab-employee-point'].includes(tabId) && !usuarioMasterAtivo()) return;
     if (!document.getElementById(tabId)) return;
@@ -3359,6 +3396,7 @@ async function removerUsuarioSistemaFirebase(id){if(!confirm('Desativar esse fun
 
     // 5. Gatilhos de renderização específica para componentes que dependem do DOM visível
     if(tabId === 'tab-controle-ponto-manual'){carregarProfessoresPontoManual();escutarRegistrosPontoManual();}
+    if(tabId === 'tab-my-point') window.SE7MyPoint?.open();
     if(tabId === 'tab-employee-point') window.SE7EmployeePoint?.open();
     if(tabId === 'tab-internships') window.SE7Internships?.open();
     if(tabId === 'tab-settings') setTimeout(renderizarCalendarioSemestralAdmin, 200);
@@ -6679,7 +6717,7 @@ function escutarRegistrosPontoManual() {
 }
 
 	</script>
-<script src="/assets/se7-matriz.js?v=employee-point-1"></script>
+<script src="/assets/se7-matriz.js?v=my-point-1"></script>
 
     <style>
         #confirmar-saida-matriz { width: min(420px, calc(100vw - 40px)); margin: auto; padding: 28px; border: 1px solid #25455f; border-radius: 18px; background: #0b213a; color: #e8f1fa; box-shadow: 0 24px 80px #0008; }
@@ -6724,7 +6762,7 @@ function escutarRegistrosPontoManual() {
 <script src="/assets/se7-account-menu.js?v=cadastro-compacto-1"></script>
 <script src="/assets/se7-ambient.js"></script>
 <script src="/assets/se7-payroll-receipt.js"></script>
-<link rel="stylesheet" href="/assets/se7-annual-statements.css?v=matriz-finance-1"><script src="/assets/se7-annual-statements.js?v=matriz-finance-1"></script><link rel="stylesheet" href="/assets/se7-workforce-sheet.css?v=1"><script type="module" src="/assets/se7-workforce.js?v=linked-teacher-1"></script><script defer src="/assets/se7-employee-point.js?v=4"></script>
+<link rel="stylesheet" href="/assets/se7-annual-statements.css?v=matriz-finance-1"><script src="/assets/se7-annual-statements.js?v=matriz-finance-1"></script><link rel="stylesheet" href="/assets/se7-workforce-sheet.css?v=1"><script type="module" src="/assets/se7-workforce.js?v=linked-teacher-1"></script><script defer src="/assets/se7-employee-point.js?v=5"></script><script defer src="/assets/se7-my-point.js"></script>
 <link rel="stylesheet" href="/assets/se7-internships.css?v=institucional-20261019"><script src="/assets/se7-internship-pdf.js?v=inscricoes-organizadas-20261022"></script><script src="/assets/se7-preceptor-contract-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-internships.js?v=estagio-1"></script>
 <script src="/assets/se7-eja-modular-editor.js?v=1"></script>
 <script src="/assets/se7-eja-modular-materials.js?v=1"></script>

@@ -10,6 +10,7 @@ const se7ModulosMatriz={
  'tab-student-finance':['Financeiro','Acompanhe cobranças e informações financeiras dos alunos.'],
  'tab-history':['Emissão de Documentos','Emita declarações, contratos e históricos acadêmicos.'],
  'tab-controle-ponto-manual':['Ponto Manual','Registre e consulte os horários dos professores.'],
+ 'tab-my-point':['Registrar ponto','Confira sua jornada e consulte suas marcações.'],
  'tab-employee-point':['Ponto do colaborador','Vincule colaboradores e configure as escalas individuais.'],
  'tab-internships':['Gestão de Estágio','Organize as fases de estágio, os preceptores e os relatórios dos alunos.'],
  'tab-settings':['Sistema','Gerencie cursos, turmas e configurações da instituição.']
