@@ -6,63 +6,63 @@
   if (text) node.textContent = text;
   return node;
  };
- const fields = [];
+ const missingHours = 'Horário não registrado. Vá à aba Colaboradores e preencha Admissão e jornada semanal.';
  let data, editing, loadVersion = 0;
 
- function option(id, label) { return new Option(label, id); }
  function picker(id, placeholder, rows) {
-  get(id).replaceChildren(option('', placeholder), ...rows.map(row => option(row.id, row.name)));
+  get(id).replaceChildren(new Option(placeholder, ''), ...rows.map(row => new Option(row.name, row.id)));
  }
- function addDay(name, index) {
-  const group = el('fieldset');
-  group.className = 'rounded-xl border border-slate-400/40 p-3 space-y-2';
-  group.append(el('legend', name));
-  const work = el('input');
-  work.type = 'checkbox';
-  const workLabel = el('label');
-  workLabel.append(work, ' Trabalha neste dia');
-  group.append(workLabel);
-  const periods = el('div');
-  periods.className = 'grid grid-cols-2 gap-2';
-  const times = ['Entrada 1', 'Saída 1', 'Entrada 2', 'Saída 2'].map(text => {
-   const label = el('label', text);
-   const input = el('input');
-   input.type = 'time';
-   input.className = 'block w-full min-w-0 rounded border p-1 dark:bg-slate-900';
-   label.append(input);
-   periods.append(label);
-   return input;
-  });
-  group.append(periods);
-  const update = () => {
-   periods.style.display = work.checked ? '' : 'none';
-   times.forEach((input, i) => {
-    input.disabled = !work.checked;
-    input.required = work.checked && (i < 2 || Boolean(times[i === 2 ? 3 : 2].value));
-   });
-  };
-  group.addEventListener('input', update);
-  fields[index] = {work, times, update};
-  get('employee-point-days').append(group);
+ function timetable(schedule) {
+  const list = el('ul');
+  list.className = 'se7-point-times';
+  const groups = new Map();
+  for (const day of schedule) {
+   const key = JSON.stringify(day.periods);
+   if (!groups.has(key)) groups.set(key, {indexes: [], shifts: day.periods});
+   groups.get(key).indexes.push((day.day + 6) % 7);
+  }
+  const shortDays = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+  for (const {indexes, shifts} of groups.values()) {
+   const row = el('li');
+   const consecutive = indexes.length > 2 && indexes.every((day, i) => day === indexes[0] + i);
+   const label = consecutive
+    ? weekdays[indexes[0]].replace('-feira', '') + ' a ' + weekdays[indexes.at(-1)].replace('-feira', '').toLowerCase()
+    : indexes.map(index => shortDays[index]).join(', ');
+   const hours = el('div');
+   hours.append(...shifts.map(shift => el('span', shift.start + '–' + shift.end)));
+   row.append(el('strong', label), hours);
+   list.append(row);
+  }
+  return list;
+ }
+ function availablePolos(employee) {
+  return data.locations.filter(location => employee?.poloIds.includes(location.id));
+ }
+ function refreshLink() {
+  const employee = data.collaborators.find(row => row.id === get('employee-point-employee').value);
+  const locations = availablePolos(employee);
+  picker('employee-point-polo', 'Selecione', locations);
+  get('employee-point-polo').value = locations.some(p => p.id === editing?.poloId)
+   ? editing.poloId : locations.length === 1 ? locations[0].id : '';
+  const preview = get('employee-point-days');
+  preview.replaceChildren();
+  if (employee) {
+   if (!employee.weeklySchedule.length) preview.append(el('p', missingHours));
+   else preview.append(timetable(employee.weeklySchedule));
+   if (!locations.length) preview.append(el('p', 'Polo indisponível. Confira os polos na ficha em Colaboradores.'));
+  }
+  get('employee-point-save').disabled = !employee?.weeklySchedule.length || !locations.length;
  }
  function edit(schedule) {
   editing = schedule;
   picker('employee-point-employee', 'Selecione', data.collaborators.filter(row =>
    schedule ? row.id === schedule.employeeId : !data.schedules.some(item => item.employeeId === row.id)));
-  picker('employee-point-polo', 'Selecione', data.locations);
   const employee = get('employee-point-employee');
   employee.disabled = Boolean(schedule);
   employee.value = schedule?.employeeId || '';
-  get('employee-point-polo').value = schedule?.poloId || '';
   get('employee-point-from').value = schedule?.effectiveFrom || new Date().toLocaleDateString('en-CA', {timeZone:'America/Fortaleza'});
-  fields.forEach(({work, times, update}, i) => {
-   const shifts = schedule?.days[i]?.shifts || [];
-   work.checked = shifts.length > 0;
-   const values = shifts.flatMap(shift => [shift.start, shift.end]);
-   times.forEach((input, j) => { input.value = values[j] || ''; });
-   update();
-  });
-  get('employee-point-form-title').textContent = schedule ? 'Editar escala' : 'Vincular colaborador';
+  refreshLink();
+  get('employee-point-form-title').textContent = schedule ? 'Editar vínculo' : 'Vincular colaborador';
   get('employee-point-message').textContent = '';
   get('employee-point-form').hidden = false;
   get('employee-point-form-title').focus();
@@ -90,35 +90,19 @@
     const header = el('header');
     const identity = el('div');
     identity.append(el('h4', employee.name), el('p', [employee.role, location?.name || 'Polo indisponível'].filter(Boolean).join(' · ')));
-    const button = el('button', 'Editar escala');
+    const button = el('button', 'Editar vínculo');
     button.type = 'button';
     button.className = 'se7-point-edit';
     button.onclick = () => edit(schedule);
     header.append(identity, button);
-    const date = el('p', 'Início em ' + schedule.effectiveFrom.split('-').reverse().join('/'));
+    const date = el('p', 'Vínculo desde ' + schedule.effectiveFrom.split('-').reverse().join('/'));
     date.className = 'se7-point-effective';
-    const groups = new Map();
-    for (const [index, day] of schedule.days.entries()) {
-     if (!day.shifts.length) continue;
-     const key = JSON.stringify(day.shifts);
-     if (!groups.has(key)) groups.set(key, {indexes: [], shifts: day.shifts});
-     groups.get(key).indexes.push(index);
+    card.append(header, date);
+    if (employee.weeklySchedule.length) card.append(timetable(employee.weeklySchedule));
+    else card.append(el('p', missingHours));
+    if (!location || !employee.poloIds.includes(schedule.poloId)) {
+     card.append(el('p', 'O polo do vínculo diverge da ficha. Confira o cadastro em Colaboradores e atualize o vínculo.'));
     }
-    const timetable = el('ul');
-    timetable.className = 'se7-point-times';
-    const shortDays = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
-    for (const {indexes, shifts} of groups.values()) {
-     const row = el('li');
-     const consecutive = indexes.length > 2 && indexes.every((day, i) => day === indexes[0] + i);
-     const label = consecutive
-      ? weekdays[indexes[0]].replace('-feira', '') + ' a ' + weekdays[indexes.at(-1)].replace('-feira', '').toLowerCase()
-      : indexes.map(index => shortDays[index]).join(', ');
-     const hours = el('div');
-     hours.append(...shifts.map(shift => el('span', shift.start + '–' + shift.end)));
-     row.append(el('strong', label), hours);
-     timetable.append(row);
-    }
-    card.append(header, date, timetable);
     list.append(card);
    }
   } catch (error) {
@@ -126,7 +110,7 @@
   }
  }
  if (!get('tab-employee-point')) return;
- weekdays.forEach(addDay);
+ get('employee-point-employee').onchange = refreshLink;
  window.SE7EmployeePoint = {open() {
   get('employee-point-form').hidden = true;
   void load();
@@ -141,20 +125,15 @@
   submit.disabled = true;
   status.textContent = 'Salvando escala…';
   try {
-   const days = fields.map(({work, times}) => {
-    if (!work.checked) return [];
-    const [start, end, secondStart, secondEnd] = times.map(input => input.value);
-    return [{start, end}, ...(secondStart || secondEnd ? [{start: secondStart, end: secondEnd}] : [])];
-   });
    await SE7.api('employee-point-save', {
     employeeId: get('employee-point-employee').value,
     poloId: get('employee-point-polo').value,
     effectiveFrom: get('employee-point-from').value,
-    revision: editing?.revision || 0, days
+    revision: editing?.revision || 0
    });
    get('employee-point-form').hidden = true;
    await load();
-   status.textContent = 'Escala salva.';
+   status.textContent = 'Vínculo salvo.';
   } catch (error) {
    status.textContent = error.message;
   } finally {
