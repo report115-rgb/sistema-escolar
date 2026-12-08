@@ -1023,7 +1023,9 @@ $('partner-share').onclick=()=>run(async()=>{
  const whatsapp=node('a','','partner-back partner-share-whatsapp');
  whatsapp.href='https://wa.me/?text='+encodeURIComponent('Faça sua matrícula EJA: '+url);
  whatsapp.target='_blank';whatsapp.rel='noopener noreferrer';
- whatsapp.append(planIcon('comment'),document.createTextNode('WhatsApp'));
+ const whatsappIcon=node('i','','fa-brands fa-whatsapp');
+ whatsappIcon.setAttribute('aria-hidden','true');
+ whatsapp.append(whatsappIcon,document.createTextNode('WhatsApp'));
  actions.append(copy,whatsapp);
  dialog.append(header,linkBox,actions,feedback);
  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
