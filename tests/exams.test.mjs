@@ -18,3 +18,21 @@ test('revisão não transforma marcação múltipla em acerto e dúvida precisa 
  await ex.commitScan(db,{planId:p.planId,review:{0:{type:'single',choice:correct},1:{type:'single',choice:version.questions[1].correct}},replaceGrades:true,reason:'Nova foto de validação'},master);
  const r=(await db.collection('se7ExamResults').doc(version.id).get()).data();assert.equal(r.answers[1].type,'multiple');assert.equal(r.scores.s1.grade,2.5);assert.equal((await db.collection('se7ExamResultHistory').where('actor','==',master.uid).get()).size,1);
 });
+
+test('simulado com cinco questões completas por disciplina é finalizado antes da janela de impressão',async()=>{
+ const input={poloId:'colares',teacherId:'exam-t',classId:'exam-class',kind:'simulation',
+  semester:'2026/2',eventId:'exam-event',eventDate:'2026-10-12',state:'draft'};
+ const questions=['s1','s2'].flatMap(subject=>Array.from({length:5},(_,i)=>question(subject+i,subject)));
+ const incomplete=questions.map((q,i)=>i===0?{...q,correct:null}:q);
+ const draft=await ex.save(db,{...input,questions:incomplete},prof);
+ assert.equal(draft.state,'draft');
+ assert.equal(draft.readyNotice,undefined);
+ await assert.rejects(ex.save(db,{...input,id:draft.id,revision:draft.revision,questions:incomplete,autoFinalizeOnly:true},prof),/pendências/);
+ const ready=await ex.save(db,{...input,id:draft.id,revision:draft.revision,questions,autoFinalizeOnly:true},prof);
+ assert.equal(ready.state,'final');
+ assert.match(ready.readyNotice,/Simulado pronto/);
+ assert.throws(()=>ex.printAllowed({state:ready.state,eventDate:input.eventDate},master,ex.schedule(input.eventDate).printStart-1),/Impressão não autorizada/);
+ const savedAgain=await ex.save(db,{...input,id:ready.id,revision:ready.revision,questions},prof);
+ assert.equal(savedAgain.state,'final');
+ assert.equal(savedAgain.readyNotice,undefined);
+});
