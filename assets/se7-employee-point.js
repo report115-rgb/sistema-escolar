@@ -74,6 +74,10 @@
   const create = get('employee-point-new');
   const list = get('employee-point-list');
   status.textContent = message;
+  const locationStatus = get('employee-point-location-list-status');
+  locationStatus.textContent = 'Consultando polos…';
+  get('employee-point-location-list').replaceChildren();
+  get('employee-point-location-new').disabled = true;
   list.replaceChildren();
   create.disabled = true;
   try {
@@ -81,7 +85,8 @@
    if (version !== loadVersion) return;
    data = result;
    picker('employee-point-location-polo', 'Selecione', data.locations);
-   void loadLocation();
+   get('employee-point-location-new').disabled = !data.locations.length;
+   renderLocations();
    create.disabled = !data.locations.length || !data.collaborators.some(row => !data.schedules.some(item => item.employeeId === row.id));
    status.textContent = data.schedules.length ? '' : 'Nenhum colaborador vinculado.';
    if (!data.locations.length) status.textContent = 'Cadastre um polo ativo para configurar uma escala.';
@@ -116,7 +121,10 @@
     list.append(card);
    }
   } catch (error) {
-   if (version === loadVersion) status.textContent = error.message;
+   if (version === loadVersion) {
+    status.textContent = error.message;
+    locationStatus.textContent = error.message;
+   }
   }
  }
  let locationVersion = 0;
@@ -266,6 +274,59 @@
  };
  locationFields.forEach(key => field(key).addEventListener('input', drawArea));
 
+ const locationForm = get('employee-point-location-form');
+ const locationListPanel = get('employee-point-location-list-panel');
+ const locationPicker = get('employee-point-location-polo');
+ const locationListStatus = get('employee-point-location-list-status');
+
+ function renderLocations() {
+  const list = get('employee-point-location-list');
+  list.replaceChildren();
+  for (const location of data.locations.filter(item => item.radius != null)) {
+   const card = el('li');
+   card.className = 'se7-point-card';
+   const header = el('header');
+   const identity = el('div');
+   identity.append(el('h4', location.name),
+    el('p', 'Raio de '+location.radius.toLocaleString('pt-BR')+' m'));
+   const editArea = el('button', 'Editar localização');
+   editArea.type = 'button';
+   editArea.className = 'se7-point-edit';
+   editArea.onclick = () => editLocation(location.id);
+   header.append(identity, editArea);
+   card.append(header);
+   list.append(card);
+  }
+  locationListStatus.textContent = list.children.length ? '' : 'Nenhum polo com localização cadastrada.';
+ }
+
+ function editLocation(poloId = '') {
+  locationForm.hidden = false;
+  locationListPanel.hidden = true;
+  locationPicker.value = poloId;
+  get('employee-point-location-heading').textContent = poloId ? 'Editar localização' : 'Configurar localização';
+  get('employee-point-location-heading').focus();
+  void loadLocation();
+ }
+ function closeLocation(focus = false) {
+  locationVersion++;
+  closeMap();
+  locationForm.hidden = true;
+  locationListPanel.hidden = false;
+  if (focus) get('employee-point-location-new').focus();
+ }
+ function showView(view) {
+  for (const name of ['schedules', 'locations']) {
+   get('employee-point-'+name).hidden = name !== view;
+   get('employee-point-view-'+name).setAttribute('aria-pressed', String(name === view));
+  }
+ }
+ for (const view of ['schedules', 'locations']) {
+  get('employee-point-view-'+view).onclick = () => showView(view);
+ }
+ get('employee-point-location-new').onclick = () => editLocation();
+ get('employee-point-location-cancel').onclick = () => closeLocation(true);
+
  async function loadLocation() {
   const version = ++locationVersion;
   closeMap();
@@ -291,18 +352,26 @@
   const save = get('employee-point-location-save');
   if (save.disabled) return;
   const version = locationVersion;
+  const location = data.locations.find(item => item.id === locationPicker.value);
   const status = get('employee-point-location-status');
   save.disabled = true;
   try {
    const fields = Object.fromEntries(locationFields.map(key => [key, get('employee-point-' + key).valueAsNumber]));
-   await SE7.api('employee-point-location-save', {poloId:get('employee-point-location-polo').value, ...fields});
-   if (version === locationVersion) status.textContent = 'Localização salva.';
+   await SE7.api('employee-point-location-save', {poloId:location.id, ...fields});
+   const saved = data.locations.find(item => item.id === location.id);
+   if (saved) saved.radius = fields.radius;
+   renderLocations();
+   if (version === locationVersion) {
+    closeLocation(true);
+    locationListStatus.textContent = 'Localização salva para '+location.name+'.';
+   }
   } catch (error) { if (version === locationVersion) status.textContent = error.message; }
   finally { if (version === locationVersion) save.disabled = false; }
  };
  get('employee-point-employee').onchange = refreshLink;
  window.SE7EmployeePoint = {open() {
   get('employee-point-form').hidden = true;
+  closeLocation();
   void load();
  }};
  get('employee-point-new').onclick = () => edit(null);

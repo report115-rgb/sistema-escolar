@@ -43,16 +43,20 @@ export async function employeePoint(db, body, user) {
   return {ok:true};
  }
  if (body.action === 'employee-point-list') {
-  const [employees, polos, schedules] = await Promise.all([
-   db.collection('teachers').get(), db.collection('polos').get(), links.get()
+  const [employees, polos, schedules, areas] = await Promise.all([
+   db.collection('teachers').get(), db.collection('polos').get(), links.get(), db.collection('se7PointLocations').get()
   ]);
   const collaborators = employees.docs.filter(snap => active(snap.data())).map(snap => {
    const row = snap.data();
    return {id: snap.id, name: row.fullname || 'Colaborador', role: row.cargo || '', poloIds: poloIds(row), weeklySchedule: weeklySchedule(row)};
   }).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  const radii = new Map(areas.docs.flatMap(snap => {
+   const area = snap.data();
+   return gpsCoordinates(area) && gpsNumber(area.radius, 25, 500) ? [[snap.id, area.radius]] : [];
+  }));
   const locations = polos.docs.filter(snap => active(snap.data())).map(snap => {
    const row = snap.data();
-   return {id: snap.id, name: row.name || row.nome || snap.id};
+   return {id: snap.id, name: row.name || row.nome || snap.id, radius: radii.get(snap.id) ?? null};
   }).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   const activeIds = new Set(collaborators.map(row => row.id));
   return {collaborators, locations, schedules: schedules.docs.filter(snap => activeIds.has(snap.id)).map(snap => {

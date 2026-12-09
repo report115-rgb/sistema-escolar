@@ -269,7 +269,7 @@
 <link rel="stylesheet" href="/assets/se7-consultants.css?v=lista-1">
 <script src="/assets/se7-consultant-artwork.js?v=envio-2" defer></script>
 <script src="/assets/se7-consultants.js?v=lista-1" defer></script>
-    <link rel="stylesheet" href="/assets/se7-matriz-mobile.css?v=meu-ponto-1">
+    <link rel="stylesheet" href="/assets/se7-matriz-mobile.css?v=ponto-2">
     <script src="/assets/se7-matriz-mobile.js?v=matriz-se7-1" defer></script>
     <script src="/assets/se7-matriz-push.js?v=consultor-1" defer></script>
 </head>
@@ -1271,34 +1271,15 @@ atualizarSituacaoDiplomaEJA();
 </section>
 
 <section id="tab-employee-point" class="tab-content" style="display:none" aria-labelledby="se7-page-title">
+    <div class="se7-point-views" role="group" aria-label="Gestão do ponto">
+        <button type="button" id="employee-point-view-schedules" aria-controls="employee-point-schedules" aria-pressed="true"><i class="fa-solid fa-clock" aria-hidden="true"></i> Escalas</button>
+        <button type="button" id="employee-point-view-locations" aria-controls="employee-point-locations" aria-pressed="false"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> Localização dos polos</button>
+    </div>
+    <section id="employee-point-schedules" aria-labelledby="employee-point-schedules-title">
     <div class="se7-point-toolbar">
-        <h3>Escalas de trabalho</h3>
+        <h3 id="employee-point-schedules-title">Escalas de trabalho</h3>
         <button type="button" id="employee-point-new" class="se7-primary-button" disabled><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Vincular colaborador</button>
     </div>
-    <details class="se7-point-card mt-3">
-        <summary>Localização dos polos</summary>
-        <form id="employee-point-location-form" class="grid gap-2 mt-3 sm:grid-cols-2">
-            <label>Polo<select id="employee-point-location-polo" class="block w-full rounded border p-2 dark:bg-slate-900" required></select></label>
-            <label>Latitude<input id="employee-point-latitude" type="number" min="-90" max="90" step="any" class="block w-full rounded border p-2 dark:bg-slate-900" required></label>
-            <label>Longitude<input id="employee-point-longitude" type="number" min="-180" max="180" step="any" class="block w-full rounded border p-2 dark:bg-slate-900" required></label>
-            <label>Raio em metros<input id="employee-point-radius" type="number" min="25" max="500" step="any" class="block w-full rounded border p-2 dark:bg-slate-900" required></label>
-            <button type="button" id="employee-point-map-open" class="se7-point-edit" aria-expanded="false" aria-controls="employee-point-map-panel" disabled>Abrir mapa</button>
-            <div id="employee-point-map-panel" class="sm:col-span-2 space-y-2" hidden>
-                <div class="flex flex-wrap gap-2">
-                    <button type="button" id="employee-point-map-gps" class="se7-point-edit">Minha localização</button>
-                    <button type="button" id="employee-point-map-overview" class="se7-point-edit">Ver arredores</button>
-                    <button type="button" id="employee-point-map-use-gps" class="se7-point-edit" disabled>Marcar aqui</button>
-                    <button type="button" id="employee-point-map-area" class="se7-point-edit" disabled>Ver área do polo</button>
-                </div>
-                <p id="employee-point-map-help">Toque no mapa ou arraste o marcador para marcar o polo. Ajuste o raio em metros acima.</p>
-                <p id="employee-point-map-status" role="status"></p>
-                <p id="employee-point-map-tiles" role="status" hidden></p>
-                <div id="employee-point-map" role="region" aria-label="Mapa da área de registro de ponto" aria-describedby="employee-point-map-help" style="height:clamp(240px,45vh,460px);isolation:isolate;border-radius:.75rem"></div>
-            </div>
-            <button type="submit" id="employee-point-location-save" class="se7-primary-button" disabled>Salvar localização</button>
-            <p id="employee-point-location-status" role="status"></p>
-        </form>
-    </details>
         <p id="employee-point-message" role="status"></p>
         <form id="employee-point-form" hidden>
             <div class="space-y-3">
@@ -1316,6 +1297,42 @@ atualizarSituacaoDiplomaEJA();
             </div>
         </form>
         <ul id="employee-point-list"></ul>
+    </section>
+    <section id="employee-point-locations" aria-labelledby="employee-point-locations-title" hidden>
+        <div class="se7-point-toolbar">
+            <h3 id="employee-point-locations-title">Polos cadastrados</h3>
+            <button type="button" id="employee-point-location-new" class="se7-primary-button" disabled><i class="fa-solid fa-location-dot" aria-hidden="true"></i> Configurar localização</button>
+        </div>
+        <div id="employee-point-location-list-panel">
+            <p id="employee-point-location-list-status" role="status"></p>
+            <ul id="employee-point-location-list"></ul>
+        </div>
+        <form id="employee-point-location-form" class="se7-point-card se7-point-location-form" hidden>
+            <h4 id="employee-point-location-heading" tabindex="-1">Configurar localização</h4>
+            <label>Polo<select id="employee-point-location-polo" class="block w-full rounded border p-2 dark:bg-slate-900" required></select></label>
+            <label>Latitude<input id="employee-point-latitude" type="number" min="-90" max="90" step="any" class="block w-full rounded border p-2 dark:bg-slate-900" required></label>
+            <label>Longitude<input id="employee-point-longitude" type="number" min="-180" max="180" step="any" class="block w-full rounded border p-2 dark:bg-slate-900" required></label>
+            <label>Raio em metros<input id="employee-point-radius" type="number" min="25" max="500" step="any" class="block w-full rounded border p-2 dark:bg-slate-900" required></label>
+            <button type="button" id="employee-point-map-open" class="se7-point-edit" aria-expanded="false" aria-controls="employee-point-map-panel" disabled>Abrir mapa</button>
+            <div id="employee-point-map-panel" class="se7-point-map-panel space-y-2" hidden>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" id="employee-point-map-gps" class="se7-point-edit">Minha localização</button>
+                    <button type="button" id="employee-point-map-overview" class="se7-point-edit">Ver arredores</button>
+                    <button type="button" id="employee-point-map-use-gps" class="se7-point-edit" disabled>Marcar aqui</button>
+                    <button type="button" id="employee-point-map-area" class="se7-point-edit" disabled>Ver área do polo</button>
+                </div>
+                <p id="employee-point-map-help">Toque no mapa ou arraste o marcador para marcar o polo. Ajuste o raio em metros acima.</p>
+                <p id="employee-point-map-status" role="status"></p>
+                <p id="employee-point-map-tiles" role="status" hidden></p>
+                <div id="employee-point-map" role="region" aria-label="Mapa da área de registro de ponto" aria-describedby="employee-point-map-help" style="height:clamp(240px,45vh,460px);isolation:isolate;border-radius:.75rem"></div>
+            </div>
+            <div class="se7-point-location-actions">
+                <button type="submit" id="employee-point-location-save" class="se7-primary-button" disabled>Salvar localização</button>
+                <button type="button" id="employee-point-location-cancel" class="se7-point-edit">Voltar aos polos</button>
+            </div>
+            <p id="employee-point-location-status" role="status"></p>
+        </form>
+    </section>
     <dialog id="employee-point-history-dialog" class="se7-exam-dialog se7-collaborator-dialog" aria-labelledby="employee-point-history-title">
         <div class="se7-point-toolbar"><h3 id="employee-point-history-title">Marcações</h3><button type="button" id="employee-point-history-close">Fechar</button></div>
         <p id="employee-point-history-status" role="status"></p>
@@ -6791,7 +6808,7 @@ function escutarRegistrosPontoManual() {
 <script src="/assets/se7-account-menu.js?v=cadastro-compacto-1"></script>
 <script src="/assets/se7-ambient.js"></script>
 <script src="/assets/se7-payroll-receipt.js"></script>
-<link rel="stylesheet" href="/assets/se7-annual-statements.css?v=matriz-finance-1"><script src="/assets/se7-annual-statements.js?v=matriz-finance-1"></script><link rel="stylesheet" href="/assets/se7-workforce-sheet.css?v=1"><script type="module" src="/assets/se7-workforce.js?v=linked-teacher-1"></script><link rel="stylesheet" href="/assets/leaflet/leaflet.css"><script defer src="/assets/leaflet/leaflet.js"></script><script defer src="/assets/se7-employee-point.js?v=map-2"></script><script defer src="/assets/se7-my-point.js?v=gps-1"></script>
+<link rel="stylesheet" href="/assets/se7-annual-statements.css?v=matriz-finance-1"><script src="/assets/se7-annual-statements.js?v=matriz-finance-1"></script><link rel="stylesheet" href="/assets/se7-workforce-sheet.css?v=1"><script type="module" src="/assets/se7-workforce.js?v=linked-teacher-1"></script><link rel="stylesheet" href="/assets/leaflet/leaflet.css"><script defer src="/assets/leaflet/leaflet.js"></script><script defer src="/assets/se7-employee-point.js?v=gestao-3"></script><script defer src="/assets/se7-my-point.js?v=gps-1"></script>
 <link rel="stylesheet" href="/assets/se7-internships.css?v=institucional-20261019"><script src="/assets/se7-internship-pdf.js?v=inscricoes-organizadas-20261022"></script><script src="/assets/se7-preceptor-contract-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-internships.js?v=estagio-1"></script>
 <script src="/assets/se7-eja-modular-editor.js?v=gabarito-2"></script>
 <script src="/assets/se7-eja-modular-materials.js?v=1"></script>
