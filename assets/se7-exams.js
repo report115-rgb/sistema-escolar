@@ -80,7 +80,62 @@ const examPrintTime=ms=>new Date(ms).toLocaleString('pt-BR',{timeZone:'America/B
 function printWindow(e){if(!e.eventDate||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(e.eventDate))return null;const day=new Date(e.eventDate+'T12:00:00Z');if(!Number.isFinite(day.getTime()))return null;const before=new Date(day);before.setUTCDate(before.getUTCDate()-2);return {start:Date.parse(before.toISOString().slice(0,10)+'T08:00:00-03:00'),end:Date.parse(e.eventDate+'T09:00:00-03:00')};}
 function printStatus(e){if(e.state!=='final')return {allowed:false,title:'Avaliação em elaboração',message:'Finalize a elaboração de todas as questões e disciplinas antes de imprimir.'};const w=printWindow(e);if(!w)return {allowed:false,title:'Data não definida',message:'Vincule uma data válida do calendário acadêmico antes de imprimir.'};const period='Esta avaliação somente poderá ser impressa a partir de '+examPrintTime(w.start)+' até '+examPrintTime(w.end)+'.';const now=Date.now();if(now<w.start)return {allowed:false,title:'Impressão não autorizada',message:period};if(now>=w.end)return {allowed:false,title:'Impressão não autorizada',message:'O prazo de impressão foi encerrado. '+period+' Solicite autorização da Direção.'};return {allowed:true,title:'Impressão autorizada',message:'Período autorizado: '+examPrintTime(w.start)+' até '+examPrintTime(w.end)+'.'};}
 function selectExamForPrinting(){const d=modal('Selecione a prova para imprimir');const exams=(catalog.exams||[]).filter(e=>e.state==='draft'||e.state==='final');if(!exams.length){d.append(E('p','Nenhuma avaliação cadastrada para impressão.'));return;}const picker=select([['','Selecione uma avaliação'],...exams.map(e=>[e.id,e.title+' — '+e.semester+' • '+(e.className||'Turma')+' • '+(e.eventDate?date(e.eventDate):'Sem data')])]);picker.style.cssText='width:100%;margin:12px 0';const message=E('section');message.style.cssText='padding:16px;border:1px solid #9eb6d0;border-radius:12px;margin:12px 0;line-height:1.55';const next=button('Continuar para seleção dos alunos',async()=>{const e=exams.find(v=>v.id===picker.value);if(!e)return;const status=printStatus(e);if(!status.allowed){show();return;}await print(e);d.close();});next.disabled=true;const show=()=>{const e=exams.find(v=>v.id===picker.value);message.replaceChildren();if(!e){message.append(E('p','Escolha uma prova para consultar as regras de impressão.'));next.disabled=true;return;}const status=printStatus(e);message.append(E('h3',status.title),E('p',status.message));next.disabled=!status.allowed;};picker.addEventListener('change',show);d.append(picker,message,next);show();}
-async function print(e){const status=printStatus(e);if(!status.allowed){const warning=modal(status.title);warning.append(E('p',status.message));return;}const r=await SE7.api('exam-roster',{id:e.id}),d=modal('Impressão nominal — '+e.title);d.append(E('p',status.message));if(e.kind==='simulation')d.append(E('p','Cada prova e cartão-resposta incluirão somente as disciplinas elegíveis pelo calendário e ingresso do aluno. Confira a data de matrícula antes de imprimir. Reimpressões conservam a versão já emitida.'));const newVersion=input('checkbox');d.append(label('Gerar versão atual (avaliação, ingresso ou frequência alterados). Substitua a prova e o cartão anteriores.',newVersion));const chosen=[];for(const s of r.students){const c=input('checkbox');c.checked=/^ativ/i.test(s.status||'');chosen.push({c,id:s.id});d.append(label(s.name+' • '+(s.status||''),c));}d.append(button('Gerar um PDF com provas e cartões selecionados',async()=>{const current=printStatus(e);if(!current.allowed)throw Error(current.message);const selected=chosen.filter(x=>x.c.checked);if(!selected.length)throw Error('Selecione pelo menos um aluno.');if(selected.length>100)throw Error('Gere grupos de até 100 alunos.');const sets=[];for(const [i,x]of selected.entries()){d.querySelector('h3').textContent='Gerando '+(i+1)+' de '+selected.length;sets.push(await SE7.api('exam-print',{examId:e.id,studentId:x.id,newVersion:newVersion.checked}));}await SE7ExamPDF.show(sets);d.close();}));}
+async function print(e){
+ const status=printStatus(e);
+ if(!status.allowed){
+  const warning=modal(status.title);
+  warning.append(E('p',status.message));
+  return;
+ }
+ const {students}=await SE7.api('exam-roster',{id:e.id});
+ const dialog=modal('Impressão nominal — '+e.title);
+ dialog.append(E('p',status.message));
+ if(!students.length){
+  dialog.append(E('p','Nenhum aluno encontrado nesta turma e polo.'));
+  return;
+ }
+ if(e.kind==='simulation')dialog.append(E('p','O simulado inclui as disciplinas elegíveis de cada aluno. Reimpressões conservam a versão já emitida.'));
+ const newVersion=input('checkbox');
+ dialog.append(label('Gerar versão atual (avaliação, ingresso ou frequência alterados). Substitua a prova e o cartão anteriores.',newVersion));
+ const chosen=students.map(student=>{
+  const checkbox=input('checkbox');
+  checkbox.checked=/^ativ/i.test(student.status||'');
+  dialog.append(label(student.name+' • '+(student.status||''),checkbox));
+  return {...student,checkbox};
+ });
+ const progress=E('p');
+ progress.setAttribute('role','status');
+ const failures=E('ul');
+ dialog.append(progress,failures);
+ dialog.append(button('Gerar um PDF com provas e cartões selecionados',async()=>{
+  const selected=chosen.filter(student=>student.checkbox.checked);
+  if(!selected.length)throw Error('Selecione pelo menos um aluno.');
+  if(selected.length>100)throw Error('Gere grupos de até 100 alunos.');
+  const sets=[], regenerate=newVersion.checked;
+  failures.replaceChildren();
+  for(const [index,student] of selected.entries()){
+   if(!dialog.open)return;
+   const current=printStatus(e);
+   if(!current.allowed){
+    failures.append(E('li',current.message+' Restam '+(selected.length-index)+' aluno(s) nesta seleção.'));
+    break;
+   }
+   progress.textContent='Preparando '+(index+1)+' de '+selected.length+'…';
+   try{
+    sets.push(await SE7.api('exam-print',{examId:e.id,studentId:student.id,newVersion:regenerate}));
+   }catch(error){
+    failures.append(E('li',student.name+' — '+error.message));
+   }
+  }
+  if(!dialog.open)return;
+  progress.textContent=sets.length
+   ? sets.length+' de '+selected.length+' aluno(s) incluídos no PDF.'
+   : 'Nenhuma prova foi gerada. Confira os motivos abaixo.';
+  if(!sets.length)return;
+  await SE7ExamPDF.show(sets);
+  if(!failures.children.length)dialog.close();
+ }));
+}
 async function simulation(){const qs=Array.from({length:35},(_,i)=>({subjectId:i<18?'anatomia':'etica',subjectName:i<18?'Anatomia':'Ética',text:'Questão demonstrativa '+(i+1)+': selecione a alternativa correta conforme o conteúdo estudado.',options:['Alternativa de demonstração A.','Alternativa de demonstração B.','Alternativa de demonstração C.','Alternativa de demonstração D.','Alternativa de demonstração E.']}));const inst={logo:'/assets/se7-logo-document.png'};await SE7ExamPDF.show([{institution:inst,version:{id:'SIMULACAO-SEM-VALIDADE',token:'0'.repeat(48),studentName:'Aluno de Demonstração',studentCode:'MAT-DEMO',title:'Simulado Avaliativo Final de Semestre',courseName:'Técnico em Enfermagem',className:'Turma de Demonstração',semester:'2026/2',eventDate:'2026-12-19',teacherName:'Professora de Demonstração',questions:qs}}]);}
 const monthName=value=>{const match=/^(\d{4})-(\d{1,2})$/.exec(String(value));const names=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];return match&&names[Number(match[2])-1]?names[Number(match[2])-1]+' de '+match[1]:String(value);};
 async function point(mode='combined',target=null){if(!teacherId&&catalog.role==='master'){const t=catalog.teachers.find(t=>t.courseId);teacherId=t?.id||'';}const r=await SE7.api('exam-point',{teacherId}),d=target||modal('Frequência — '+r.teacher.fullname),months=[...new Set([...(mode==='payments'?[]:r.logs.map(l=>String(l.data||l.date).slice(0,7))),...(mode==='frequency'?[]:r.payments.map(p=>p.competencia))])].sort();if(target)d.replaceChildren(E('h2',mode==='payments'?'Meus pagamentos':'Minha frequência'),...(mode==='frequency'?[]:[E('p',r.teacher.fullname)]));if(mode==='frequency'){const info=E('div');info.className='se7-teacher-frequency-info';const course=catalog.courses.find(c=>c.id===r.teacher.courseId);for(const [name,value]of [['Nome completo',r.teacher.fullname],['Cargo',r.teacher.cargo],['Curso',course?.name],['Identificação',r.teacher.pin]]){const item=E('p');item.append(E('strong',name+': '),document.createTextNode(value||'Não informado'));info.append(item);}d.append(info);}if(!months.length)d.append(E('p',mode==='payments'?'Nenhum pagamento registrado.':mode==='frequency'?'Nenhum ponto registrado.':'Nenhum ponto ou pagamento registrado.'));for(const m of months){const box=E('details'),p=r.payments.find(p=>p.competencia===m);box.append(E('summary',monthName(m)+(mode==='frequency'?'':' — '+(p?.status==='pago'?'Pago':'Pagamento não registrado'))));if(p&&mode!=='frequency')box.append(E('p',(p.status==='pago'?'Pago':'Registro financeiro')+' • '+date(p.dataPagamento)+' • '+p.metodo+' • '+money(p.valorPagoCentavos)));if(p?.comprovante&&mode!=='frequency')box.append(button('Ver comprovante de pagamento',()=>SE7PayrollReceipt.open(p.id)));if(mode==='payments'){d.append(box);continue;}const table=E('table');table.className='se7-exam-table';const header=E('tr');['Data','Turno','Entrada','Saída','Carga horária'].forEach(t=>header.append(E('th',t)));table.append(header);for(const l of r.logs.filter(l=>String(l.data||l.date).startsWith(m)).sort((a,b)=>String(a.data||a.date).localeCompare(String(b.data||b.date))||String(a.entrada||'').localeCompare(String(b.entrada||'')))){const tr=E('tr');const toMin=x=>{const [h,m]=String(x||'').split(':').map(Number);return h*60+m;};const minutes=(toMin(l.saida)-toMin(l.entrada)+1440)%1440;for(const v of [date(l.data||l.date),l.turno,l.entrada,l.saida,Number.isFinite(minutes)?Math.floor(minutes/60)+'h '+String(minutes%60).padStart(2,'0')+'min':'—'])tr.append(E('td',v));table.append(tr);}box.append(table);d.append(box);}}

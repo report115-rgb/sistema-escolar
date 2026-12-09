@@ -43,12 +43,12 @@ const card=node('section');card.className='questao-card bg-white dark:bg-slate-8
 card.append(node('strong','Questão '+(i+1)));
 const label=node('label','Enunciado da Pergunta');const statement=node('textarea');statement.className='q-enunciado w-full p-2 rounded border dark:bg-slate-900';statement.rows=5;statement.value=q.enunciado||'';card.append(label,statement);
 for(let j=0;j<5;j++){const wrap=node('label','Opção '+String.fromCharCode(65+j));wrap.className='block text-xs';const input=node('input');input.className='q-opt-'+j+' w-full p-2 border rounded dark:bg-slate-900';input.value=q.opcoes?.[j]||'';wrap.append(input);card.append(wrap);}
-const answer=node('select');answer.className='q-correta p-2 border rounded dark:bg-slate-900';for(let j=0;j<5;j++)answer.add(new Option('Resposta correta: '+String.fromCharCode(65+j),j));answer.value=String(q.correta??0);card.append(answer);
+const answer=node('select');answer.className='q-correta p-2 border rounded dark:bg-slate-900';answer.add(new Option('Selecione a resposta correta',''));for(let j=0;j<5;j++)answer.add(new Option('Resposta correta: '+String.fromCharCode(65+j),j));answer.value=String(q.correta??'');card.append(answer);
 const imageHost=node('div');ejaImagemControle(imageHost,q.imagem||'',!exam.published);card.append(imageHost);
 if(exam.published)card.querySelectorAll('textarea,input,select').forEach(e=>e.disabled=true);
 container.append(card);
 }
-const read=()=>[...container.children].map(card=>({enunciado:card.querySelector('.q-enunciado').value.trim(),opcoes:Array.from({length:5},(_,j)=>card.querySelector('.q-opt-'+j).value.trim()),correta:Number(card.querySelector('.q-correta').value),imagem:card.querySelector('.eja-img-control').dataset.image||''}));
+const read=()=>[...container.children].map(card=>({enunciado:card.querySelector('.q-enunciado').value.trim(),opcoes:Array.from({length:5},(_,j)=>card.querySelector('.q-opt-'+j).value.trim()),correta:card.querySelector('.q-correta').value===''?null:Number(card.querySelector('.q-correta').value),imagem:card.querySelector('.eja-img-control').dataset.image||''}));
 if(!exam.published){
 body.append(button('Salvar rascunho',async()=>{try{const questions=read();await call('save',{questions});await render();}catch(e){error(e);}}));
 body.append(button('Publicar 10 questões',async()=>{try{if(!confirm('Publicar e bloquear edição?'))return;await call('save',{questions:read()});await call('publish');await render();}catch(e){error(e);}}));

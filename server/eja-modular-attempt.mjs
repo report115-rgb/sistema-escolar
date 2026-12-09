@@ -27,10 +27,13 @@ export async function modularStudentExamAction(db,b,u){
  let result;
  await db.runTransaction(async tx=>{
   const [old,freshStudent]=await Promise.all([tx.get(ref),tx.get(studentDoc.ref||db.collection('students').doc(sid))]);
-  if(!freshStudent.exists||freshStudent.data().se7AuthUid!==u.uid||freshStudent.data().courseId!==courseId)fail(403,'Matrícula alterada durante a avaliação.');
+  const fresh=freshStudent.data();
+  if(!freshStudent.exists||fresh.se7AuthUid!==u.uid||fresh.courseId!==courseId)fail(403,'Matrícula alterada durante a avaliação.');
+  const currentAccess=studentModularAccess(fresh,{...courseDoc.data(),id:courseId});
+  if(!currentAccess.active||['paymentId','months','firstPaymentConfirmedDate'].some(key=>currentAccess.activation[key]!==access.activation[key]))fail(409,'A ativação da matrícula mudou. Reabra a avaliação.');
   const current=old.exists?old.data():null;
   const window=modularExamWindow(discipline,new Date());
-  if(!current&&!window.open)return result={window,status:window.expired?'expired':'scheduled',questions:[],answers:{},submittedCount:0};
+  if(window.notYetOpen||(!current&&window.expired))return result={window,status:window.expired?'expired':'scheduled',questions:[],answers:{},submittedCount:0};
   const questions=current?.questions||shuffleExamQuestions(prepared.questions);
   const answers=current?.answers||{};
   if(current&&(current.studentId!==sid||current.courseId!==courseId||current.subjectId!==subjectId))fail(409,'Tentativa inconsistente.');

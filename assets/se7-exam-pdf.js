@@ -14,11 +14,27 @@ const questionLines=wrap((i+1)+'. '+q.text,11,520,b),alts=q.options.map((a,j)=>w
 const questionHeight=questionLines.length*14+4+alts.reduce((n,a)=>n+a.length*13+2,0)+11;
 const subjectLines=newSubject?wrap('DISCIPLINA: '+q.subjectName,11,520,b):[];
 const subjectHeight=newSubject?subjectLines.length*15+13:0;
-if(questionHeight+subjectHeight>625)throw Error('Questão '+(i+1)+' longa demais para uma página. Reduza o texto.');
-if(y-questionHeight-subjectHeight<54)await addPage();
+const totalHeight=questionHeight+subjectHeight;
+if(y-Math.min(totalHeight,625)<54)await addPage();
 if(newSubject){if(y<690){current.drawLine({start:{x:35,y:y},end:{x:560,y:y},thickness:.6,color:blue});y-=17;}else y-=3;for(const line of subjectLines){text(current,line,35,y,11,b);y-=15;}y-=10;}
-questionLines.forEach((line,k)=>{drawJustified(current,line,35,y,520,11,b,k<questionLines.length-1);y-=14;});y-=4;
-for(const alt of alts){alt.forEach((line,k)=>{drawJustified(current,line,45,y,510,10,f,k<alt.length-1);y-=13;});y-=2;}y-=11;
+const writeLines=async(lines,x,width,size,font,leading)=>{
+ for(const [index,line] of lines.entries()){
+  if(y-leading<54){
+   await addPage();
+   text(current,'Questão '+(i+1)+' — continuação',35,y,10,b);
+   y-=17;
+  }
+  drawJustified(current,line,x,y,width,size,font,index<lines.length-1);
+  y-=leading;
+ }
+};
+await writeLines(questionLines,35,520,11,b,14);
+y-=4;
+for(const alt of alts){
+ await writeLines(alt,45,510,10,f,13);
+ y-=2;
+}
+y-=11;
 }
 const p=pdf.addPage([595.28,841.89]),sx=595.28/1000,sy=841.89/1414,xy=([x,y])=>({x:x*sx,y:841.89-y*sy}),T=(s,x,y,size=10,font=f)=>text(p,s,x*sx,841.89-y*sy,size,font);
 for(const center of SE7OMR.layout.markers){const pos=xy([center[0]-14,center[1]+14]);p.drawRectangle({...pos,width:28*sx,height:28*sy,color:rgb(0,0,0)});}

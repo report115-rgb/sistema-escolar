@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {importSingleExamQuestions,newModularExam,prepareModularExam,studentModularExam,gradeModularExam} from '../server/eja-modular-exams.mjs';
+import {importSingleExamQuestions,newModularExam,prepareModularExam,studentModularExam,gradeModularExam,validateModularDraftQuestion} from '../server/eja-modular-exams.mjs';
 const question=i=>({enunciado:'Questão '+i,opcoes:['A','B','C','D','E'],correta:i%5});
 const source={provasPorDisciplina:[{id:'bio',nome:'Biologia',questoes:Array.from({length:5},(_,i)=>question(i))}]};
 test('importa por nome sem alterar a avaliação da Prova Única',()=>{
@@ -10,9 +10,14 @@ test('importa por nome sem alterar a avaliação da Prova Única',()=>{
  assert.equal(imported.published,false);
 });
 test('exige dez questões válidas para publicar',()=>{
- const imported=importSingleExamQuestions(source,{subjectName:'Biologia'});
+ const imported=importSingleExamQuestions(source,{subjectId:'bio',subjectName:'Biologia'});
  assert.throws(()=>prepareModularExam(imported),/dez questões/);
  imported.questions.push(...Array.from({length:5},(_,i)=>question(i+5)));
+ const original=imported.questions[0];
+ imported.questions[0]=validateModularDraftQuestion({...original,correta:null});
+ assert.equal(imported.questions[0].correta,null);
+ assert.throws(()=>prepareModularExam(imported),/Gabarito/);
+ imported.questions[0]=original;
  const ready=prepareModularExam(imported);
  assert.equal(ready.questions.length,10);
  assert.equal(ready.published,true);
