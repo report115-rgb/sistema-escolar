@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import webPush from 'web-push';
-import {matrizPushAction,publishMatrizPush,publishConsultantEnrollment} from '../server/matriz-push.mjs';
+import {matrizPushAction,publishMatrizPush,publishMatrizPayment,publishConsultantEnrollment} from '../server/matriz-push.mjs';
 
 function fixture() {
  const rows = new Map();
@@ -22,7 +24,10 @@ function fixture() {
      queries.push({name,field,operator,value});
      return {get:async()=>({empty:true})};
     },
-    get:async()=>({empty:![...rows.keys()].some(key=>key.startsWith(name+'/'))})
+    get:async()=>{
+     const docs=[...rows].filter(([key])=>key.startsWith(name+'/')).map(([key,value])=>({id:key.split('/').at(-1),data:()=>value}));
+     return {empty:!docs.length,docs};
+    }
    };
   },
   runTransaction:async callback=>callback({
@@ -83,4 +88,35 @@ test('push de matrícula usa somente o destinatário do vínculo gravado',async(
  await publishConsultantEnrollment(db,{},'matricula-1');
  assert.deepEqual(queries,[{name:'se7ConsultantPushSubscriptions',field:'uid',operator:'==',value:'consultor_a'}]);
  assert.equal([...rows.keys()].filter(key=>key.startsWith('se7MatrizPushEvents/')).length,0);
+});
+
+test('pagamento usa nome do aluno, prova usa nome da avaliação e o worker identifica o Matriz',async t=>{
+ const {db,rows}=fixture(),uid=process.env.SE7_MASTER_UID||'qa-master';
+ if(!process.env.SE7_MASTER_UID){
+  rows.set('se7Staff/'+uid,{perfil:'master',masterAccess:true,teacherId:'teacher'});
+  rows.set('teachers/teacher',{active:true});
+ }
+ rows.set('students/ana',{fullname:'Ana de Teste'});
+ rows.set('se7MatrizPushSubscriptions/device',{
+  uid,path:'/matriz-se7-index.html',endpoint:'https://fcm.googleapis.com/fcm/send/teste',keys:{}
+ });
+ const delivered=[];
+ t.mock.method(webPush,'sendNotification',async (subscription,payload)=>delivered.push(JSON.parse(payload)));
+ const auth={getUser:async()=>({disabled:false})};
+ await publishMatrizPayment(db,auth,'pay-test',{alunoId:'ana',alunoNome:'Nome antigo'});
+ await publishMatrizPush(db,auth,'exam-ready','exam-test','Prova de Anatomia · Turma 2026/2');
+ assert.deepEqual(delivered.map(x=>x.detail),['Ana de Teste','Prova de Anatomia · Turma 2026/2']);
+ assert(!JSON.stringify([...rows].filter(([key])=>key.startsWith('se7MatrizPushReceipts/'))).includes('Ana de Teste'));
+ const handlers={},notifications=[];
+ const self={
+  registration:{scope:'https://matriz.example/matriz-se7-index.html',
+   showNotification(title,options){notifications.push([title,options.body,options.data.url]);return Promise.resolve();}},
+  addEventListener(type,callback){handlers[type]=callback;}
+ };
+ runInNewContext(readFileSync('matriz-sw.js','utf8'),{self,URL,encodeURIComponent});
+ for(const payload of delivered)handlers.push({data:{json:()=>payload},waitUntil:()=>{}});
+ assert.deepEqual(notifications,[
+  ['SE7 Matriz · Pagamento confirmado','Ana de Teste','/matriz-se7-index.html#aviso=payment'],
+  ['SE7 Matriz · Avaliação pronta','Prova de Anatomia · Turma 2026/2','/matriz-se7-index.html#aviso=exam-ready']
+ ]);
 });

@@ -8,9 +8,16 @@ self.addEventListener('push', event => {
  let data;
  try { data = event.data?.json(); } catch { return; }
  if (!data?.id || !data.message) return;
- const path = se7PushPaths.includes(data.path) ? data.path : '/index.html';
- event.waitUntil(self.registration.showNotification(path === '/app-consultor.html' ? 'SE7 Consultor EJA' : 'SE7 Matriz', {
-  body:data.message,
+ const scope = new URL(self.registration.scope).pathname;
+ const path = se7PushPaths.includes(scope) ? scope : '/index.html';
+ const app = path === '/app-consultor.html' ? 'SE7 Consultor EJA' : 'SE7 Matriz';
+ const detail = path !== '/app-consultor.html' && typeof data.detail === 'string' ? data.detail : '';
+ const payment = data.category === 'payment';
+ const exam = data.category === 'exam-ready';
+ const title = payment ? app+' · Pagamento confirmado' : exam ? app+' · Avaliação pronta' : app;
+ event.waitUntil(self.registration.showNotification(title, {
+  body:detail || data.message,
+  icon:'/assets/se7-pwa-192.png',
   tag:'se7-matriz-'+data.id,
   data:{url:path+'#aviso='+encodeURIComponent(data.category)}
  }));

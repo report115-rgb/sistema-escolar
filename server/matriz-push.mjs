@@ -95,8 +95,10 @@ export async function publishMatrizPush(db, auth, category, sourceId, title, rec
  try {
   // Preserve delivery and feed deduplication across retries of the originating event.
   const ref = db.collection(feed ? events : 'se7MatrizPushReceipts').doc(id);
+  const detail = ['payment','exam-ready'].includes(category) && typeof title === 'string'
+   ? title.replace(/\s+/g,' ').trim().slice(0,360) : '';
   try {
-   await ref.create({category,feed,title:title || message,at:new Date().toISOString()});
+   await ref.create({category,feed,title:feed ? title || message : message,at:new Date().toISOString()});
   } catch (error) {
    if (error.code === 6) return;
    throw error;
@@ -114,7 +116,7 @@ export async function publishMatrizPush(db, auth, category, sourceId, title, rec
      if (!permissions.has(device.uid)) permissions.set(device.uid,canReceive(db,auth,device.uid,consultant));
      if (!await permissions.get(device.uid)) return;
      await webPush.sendNotification({endpoint:endpointOf(device.endpoint),keys:device.keys},
-      JSON.stringify({id,category,message,path:device.path}), {
+      JSON.stringify({id,category,message:detail ? (category === 'payment' ? message+' · '+detail : detail) : message,path:device.path,...(detail ? {detail} : {})}), {
        TTL:3600,timeout:3500,
        vapidDetails:{subject:'https://sistema-escolar-ten-mu.vercel.app',...vapid}
       });
@@ -130,6 +132,22 @@ export async function publishMatrizPush(db, auth, category, sourceId, title, rec
   // A falha de uma notificação não deve reverter a operação acadêmica.
   console.warn('SE7 Matriz Web Push: aviso indisponível.',error.code || 'internal');
  }
+}
+
+export async function publishMatrizPayment(db, auth, sourceId, invoice) {
+ const studentId = invoice.studentId || invoice.alunoId;
+ let name = '';
+ if (typeof studentId === 'string' && /^[A-Za-z0-9_.:-]{1,128}$/.test(studentId)) {
+  try {
+   const student = (await db.collection('students').doc(studentId).get()).data();
+   if (student?.partnerId) return;
+   name = student?.fullname || student?.nome || '';
+  } catch (error) {
+   console.warn('SE7 Matriz Web Push: nome do aluno indisponível.',error.code || 'internal');
+  }
+ }
+ name ||= invoice.studentName || invoice.alunoNome || invoice.nomeAluno || '';
+ await publishMatrizPush(db,auth,'payment',sourceId,typeof name === 'string' ? name : '');
 }
 
 export async function publishConsultantEnrollment(db,auth,studentId) {

@@ -2,7 +2,7 @@ import {employeePoint,employeePunch} from '../server/employee-point.mjs';
 import {assertTrialStudentAccess} from '../server/eja-partner-plan-values.mjs';
 import {partnerSandboxConfig} from '../server/partner-sandbox.mjs';
 import {partnerStudentCharge,partnerStudentInvoices,partnerEnrollmentOffer,preparePartnerEnrollment,reservePartnerCharges,partnerPaymentSchedule} from '../server/eja-partner-asaas.mjs';
-import {matrizPushAction,publishMatrizPush,publishConsultantEnrollment} from '../server/matriz-push.mjs';
+import {matrizPushAction,publishMatrizPush,publishMatrizPayment,publishConsultantEnrollment} from '../server/matriz-push.mjs';
 import {academicRegister} from '../server/academic-registers.mjs';
 import {consultantArtworkAction} from '../server/eja-consultant-artwork.mjs';
 import {needsEnrollmentPolo,enrollmentPoloIds,publicEnrollmentPolo} from '../server/public-enrollment-polo.mjs';
@@ -207,7 +207,7 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
   const invoice=await db.collection('financeLogs').doc(validId(b.id)).get();
   const row=invoice.data();
   if(row?.dataPagamento&&!row.asaasPaymentId&&/^PAGO(?:$|\s*\()/i.test(row.status||'')){
-   await publishMatrizPush(db,auth,'payment',invoice.id+':'+row.dataPagamento);
+   await publishMatrizPayment(db,auth,invoice.id+':'+row.dataPagamento,row);
   }
   return {ok:true};
  }

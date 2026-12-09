@@ -1,7 +1,7 @@
 import {partnerMonthlyWebhook} from '../server/eja-partner-monthly.mjs';
 import {receivePartnerWebhook} from '../server/eja-partner-asaas.mjs';
 import {partnerSlotsWebhook} from '../server/eja-partner-slots.mjs';
-import {publishMatrizPush} from '../server/matriz-push.mjs';
+import {publishMatrizPayment} from '../server/matriz-push.mjs';
 import * as ejaBilling from '../server/eja-billing.mjs';
 import {modularPaymentWebhook} from '../server/eja-modular-payment.mjs';
 import {services} from '../server/admin.mjs';
@@ -18,7 +18,7 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
    const link=(await db.collection('se7AsaasPayments').doc(b.payment.id).get()).data();
    const invoice=link?.invoiceId&&(await db.collection('financeLogs').doc(link.invoiceId).get()).data();
    if(invoice?.dataPagamento&&!invoice.asaasReview&&/^PAGO(?:$|\s*\()/i.test(invoice.status||'')){
-    await publishMatrizPush(db,auth,'payment',b.payment.id);
+    await publishMatrizPayment(db,auth,b.payment.id,invoice);
    }
   } catch(error) {
    console.warn('SE7 Matriz Web Push: pagamento indisponível.',error.code || 'internal');
