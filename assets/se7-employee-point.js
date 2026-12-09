@@ -1,5 +1,6 @@
 (() => {
  const get = id => document.getElementById(id);
+ if (!get('tab-employee-point')) return;
  const weekdays = ['Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado', 'Domingo'];
  const el = (tag, text) => {
   const node = document.createElement(tag);
@@ -120,8 +121,120 @@
  }
  let locationVersion = 0;
  const locationFields = ['latitude', 'longitude', 'radius'];
+ const mapToggle = get('employee-point-map-open');
+ const mapPanel = get('employee-point-map-panel');
+ const mapStatus = get('employee-point-map-status');
+ const areaButton = get('employee-point-map-area');
+ const field = key => get('employee-point-' + key);
+ let map, marker, circle, gpsMarker, gpsRequest = 0;
+
+ function poloCenter() {
+  const coordinates = ['latitude', 'longitude'].map(key => field(key).valueAsNumber);
+  return field('latitude').validity.valid && field('longitude').validity.valid ? coordinates : null;
+ }
+ function drawArea() {
+  if (!map || mapPanel.hidden) return;
+  const center = poloCenter();
+  areaButton.disabled = !center;
+  if (!center) {
+   if (marker) map.removeLayer(marker);
+   if (circle) map.removeLayer(circle);
+   return;
+  }
+  marker.setLatLng(center).addTo(map);
+  if (field('radius').validity.valid) {
+   circle.setLatLng(center).setRadius(field('radius').valueAsNumber).addTo(map);
+  } else {
+   map.removeLayer(circle);
+  }
+ }
+ function placePolo(point) {
+  const {lat, lng} = point.wrap();
+  field('latitude').value = lat.toFixed(6);
+  field('longitude').value = lng.toFixed(6);
+  drawArea();
+ }
+ function closeMap() {
+  gpsRequest++;
+  mapPanel.hidden = true;
+  mapToggle.textContent = 'Abrir mapa';
+  mapToggle.setAttribute('aria-expanded', 'false');
+  mapStatus.textContent = '';
+  if (gpsMarker) gpsMarker.remove();
+ }
+ function locate() {
+  const request = ++gpsRequest;
+  function showPosition({latitude, longitude}) {
+   if (request !== gpsRequest || mapPanel.hidden) return;
+   const point = [latitude, longitude];
+   gpsMarker.setLatLng(point).addTo(map);
+   map.setView(point, 17);
+   mapStatus.textContent = 'O ponto azul indica sua localização. Marque no mapa o local do polo.';
+  }
+  function unavailable() {
+   if (request === gpsRequest) {
+    mapStatus.textContent = 'Localização indisponível. Confira a permissão ou marque o polo no mapa.';
+   }
+  }
+  mapStatus.textContent = 'Buscando sua localização…';
+  if (/\bSE7MeuPonto\/1\b/.test(navigator.userAgent)) {
+   try {
+    const position = JSON.parse(window.prompt('SE7_POINT_GPS_V1') || 'null');
+    if (Number.isFinite(position?.latitude) && Number.isFinite(position?.longitude)) {
+     showPosition(position);
+     return;
+    }
+   } catch {
+    // The browser can still provide a position if the Android bridge fails.
+   }
+  }
+  if (!navigator.geolocation) return unavailable();
+  navigator.geolocation.getCurrentPosition(
+   position => showPosition(position.coords), unavailable, {enableHighAccuracy:true, timeout:12000}
+  );
+ }
+ mapToggle.onclick = () => {
+  if (!mapPanel.hidden) return closeMap();
+  if (!window.L) {
+   get('employee-point-location-status').textContent = 'Mapa indisponível. Recarregue a página ou informe as coordenadas.';
+   return;
+  }
+  const center = poloCenter();
+  mapPanel.hidden = false;
+  mapToggle.textContent = 'Fechar mapa';
+  mapToggle.setAttribute('aria-expanded', 'true');
+  if (!map) {
+   map = L.map(get('employee-point-map'), {maxZoom:19, worldCopyJump:true});
+   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+   }).addTo(map);
+   marker = L.marker([0, 0], {draggable:true, alt:'Local do polo'});
+   marker.on('dragend', () => placePolo(marker.getLatLng()));
+   circle = L.circle([0, 0], {color:'#1d4ed8', fillOpacity:0.2, interactive:false});
+   gpsMarker = L.circleMarker([0, 0], {radius:7, color:'#fff', fillColor:'#0284c7', fillOpacity:1, interactive:false});
+   map.on('click', event => placePolo(event.latlng));
+   map.on('dragstart', () => {
+    gpsRequest++;
+    mapStatus.textContent = '';
+   });
+  }
+  map.invalidateSize();
+  map.setView(center || [-0.86, -48.14], center ? 17 : 10);
+  drawArea();
+  locate();
+ };
+ get('employee-point-map-gps').onclick = locate;
+ areaButton.onclick = () => {
+  gpsRequest++;
+  mapStatus.textContent = '';
+  map.setView(poloCenter(), 17);
+ };
+ locationFields.forEach(key => field(key).addEventListener('input', drawArea));
+
  async function loadLocation() {
   const version = ++locationVersion;
+  closeMap();
+  mapToggle.disabled = true;
   const poloId = get('employee-point-location-polo').value;
   const status = get('employee-point-location-status');
   const save = get('employee-point-location-save');
@@ -134,6 +247,7 @@
    if (version !== locationVersion) return;
    locationFields.forEach(key => { get('employee-point-' + key).value = area?.[key] ?? ''; });
    save.disabled = false;
+   mapToggle.disabled = false;
   } catch (error) { if (version === locationVersion) status.textContent = error.message; }
  }
  get('employee-point-location-polo').onchange = loadLocation;
@@ -151,7 +265,6 @@
   } catch (error) { if (version === locationVersion) status.textContent = error.message; }
   finally { if (version === locationVersion) save.disabled = false; }
  };
- if (!get('tab-employee-point')) return;
  get('employee-point-employee').onchange = refreshLink;
  window.SE7EmployeePoint = {open() {
   get('employee-point-form').hidden = true;

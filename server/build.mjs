@@ -14,6 +14,12 @@ const matriz=await readFile('index.html','utf8');
 await writeFile('public/matriz-se7-index.html',matriz.replace('/matriz.webmanifest','/matriz-se7.webmanifest'));
 await copyFile('app-aluno.html','public/aluno-se7.html');
 await cp('assets','public/assets',{recursive:true});
+await mkdir('public/assets/leaflet');
+for (const file of ['leaflet.js', 'leaflet.js.map', 'leaflet.css']) {
+ await copyFile('node_modules/leaflet/dist/'+file, 'public/assets/leaflet/'+file);
+}
+await cp('node_modules/leaflet/dist/images', 'public/assets/leaflet/images', {recursive:true});
+await copyFile('node_modules/leaflet/LICENSE', 'public/assets/leaflet/LICENSE');
 // Keep the institutional welcome artwork and base styles sourced from Matriz.
 const welcomeMarkup=matriz.match(/<div id="se7-welcome"[\s\S]*?\r?\n<\/div>/)?.[0];
 const welcomeBase=matriz.match(/\/\* Boas-vindas após autenticação:[^\n]*\*\/[\s\S]*?(?=<\/style>)/)?.[0];
