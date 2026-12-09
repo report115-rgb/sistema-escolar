@@ -4,7 +4,23 @@ window.SE7={
   const r=await fetch('/api/se7',{method:'POST',headers,body:JSON.stringify({action,...data}),...(action==='session'?{signal:AbortSignal.timeout(12000)}:{})});let body;try{body=await r.json();}catch{const error=new Error('O serviço do sistema não respondeu corretamente. Verifique a implantação na Vercel.');error.httpStatus=r.status;error.action=action;throw error;}if(!r.ok){const error=new Error(body.error||'Não foi possível concluir.');error.httpStatus=r.status;error.action=action;if(typeof body.code==='string'&&/^[A-Z0-9-]{1,50}$/.test(body.code))error.code=body.code;throw error;}return body;
  },
  ready(){if(!this.readyPromise)this.readyPromise=new Promise(resolve=>{const cancel=firebase.auth().onAuthStateChanged(u=>{cancel();resolve(u);});});return this.readyPromise;},
- async staffLogin(email,password,{allowPartner=false}={}){await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.SESSION);await firebase.auth().signInWithEmailAndPassword(email,password);try{const d=await this.api('session');if(!['master','secretaria','professor','financeiro','totem','preceptor','consultor'].includes(d.role)&&!(allowPartner&&d.role==='parceiro'))throw new Error('Conta sem acesso administrativo.');await firebase.auth().currentUser.getIdToken(true);return d.role==='preceptor'?{...d.profile,perfil:'preceptor'}:d.profile;}catch(e){await firebase.auth().signOut();throw e;}},
+ async retainMatrizMasterSession(auth,user,role){
+  if(role!=='master'||auth.currentUser?.uid!==user.uid)return;
+  try{await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);}
+  catch(error){console.warn('SE7 Matriz: o navegador não permitiu salvar a sessão.',error.code||'storage');}
+ },
+ async staffLogin(email,password,{allowPartner=false,matriz=false}={}){
+  const auth=firebase.auth();
+  await auth.setPersistence(firebase.auth.Auth.Persistence.SESSION);
+  const {user}=await auth.signInWithEmailAndPassword(email,password);
+  try{
+   const d=await this.api('session');
+   if(!['master','secretaria','professor','financeiro','totem','preceptor','consultor'].includes(d.role)&&!(allowPartner&&d.role==='parceiro'))throw new Error('Conta sem acesso administrativo.');
+   await user.getIdToken(true);
+   if(matriz)await this.retainMatrizMasterSession(auth,user,d.role);
+   return d.role==='preceptor'?{...d.profile,perfil:'preceptor'}:d.profile;
+  }catch(error){await auth.signOut();throw error;}
+ },
  async studentLogin(cpf,password){const d=await this.api('student-login',{cpf,password},false);await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.SESSION);await firebase.auth().signInWithCustomToken(d.customToken);return (await this.api('session')).profile;},
  async restore(kind,{onRetry,onDenied}={}){
   await this.ready();
@@ -22,7 +38,9 @@ window.SE7={
     }
     if(kind==='aluno'?d.role!=='aluno':kind==='financeiro'?!['master','financeiro'].includes(d.role):!['master','secretaria','professor','financeiro'].includes(d.role))return null;
     // A API já verificou o token do Matriz. O SDK o renova quando necessário.
-    if(kind!=='matriz')await user.getIdToken(true);
+    if(kind==='matriz')await this.retainMatrizMasterSession(auth,user,d.role);
+    else await user.getIdToken(true);
+    if(auth.currentUser?.uid!==user.uid)return null;
     return d.profile;
    }catch(error){
     const retryable=error.name==='TypeError'||error.name==='TimeoutError'||
