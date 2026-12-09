@@ -686,6 +686,7 @@ export async function dispatch(services,req,b){
   const action=b.action;
   const identity=req.se7AuditIdentity;
   const event=action==='course-save'&&!b.id ? ['course',result.id,'Novo curso cadastrado · '+result.course.name]
+   : action==='exam-save'&&result.readyNotice ? ['exam-ready',result.id,result.readyNotice]
    : action==='eja-consultant-access-request' ? ['consultant',result.requestId]
    : ['signup','eja-consultant-enroll'].includes(action) ? ['missing',result.student?.id]
    : action==='eja-enrollment-save'&&!b.studentId ? ['missing',result.id]

@@ -2287,6 +2287,10 @@ atualizarSituacaoDiplomaEJA();
   eja:{tab:'tab-gestao-eja'}
  };
  function openPush(category){
+  if(category==='exam-ready'&&accessible()){
+   const exams=document.getElementById('nav-se7-exams');
+   if(exams){exams.click();panel.hidden=true;button.setAttribute('aria-expanded','false');return;}
+  }
   if(Object.hasOwn(routes,category)){
    navigate(routes[category]);
    if(category==='consultant')abrirJanelaColaboradores('collaborator-request-modal');

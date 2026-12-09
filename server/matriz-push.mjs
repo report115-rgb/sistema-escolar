@@ -6,6 +6,7 @@ const consultantPath = '/app-consultor.html';
 const events = 'se7MatrizPushEvents';
 const categories = {
  course: ['Novo curso cadastrado', true],
+ 'exam-ready': ['Uma avaliação está pronta no Matriz.', true],
  consultant: ['Nova solicitação de Consultor EJA', true],
  missing: ['Matrícula com documentação faltante', true],
  document: ['Novo documento aguardando análise', false],
