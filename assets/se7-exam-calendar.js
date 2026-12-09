@@ -7,11 +7,21 @@ export function assessmentEvents(events,{classId,courseId,kind,subject,semester=
 export function semesterOptions(events,{classId,courseId,subject=null}){return [...new Set(events.filter(ev=>ev.classId===classId&&(!courseId||ev.courseId===courseId)&&(!subject||matchesSubject(ev,subject))).map(ev=>calendarSemester(ev.semestre||ev.semester)).filter(Boolean))].sort();}
 export function semesterSubjects(subjects,events,{classId,courseId,semester}){const rows=events.filter(ev=>ev.classId===classId&&ev.courseId===courseId&&calendarSemester(ev.semestre||ev.semester)===calendarSemester(semester));const found=subjects.filter(s=>rows.some(ev=>matchesSubject(ev,s)));return found.length?found:subjects;}
 export function assessmentDate(event,preferred=''){const dates=[...new Set((event?.dates||[]).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();return {dates,value:dates.includes(preferred)?preferred:dates.length===1?dates[0]:''};}
-export function completeQuestion(q) {
- return typeof q.text==='string' && Boolean(q.text.trim()) && q.text.trim().length<=4000 &&
-  Array.isArray(q.options) && q.options.length===5 &&
-  q.options.every(option=>typeof option==='string' && Boolean(option.trim()) && option.trim().length<=1500) &&
-  Number.isInteger(q.correct) && q.correct>=0 && q.correct<=4;
+function questionIssues(question) {
+ const issues=[];
+ if(typeof question.text!=='string'||!question.text.trim())issues.push('enunciado ausente');
+ else if(question.text.trim().length>4000)issues.push('enunciado acima de 4.000 caracteres');
+ for(const [index,letter] of ['A','B','C','D','E'].entries()){
+  const option=Array.isArray(question.options)?question.options[index]:undefined;
+  if(typeof option!=='string'||!option.trim())issues.push('alternativa '+letter+' ausente');
+  else if(option.trim().length>1500)issues.push('alternativa '+letter+' acima de 1.500 caracteres');
+ }
+ if(Array.isArray(question.options)&&question.options.length>5)issues.push('há mais de cinco alternativas');
+ if(!Number.isInteger(question.correct)||question.correct<0||question.correct>4)issues.push('gabarito não selecionado');
+ return issues;
+}
+export function completeQuestion(question) {
+ return questionIssues(question).length===0;
 }
 export function simulationReadiness(exam, subjects, events) {
  const params={classId:exam.classId,courseId:exam.courseId,kind:'simulation',semester:exam.semester};
@@ -19,8 +29,13 @@ export function simulationReadiness(exam, subjects, events) {
  const questions=exam.questions||[];
  const pending=required.flatMap(subject=>{
   const rows=questions.filter(q=>String(q.subjectId)===String(subject.id));
-  const complete=rows.filter(completeQuestion).length;
-  return rows.length===5&&complete===5 ? [] : [subject.name+' ('+complete+' de 5 completas'+(rows.length>5?', '+rows.length+' cadastradas':'')+')'];
+  const details=rows.flatMap((row,index)=>{
+   const issues=questionIssues(row);
+   return issues.length ? ['Questão '+(index+1)+': '+issues.join(', ')] : [];
+  });
+  if(rows.length<5)details.unshift('Falta cadastrar '+(5-rows.length)+' de 5 questões');
+  if(rows.length>5)details.unshift(rows.length+' questões cadastradas. O simulado exige 5 por disciplina');
+  return details.length ? [{subject:subject.name,details}] : [];
  });
  const ids=new Set(required.map(subject=>String(subject.id)));
  const matching=assessmentEvents(events,params);
@@ -30,10 +45,10 @@ export function simulationReadiness(exam, subjects, events) {
   new Date(date.value+'T12:00:00Z').toJSON()?.slice(0,10)===date.value;
  const reasons=[];
  if(!required.length)reasons.push('Confira as disciplinas do curso no calendário.');
- if(pending.length)reasons.push('Questões pendentes: '+pending.join('; ')+'.');
+
  if(questions.some(q=>!ids.has(String(q.subjectId))))reasons.push('Há questões de disciplinas fora deste semestre.');
  if(questions.length>35)reasons.push('O cartão aceita até 35 questões.');
  if(!calendarSemester(exam.semester)||!event||!validDate)reasons.push('Confira o evento e a data do simulado no calendário.');
- return {ready:reasons.length===0,reasons,eventId:event?.id||'',eventDate:validDate?date.value:''};
+ return {ready:reasons.length===0&&pending.length===0,reasons,pending,eventId:event?.id||'',eventDate:validDate?date.value:''};
 }
 if(typeof window!=='undefined')window.SE7ExamCalendar={calendarSemester,matchesSubject,assessmentEvents,semesterOptions,semesterSubjects,assessmentDate,completeQuestion,simulationReadiness};
