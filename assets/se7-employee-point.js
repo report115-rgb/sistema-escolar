@@ -125,8 +125,10 @@
  const mapPanel = get('employee-point-map-panel');
  const mapStatus = get('employee-point-map-status');
  const areaButton = get('employee-point-map-area');
+ const useGps = get('employee-point-map-use-gps');
+ const tileStatus = get('employee-point-map-tiles');
  const field = key => get('employee-point-' + key);
- let map, marker, circle, gpsMarker, gpsRequest = 0;
+ let map, marker, circle, gpsMarker, gpsAccuracy, gpsRequest = 0;
 
  function poloCenter() {
   const coordinates = ['latitude', 'longitude'].map(key => field(key).valueAsNumber);
@@ -160,22 +162,31 @@
   mapToggle.textContent = 'Abrir mapa';
   mapToggle.setAttribute('aria-expanded', 'false');
   mapStatus.textContent = '';
-  if (gpsMarker) gpsMarker.remove();
+  useGps.disabled = true;
+  gpsMarker?.remove();
+  gpsAccuracy?.remove();
  }
- function locate() {
+ function locate(explicitlyRequested = false) {
   const request = ++gpsRequest;
-  function showPosition({latitude, longitude}) {
+  function showPosition({latitude, longitude, accuracy}) {
    if (request !== gpsRequest || mapPanel.hidden) return;
    const point = [latitude, longitude];
    gpsMarker.setLatLng(point).addTo(map);
-   map.setView(point, 17);
-   mapStatus.textContent = 'O ponto azul indica sua localização. Marque no mapa o local do polo.';
+   gpsAccuracy.remove();
+   const hasAccuracy = Number.isFinite(accuracy) && accuracy > 0;
+   if (hasAccuracy) gpsAccuracy.setLatLng(point).setRadius(accuracy).addTo(map);
+   if (!poloCenter() || explicitlyRequested) map.setView(point, hasAccuracy && accuracy > 250 ? 14 : 15);
+   const precision = hasAccuracy ? ' Precisão estimada de '+Math.ceil(accuracy)+' m.' : '';
+   mapStatus.textContent = 'O ponto azul indica sua localização.'+precision;
+   useGps.disabled = !hasAccuracy || accuracy > 100;
+   if (useGps.disabled) mapStatus.textContent += ' Marque o polo pelo mapa ou tente obter uma localização mais precisa.';
   }
   function unavailable() {
    if (request === gpsRequest) {
     mapStatus.textContent = 'Localização indisponível. Confira a permissão ou marque o polo no mapa.';
    }
   }
+  useGps.disabled = true;
   mapStatus.textContent = 'Buscando sua localização…';
   if (/\bSE7MeuPonto\/1\b/.test(navigator.userAgent)) {
    try {
@@ -205,12 +216,24 @@
   mapToggle.setAttribute('aria-expanded', 'true');
   if (!map) {
    map = L.map(get('employee-point-map'), {maxZoom:19, worldCopyJump:true});
-   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+   const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-   }).addTo(map);
+   });
+   let tileFailed = false;
+   tiles.on('loading', () => {
+    tileFailed = false;
+    tileStatus.hidden = true;
+   });
+   tiles.on('tileerror', () => { tileFailed = true; });
+   tiles.on('load', () => {
+    tileStatus.hidden = !tileFailed;
+    tileStatus.textContent = 'Parte do mapa de ruas não carregou. Confira a conexão ou mude o zoom.';
+   });
+   tiles.addTo(map);
    marker = L.marker([0, 0], {draggable:true, alt:'Local do polo'});
    marker.on('dragend', () => placePolo(marker.getLatLng()));
    circle = L.circle([0, 0], {color:'#1d4ed8', fillOpacity:0.2, interactive:false});
+   gpsAccuracy = L.circle([0, 0], {color:'#0284c7', dashArray:'4 4', fillOpacity:0.08, interactive:false});
    gpsMarker = L.circleMarker([0, 0], {radius:7, color:'#fff', fillColor:'#0284c7', fillOpacity:1, interactive:false});
    map.on('click', event => placePolo(event.latlng));
    map.on('dragstart', () => {
@@ -219,15 +242,27 @@
    });
   }
   map.invalidateSize();
-  map.setView(center || [-0.86, -48.14], center ? 17 : 10);
+  map.setView(center || [-0.86, -48.14], center ? 16 : 10);
   drawArea();
+  if (center && map.hasLayer(circle)) map.fitBounds(circle.getBounds(), {padding:[28,28], maxZoom:17});
   locate();
  };
- get('employee-point-map-gps').onclick = locate;
+ get('employee-point-map-gps').onclick = () => locate(true);
+ get('employee-point-map-overview').onclick = () => {
+  gpsRequest++;
+  if (mapStatus.textContent === 'Buscando sua localização…') mapStatus.textContent = '';
+  map.setZoom(Math.max(2, Math.min(map.getZoom()-1, 14)));
+ };
+ useGps.onclick = () => {
+  if (useGps.disabled) return;
+  placePolo(gpsMarker.getLatLng());
+  mapStatus.textContent = 'Local marcado. Confira o raio e salve a localização.';
+ };
  areaButton.onclick = () => {
   gpsRequest++;
   mapStatus.textContent = '';
-  map.setView(poloCenter(), 17);
+  if (map.hasLayer(circle)) map.fitBounds(circle.getBounds(), {padding:[28,28], maxZoom:17});
+  else map.setView(poloCenter(), 16);
  };
  locationFields.forEach(key => field(key).addEventListener('input', drawArea));
 
