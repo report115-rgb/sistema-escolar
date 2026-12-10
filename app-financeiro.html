@@ -207,6 +207,18 @@
             .se7-faturas-overview {grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
             .se7-faturas-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
         }
+        .se7-faturas-open {margin-top:.75rem}
+        .se7-faturas-open:disabled {opacity:.5;cursor:default}
+        dialog.se7-faturas-dialog {position:fixed;inset:0;margin:auto;width:min(44rem,calc(100% - 2rem));max-width:none;max-height:calc(100dvh - 2rem);padding:0;overflow:auto;overscroll-behavior:contain;border:1px solid #a1bdd8;border-radius:1rem;background:#f6faff;color:#16324d;box-shadow:0 22px 70px #02061766}
+        .dark dialog.se7-faturas-dialog {background:#10243a;color:#e5f0fb;border-color:#355571}
+        dialog.se7-faturas-dialog::backdrop {background:#020617b8}
+        .se7-faturas-dialog-header {position:sticky;top:0;z-index:1;background:#f6faff;display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.8rem 1rem;border-bottom:1px solid #64748b66}
+        .dark .se7-faturas-dialog-header {background:#10243a}
+        .se7-faturas-dialog-header h2 {font-weight:750;overflow-wrap:anywhere}
+        .se7-faturas-dialog-header button {border-radius:.55rem;background:#1764b3;color:white;padding:.55rem .75rem;font-size:.875rem}
+        .se7-faturas-dialog-body {padding:.85rem}
+        dialog.se7-faturas-edit {width:min(24rem,calc(100% - 2rem))}
+        #se7-faturas-asaas .se7-asaas-panel {color:inherit}
     </style>
 <link rel="stylesheet" href="/assets/se7-suite.css">
 <link rel="stylesheet" href="/assets/se7-asaas.css?v=cartao-parcelado-2">
@@ -281,13 +293,13 @@
 
 <dialog id="finance-recovery" aria-labelledby="finance-recovery-title"><form onsubmit="event.preventDefault();enviarRecuperacaoFinanceiro();"><h2 id="finance-recovery-title">Recuperar senha</h2><p>Informe o e-mail cadastrado para receber as instruções de recuperação.</p><label for="finance-recovery-email">E-mail</label><input id="finance-recovery-email" type="email" autocomplete="email" required><p id="finance-recovery-status" role="status"></p><div><button type="button" onclick="fecharRecuperacaoFinanceiro()">Fechar</button><button type="submit" id="finance-recovery-send" data-busy-managed>Enviar link</button></div></form></dialog>
     <!-- MODAL DE EDIÇÃO DA COBRANÇA -->
-    <div id="modal-editar-cobranca" class="se7-themed-surface fixed inset-0 z-[4000] flex items-center justify-center bg-black/70 p-4" style="display: none;">
+    <dialog id="modal-editar-cobranca" class="se7-faturas-dialog se7-faturas-edit" aria-labelledby="edit-cobranca-title">
         <div class="bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 rounded-3xl shadow-2xl max-w-sm w-full p-6 space-y-4 border border-slate-200 dark:border-slate-800">
             <div class="flex justify-between items-center border-b pb-3 border-slate-200 dark:border-slate-800">
-                <h3 class="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                <h3 id="edit-cobranca-title" class="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
                     <i class="fa-solid fa-pen-to-square text-blue-600"></i> Editar Mensalidade
                 </h3>
-                <button onclick="fecharModalEdicao()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-sm">
+                <button type="button" aria-label="Fechar edição" onclick="fecharModalEdicao()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-sm">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
@@ -320,7 +332,7 @@
                 </button>
             </div>
         </div>
-    </div>
+    </dialog>
 
     <!-- MODAL DE GERAR FATURA MANUAL -->
     <div id="modal-gerar-financeiro-manual" class="se7-themed-surface fixed inset-0 z-[5000] flex items-center justify-center bg-black/70 p-4" style="display: none;">
@@ -641,17 +653,41 @@
 
                             <div>
                                 <label for="select-fin-aluno" class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1">Aluno</label>
-                                <select id="select-fin-aluno" onchange="renderizarFaturasDoAlunoSelecionado()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-600 focus:outline-none" disabled>
+                                <select id="select-fin-aluno" onchange="abrirFaturasDoAlunoSelecionado()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-600 focus:outline-none" disabled>
                                     <option value="" disabled selected>Selecione um curso primeiro...</option>
                                 </select>
                             </div>
                         </div>
+                        <button id="se7-ver-faturas" type="button" class="se7-faturas-link se7-faturas-open" onclick="abrirFaturasDoAlunoSelecionado()" disabled>
+                            <i class="fa-solid fa-folder-open" aria-hidden="true"></i><span>Ver faturas</span>
+                        </button>
                     </section>
                     <section class="se7-faturas-box" aria-labelledby="se7-faturas-tools-title">
                         <h2 id="se7-faturas-tools-title">Relatórios e operações</h2>
                         <div class="se7-faturas-tools">
-                            <details id="se7-monthly-payments" class="se7-faturas-tool" ontoggle="if(this.open)renderizarPagamentosMensais()">
-                                <summary><i class="fa-solid fa-chart-column" aria-hidden="true"></i><span>Relatório de pagamentos do mês</span></summary>
+                            <button type="button" class="se7-faturas-link" onclick="abrirJanelaFaturas('se7-monthly-payments')" aria-haspopup="dialog"><i class="fa-solid fa-chart-column" aria-hidden="true"></i><span>Relatório de pagamentos do mês</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+                            <button type="button" class="se7-faturas-link" onclick="abrirJanelaFaturas('se7-faturas-lote')" aria-haspopup="dialog"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><span>Gerenciar faturas em lote</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+                            <button type="button" class="se7-faturas-link" onclick="abrirJanelaFaturas('se7-faturas-asaas-dialog')" aria-haspopup="dialog"><i class="fa-solid fa-barcode" aria-hidden="true"></i><span>Pagamentos Asaas</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+                            <a class="se7-faturas-link" href="/app-consultor.html"><i class="fa-solid fa-handshake" aria-hidden="true"></i><span>Repasses de consultores EJA</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+                        </div>
+                    </section>
+                </div>
+
+                <dialog id="se7-faturas-aluno" class="se7-faturas-dialog" aria-labelledby="se7-faturas-aluno-title">
+                    <header class="se7-faturas-dialog-header">
+                        <h2 id="se7-faturas-aluno-title">Faturas do aluno</h2>
+                        <form method="dialog"><button type="submit">Fechar</button></form>
+                    </header>
+                    <div class="se7-faturas-dialog-body">
+                        <div id="lista-faturas-aluno-container" class="space-y-2"></div>
+                    </div>
+                </dialog>
+                <dialog id="se7-monthly-payments" class="se7-faturas-dialog" aria-labelledby="se7-monthly-payments-title">
+                    <header class="se7-faturas-dialog-header">
+                        <h2 id="se7-monthly-payments-title">Relatório de pagamentos do mês</h2>
+                        <form method="dialog"><button type="submit">Fechar</button></form>
+                    </header>
+                    <div class="se7-faturas-dialog-body">
                                 <div class="se7-faturas-tool-content space-y-3">
                                     <p class="text-xs text-slate-600 dark:text-slate-300">Selecione o mês da parcela. A data em que o aluno pagou aparece no relatório.</p>
                                     <div class="flex flex-wrap items-end gap-3">
@@ -668,27 +704,30 @@
                                         </table>
                                     </div>
                                 </div>
-                            </details>
-
-                            <details class="se7-faturas-tool">
-                                <summary><i class="fa-solid fa-layer-group" aria-hidden="true"></i><span>Gerenciar faturas em lote</span></summary>
+                    </div>
+                </dialog>
+                <dialog id="se7-faturas-lote" class="se7-faturas-dialog" aria-labelledby="se7-faturas-lote-title">
+                    <header class="se7-faturas-dialog-header">
+                        <h2 id="se7-faturas-lote-title">Gerenciar faturas em lote</h2>
+                        <form method="dialog"><button type="submit">Fechar</button></form>
+                    </header>
+                    <div class="se7-faturas-dialog-body">
                                 <div class="se7-faturas-tool-content se7-work-actions">
                                     <button type="button" onclick="SE7FinanceBatch.open('create')" class="se7-work-button primary">Gerar faturas em lote</button>
                                     <button type="button" onclick="SE7FinanceBatch.open('dates')" class="se7-work-button">Reorganizar vencimentos</button>
                                     <button type="button" onclick="SE7FinanceBatch.open('delete')" class="se7-work-button danger">Excluir faturas em lote</button>
                                 </div>
-                            </details>
-                            <div id="se7-faturas-asaas"></div>
-                            <a class="se7-faturas-link" href="/app-consultor.html"><i class="fa-solid fa-handshake" aria-hidden="true"></i><span>Repasses de consultores EJA</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
-                        </div>
-                    </section>
-                </div>
-
-                <div id="lista-faturas-aluno-container" class="space-y-2">
-                    <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl text-center text-xs text-slate-400 border border-slate-200 dark:border-slate-800">
-                        Selecione um curso e um aluno acima para visualizar as faturas.
                     </div>
-                </div>
+                </dialog>
+                <dialog id="se7-faturas-asaas-dialog" class="se7-faturas-dialog" aria-labelledby="se7-faturas-asaas-dialog-title">
+                    <header class="se7-faturas-dialog-header">
+                        <h2 id="se7-faturas-asaas-dialog-title">Pagamentos Asaas</h2>
+                        <form method="dialog"><button type="submit">Fechar</button></form>
+                    </header>
+                    <div class="se7-faturas-dialog-body">
+                        <div id="se7-faturas-asaas"></div>
+                    </div>
+                </dialog>
             </div>
 
             <!-- ABA 4: NEGOCIAÇÕES DE PENDÊNCIAS -->
@@ -1292,13 +1331,44 @@
             });
         }
 
+        function abrirJanelaFaturas(id) {
+            const dialog = document.getElementById(id);
+            if (dialog.open) return;
+            if (!dialog.dataset.outsideClose) {
+                dialog.dataset.outsideClose = 'true';
+                let startedOutside = false;
+                const outside = event => {
+                    const rect = dialog.getBoundingClientRect();
+                    return event.target === dialog && (event.clientX < rect.left || event.clientX >= rect.right ||
+                        event.clientY < rect.top || event.clientY >= rect.bottom);
+                };
+                dialog.addEventListener('pointerdown', event => { startedOutside = outside(event); });
+                dialog.addEventListener('click', event => {
+                    if (startedOutside && outside(event)) dialog.close();
+                    startedOutside = false;
+                });
+            }
+            dialog.showModal();
+            if (id === 'se7-monthly-payments') renderizarPagamentosMensais();
+        }
+
+        function abrirFaturasDoAlunoSelecionado() {
+            const select = document.getElementById('select-fin-aluno');
+            const button = document.getElementById('se7-ver-faturas');
+            button.disabled = !select.value;
+            if (!select.value) return;
+            abrirJanelaFaturas('se7-faturas-aluno');
+            renderizarFaturasDoAlunoSelecionado();
+        }
+
         function atualizarSelectAlunosFinanceiro() {
             const cursoSelecionado = document.getElementById('select-fin-curso').value;
             const selectAluno = document.getElementById('select-fin-aluno');
-            const container = document.getElementById('lista-faturas-aluno-container');
             if (!selectAluno) return;
 
-            selectAluno.disabled = false;
+            document.getElementById('se7-ver-faturas').disabled = true;
+            document.getElementById('se7-faturas-aluno').close();
+            selectAluno.disabled = !cursoSelecionado;
             const cursoSelecionadoNorm = normalizarTexto(cursoSelecionado);
             const alunosDoCurso = students.filter(s => {
                 const rawCurso = s.course || s.curso || s.turma || s.nomeCurso || s.courseName || s.courseId || '';
@@ -1309,14 +1379,12 @@
 
             if (alunosDoCurso.length === 0) {
                 selectAluno.innerHTML = `<option value="" disabled selected>Nenhum aluno neste curso</option>`;
-                container.innerHTML = `<div class="bg-white dark:bg-slate-900 p-6 rounded-3xl text-center text-xs text-slate-400 border border-slate-200 dark:border-slate-800">Nenhum aluno encontrado para este curso.</div>`;
                 return;
             }
 
             selectAluno.innerHTML = `<option value="" disabled selected>Selecione um aluno...</option>` +
                 alunosDoCurso.map(a => `<option value="${a.id}">${a.fullname || a.name || 'Sem Nome'}${a.status==='Cancelado'?' — MATRÍCULA CANCELADA':''}</option>`).join('');
 
-            container.innerHTML = `<div class="bg-white dark:bg-slate-900 p-6 rounded-3xl text-center text-xs text-slate-400 border border-slate-200 dark:border-slate-800">Selecione um curso e um aluno acima para visualizar as faturas.</div>`;
         }
 
         function parseDataParaOrdem(value) {const iso=SE7Finance.dateISO(value);if(!iso)return new Date(NaN);const [y,m,d]=iso.split('-').map(Number);return new Date(y,m-1,d);}
@@ -1327,7 +1395,9 @@
         function renderizarFaturasDoAlunoSelecionado() {
             const alunoId = document.getElementById('select-fin-aluno').value;
             const container = document.getElementById('lista-faturas-aluno-container');
-            if (!container || !alunoId) return;
+            if (!container || !alunoId || !document.getElementById('se7-faturas-aluno').open) return;
+            document.getElementById('se7-faturas-aluno-title').textContent =
+                studentsMap[alunoId]?.fullname || studentsMap[alunoId]?.name || 'Faturas do aluno';
 
             const faturasDoAluno = financeLogs.filter(f => {
                 const pertenceAluno = (f.studentId === alunoId || f.alunoId === alunoId);
@@ -2366,10 +2436,10 @@
             let dataFormatada = vencimentoOriginal.includes('/') ? vencimentoOriginal.split('/').reverse().join('-') : vencimentoOriginal;
             document.getElementById('edit-cobranca-data').value = dataFormatada || new Date().toISOString().split('T')[0];
             document.getElementById('edit-cobranca-valor').value = fatura.amount || fatura.valor || '';
-            document.getElementById('modal-editar-cobranca').style.display = 'flex';
+            abrirJanelaFaturas('modal-editar-cobranca');
         }
 
-        function fecharModalEdicao() { document.getElementById('modal-editar-cobranca').style.display = 'none'; }
+        function fecharModalEdicao() { document.getElementById('modal-editar-cobranca').close(); }
 
         async function salvarEdicaoMensalidade() {
             const id = document.getElementById('edit-cobranca-id').value;
@@ -2999,7 +3069,7 @@
 <script src="/assets/vendor/fontkit.umd.min.js"></script>
 <script src="/assets/se7-receipt.js?v=institucional-20261019"></script>
 <script src="/assets/se7-cancellation.js"></script>
-<script src="/assets/se7-asaas.js?v=financeiro-layout-3"></script>
+<script src="/assets/se7-asaas.js?v=janelas-4"></script>
 <script src="/assets/se7-enrollment-auto.js"></script>
 <script src="/assets/se7-motion.js"></script>
 <script src="/assets/se7-busy.js?v=feedback-3"></script>

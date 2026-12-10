@@ -69,6 +69,7 @@
  if(finance){
  const controls=disclosure(slot?'Pagamentos Asaas':'Opções de pagamentos');
  if(slot){
+  controls.open=true;
   controls.classList.add('se7-faturas-tool');
   const summary=controls.querySelector('summary'),icon=document.createElement('i');
   icon.className='fa-solid fa-barcode';
@@ -79,7 +80,7 @@
  const advanced=disclosure('Opções técnicas');
  advanced.append(button('Verificar conexão',async()=>{const c=await SE7.api('asaas-config');if(!c.enabled||!c.configured)throw new Error('Configure as variáveis Asaas na Vercel e faça o redeploy.');await SE7.api('asaas-check');alert('Conexão com o Asaas de produção confirmada.');}),button('Informar ID do cliente',async()=>{const studentId=sid();if(!studentId)throw new Error('Selecione um aluno.');const customerId=prompt('Cole o ID do cliente existente no Asaas (cus_…). O CPF será conferido.');if(!customerId)return;await SE7.api('asaas-link-customer',{studentId,customerId:customerId.trim()});alert('Cliente vinculado.');await load();}));
  controls.append(advanced);panel.append(controls);
- document.getElementById('select-fin-aluno')?.addEventListener('change',()=>{controls.open=false;advanced.open=false;rows.replaceChildren();message.textContent='Abra as opções para consultar as mensalidades do aluno selecionado.';});
+ document.getElementById('select-fin-aluno')?.addEventListener('change',()=>{controls.open=Boolean(slot);advanced.open=false;rows.replaceChildren();message.textContent='Abra as opções para consultar as mensalidades do aluno selecionado.';});
  }
  panel.append(message,reviewBox,rows);host.insertAdjacentElement(finance?'afterbegin':'afterend',panel);
  }
