@@ -3,19 +3,25 @@
  const clean = value => String(value ?? '').trim();
  const compareNames = new Intl.Collator('pt-BR', {sensitivity:'base', numeric:true});
 
- function rowsForMonth(invoices, students, month) {
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return [];
-  return invoices.flatMap(invoice => {
-   if (!/^PAGO(?:\s*$|\s*\()/i.test(clean(invoice.status)) || invoice.asaasReview) return [];
-   const referenceDate = [invoice.asaasReplacementOriginalDueDate, invoice.date, invoice.vencimento, invoice.dueDate]
+ const compareRows = (a,b) => compareNames.compare(a.name,b.name) || a.referenceDate.localeCompare(b.referenceDate);
+ function reportForMonth(invoices, students, month, today = finance.dateISO(new Date())) {
+  const paid = [], pending = [], openByStudent = new Map();
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return {paid,pending};
+  for (const invoice of invoices) {
+   const status = clean(invoice.status);
+   const settled = /^PAGO(?:\s*$|\s*\()/i.test(status);
+   const open = /^(?:PENDENTE|VENCID[OA]|EM ABERTO)(?:\s*$|\s*\()/i.test(status);
+   if ((!settled && !open) || invoice.asaasReview || (open && invoice.renegotiationLock)) continue;
+   const dueDate = [invoice.asaasReplacementDueDate,invoice.date,invoice.vencimento,invoice.dueDate]
     .map(finance.dateISO).find(Boolean);
-   if (!referenceDate?.startsWith(month + '-')) return [];
+   const referenceDate = finance.dateISO(invoice.asaasReplacementOriginalDueDate) || dueDate;
+   if (!referenceDate) continue;
    const id = invoice.studentId || invoice.alunoId;
    const student = Object.hasOwn(students,id) ? students[id] : undefined;
    const name = student?.fullname || student?.name || invoice.studentName || invoice.alunoNome || invoice.nomeAluno;
-   if (!id && !name) return [];
-   const paid = invoice.asaasPaidValueCents;
-   return [{
+   if (!id && !name) continue;
+   const value = invoice.asaasPaidValueCents;
+   const row = {
     studentId:id || '',
     name:name || 'Aluno sem nome no cadastro',
     enrollment:student?.code || '',
@@ -24,46 +30,84 @@
     paymentDate:finance.dateISO(invoice.dataPagamento) || finance.dateISO(invoice.paymentDate),
     method:invoice.formaPagamento || invoice.paymentMethod || '',
     nominal:finance.amountBR(invoice.amount ?? invoice.valor),
-    paid:Number.isSafeInteger(paid) && paid>=0 ? finance.money(paid) : ''
-   }];
-  }).sort((a,b)=>compareNames.compare(a.name,b.name)||a.referenceDate.localeCompare(b.referenceDate));
+    paid:Number.isSafeInteger(value) && value>=0 ? finance.money(value) : '',
+    overdue:open && Boolean(dueDate && dueDate < today)
+   };
+   if (open && id) {
+    if (!openByStudent.has(id)) openByStudent.set(id,[]);
+    openByStudent.get(id).push(row);
+   }
+   if (referenceDate.startsWith(month + '-')) (settled ? paid : pending).push(row);
+  }
+  const grouped = new Map();
+  for (const row of pending) {
+   const key = row.studentId || row;
+   if (!grouped.has(key)) grouped.set(key,{...row,selected:[],open:openByStudent.get(row.studentId)||null});
+   grouped.get(key).selected.push(row);
+  }
+  return {paid:paid.sort(compareRows),pending:[...grouped.values()].sort(compareRows)};
  }
 
+ function monthsFor(rows) {
+  const months = new Map();
+  for (const {referenceDate} of rows) {
+   const month = referenceDate.slice(0,7);
+   months.set(month,(months.get(month)||0)+1);
+  }
+  return [...months].sort(([a],[b])=>a.localeCompare(b)).map(([m,count])=>
+   m.split('-').reverse().join('/')+(count>1?' ('+count+' parcelas)':'')).join(', ');
+ }
+ function pendingCells(row) {
+  const periods = row.open && [
+   ['Vencidas',row.open.filter(item=>item.overdue)],
+   ['Ainda no prazo',row.open.filter(item=>!item.overdue)]
+  ].filter(([,items])=>items.length).map(([label,items])=>label+' ('+items.length+'): '+monthsFor(items));
+  return [[row.name,row.enrollment].filter(Boolean).join(' · '),
+   row.selected.map(item=>finance.dateBR(item.referenceDate)+' · '+item.nominal).join(' / '),
+   row.open ? String(row.open.length) : '—',
+   periods ? periods.join(' | ') : 'Sem matrícula vinculada para cruzar outras parcelas'];
+ }
  const headings = ['Aluno','Matrícula','Parcela','Vencimento de referência','Data do pagamento','Forma de pagamento','Valor da parcela','Valor pago registrado'];
  const cells = row => [row.name,row.enrollment,row.installment,finance.dateBR(row.referenceDate,''),finance.dateBR(row.paymentDate,''),row.method,row.nominal,row.paid];
 
  const get = id => document.getElementById('se7-monthly-payments-'+id);
- let visibleRows = [];
- function render(invoices, students, message = '') {
-  const month = get('month');
-  if (!month) return;
-  if (!month.value) month.value = finance.dateISO(new Date()).slice(0,7);
-  visibleRows = message ? [] : rowsForMonth(invoices,students,month.value);
-  const body = get('body');
+ const pendingHeadings = ['Aluno / Matrícula','Parcelas no mês selecionado','Em aberto','Meses em aberto'];
+ let visibleReport = {paid:[],pending:[]};
+
+ function fillRows(body, rows, titles) {
   body.replaceChildren();
-  for (const row of visibleRows) {
+  for (const values of rows) {
    const tr = document.createElement('tr');
-   cells(row).forEach((value,index) => {
+   values.forEach((value,index) => {
     const td = document.createElement('td');
-    td.dataset.label = headings[index];
+    td.dataset.label = titles[index];
     td.textContent = value || '—';
     tr.append(td);
    });
    body.append(tr);
   }
-  const count = new Set(visibleRows.map(row=>row.studentId).filter(Boolean)).size;
-  const entries = visibleRows.length;
-  get('status').textContent = message || (entries
-   ? entries+' '+(entries===1?'parcela paga':'parcelas pagas')+' · '+count+' '+(count===1?'aluno identificado':'alunos identificados')
-   : 'Nenhuma parcela paga para este mês de referência.');
-  get('table').hidden = !entries;
-  get('pdf').disabled = !entries;
+ }
+ function render(invoices, students, message = '') {
+  const month = get('month');
+  if (!month) return;
+  if (!month.value) month.value = finance.dateISO(new Date()).slice(0,7);
+  visibleReport = message ? {paid:[],pending:[]} : reportForMonth(invoices,students,month.value);
+  const {paid,pending} = visibleReport;
+  fillRows(get('body'),paid.map(cells),headings);
+  fillRows(get('pending-body'),pending.map(pendingCells),pendingHeadings);
+  const hasRows = paid.length || pending.length;
+  get('status').textContent = message || (hasRows
+   ? paid.length+' parcela(s) paga(s) · '+pending.reduce((total,row)=>total+row.selected.length,0)+' parcela(s) pendente(s) no mês'
+   : 'Nenhuma parcela paga ou pendente para este mês de referência.');
+  get('table').hidden = !paid.length;
+  get('pending-table').hidden = !pending.length;
+  get('pdf').disabled = !hasRows;
  }
  let version = 0;
  async function preview(institution) {
-  if (!visibleRows.length || get('preview').open) return;
+  if ((!visibleReport.paid.length && !visibleReport.pending.length) || get('preview').open) return;
   const month = get('month').value;
-  const rows = visibleRows;
+  const {paid,pending} = visibleReport;
   const token = ++version;
   const dialog = get('preview');
   const status = get('preview-status');
@@ -93,10 +137,18 @@
    },{completeInstitutionHeader:true,label:'SETOR FINANCEIRO'});
    writer.heading('RELATÓRIO MENSAL DE PAGAMENTOS');
    writer.fields([['Mês de referência',month.split('-').reverse().join('/')],
-    ['Emitido em',finance.dateBR(new Date())],['Parcelas pagas',String(rows.length)]]);
-   writer.table(['Aluno / Matrícula','Parcela','Vencimento de referência','Pagamento','Forma de pagamento','Valor da parcela','Valor pago registrado'],
-    rows.map(row => [[row.name,row.enrollment].filter(Boolean).join(' · '),...cells(row).slice(2)].map(value=>value||'—')),
+    ['Emitido em',finance.dateBR(new Date())],['Parcelas pagas',String(paid.length)],
+    ['Parcelas pendentes no mês',String(pending.reduce((total,row)=>total+row.selected.length,0))]]);
+   writer.heading('PARCELAS PAGAS');
+   if (paid.length) writer.table(['Aluno / Matrícula','Parcela','Vencimento de referência','Pagamento','Forma de pagamento','Valor da parcela','Valor pago registrado'],
+    paid.map(row => [[row.name,row.enrollment].filter(Boolean).join(' · '),...cells(row).slice(2)].map(value=>value||'—')),
     [100,123,54,54,58,65,69]);
+   else writer.line('Nenhuma parcela paga neste mês de referência.');
+   writer.heading('ALUNOS COM PARCELAS PENDENTES');
+   if (pending.length) {
+    writer.line('Em aberto inclui parcelas vencidas e parcelas ainda no prazo, na data da emissão.');
+    writer.table(pendingHeadings,pending.map(pendingCells),[125,128,60,210]);
+   } else writer.line('Nenhuma parcela pendente neste mês de referência.');
    const pdf = await writer.finish();
    if (!active()) return;
    url = URL.createObjectURL(pdf);
@@ -134,5 +186,5 @@
     : 'Não foi possível gerar o PDF. Feche a janela e tente novamente.';
   }
  }
- window.SE7MonthlyPayments = {render,preview,rowsForMonth};
+ window.SE7MonthlyPayments = {render,preview,reportForMonth};
 })();
