@@ -219,11 +219,16 @@
         .se7-faturas-dialog-body {padding:.85rem}
         dialog.se7-faturas-edit {width:min(24rem,calc(100% - 2rem))}
         #se7-faturas-asaas .se7-asaas-panel {color:inherit}
+        .se7-pdf-zoom {display:flex;gap:.4rem;align-items:center}
+        .se7-pdf-zoom button {flex:0 0 auto;min-width:44px;min-height:44px}
+        .se7-pdf-zoom button:disabled {opacity:.5}
+        .se7-pdf-viewport {overflow:auto;max-height:59dvh;overscroll-behavior:contain;background:#cdd9e7;border-radius:.5rem}
+        .se7-pdf-viewport canvas {display:block;width:100%;max-width:none;height:auto;background:white;margin-inline:auto}
     </style>
 <link rel="stylesheet" href="/assets/se7-suite.css">
 <link rel="stylesheet" href="/assets/se7-asaas.css?v=cartao-parcelado-2">
 <script src="/assets/se7-finance-dates.js"></script>
-<script src="/assets/se7-monthly-payments.js?v=pagos-pendentes-3"></script>
+<script src="/assets/se7-monthly-payments.js?v=zoom-4"></script>
 <script src="/assets/se7-cadastro.js"></script>
 <link rel="stylesheet" href="/assets/se7-notices.css">
 <script defer src="/assets/se7-finance-batch.js"></script>
@@ -726,7 +731,14 @@
                             <button type="button" id="se7-monthly-payments-next" class="se7-work-button" disabled>Próxima</button>
                             <p id="se7-monthly-payments-preview-status" class="text-xs" role="status"></p>
                         </div>
-                        <canvas id="se7-monthly-payments-page" aria-label="Página do relatório em PDF" style="width:100%;height:auto;background:white" hidden></canvas>
+                        <div class="se7-pdf-zoom" role="group" aria-label="Zoom do PDF">
+                            <button type="button" id="se7-monthly-payments-zoom-out" class="se7-work-button" aria-label="Diminuir zoom" disabled>−</button>
+                            <button type="button" id="se7-monthly-payments-zoom-reset" class="se7-work-button" aria-label="Ajustar à largura da tela" disabled>100%</button>
+                            <button type="button" id="se7-monthly-payments-zoom-in" class="se7-work-button" aria-label="Aumentar zoom" disabled>+</button>
+                        </div>
+                        <div id="se7-monthly-payments-page-viewport" class="se7-pdf-viewport" tabindex="0" aria-label="Prévia do PDF. Deslize para ler a página ampliada." hidden>
+                            <canvas id="se7-monthly-payments-page" aria-label="Página do relatório em PDF" hidden></canvas>
+                        </div>
                     </div>
                 </dialog>
                 <dialog id="se7-faturas-lote" class="se7-faturas-dialog" aria-labelledby="se7-faturas-lote-title">

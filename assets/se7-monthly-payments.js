@@ -114,8 +114,15 @@
   const download = get('download');
   const previous = get('prev'), next = get('next');
   const canvas = get('page');
-  let url, task;
-  download.hidden = canvas.hidden = true;
+  const pageViewport = get('page-viewport');
+  const zoomOut = get('zoom-out'), zoomIn = get('zoom-in'), zoomReset = get('zoom-reset');
+  const zoomLevels = [75, 100, 125, 150, 200, 250];
+  const fit = zoomLevels.indexOf(100);
+  let url, task, zoom = fit;
+  download.hidden = canvas.hidden = pageViewport.hidden = true;
+  canvas.style.width = '100%';
+  zoomReset.textContent = '100%';
+  zoomOut.disabled = zoomIn.disabled = zoomReset.disabled = true;
   download.removeAttribute('href');
   previous.disabled = next.disabled = true;
   status.textContent = 'Preparando PDF…';
@@ -123,7 +130,7 @@
   dialog.addEventListener('close', () => {
    if (token === version) {
     version++;
-    previous.onclick = next.onclick = null;
+    previous.onclick = next.onclick = zoomOut.onclick = zoomIn.onclick = zoomReset.onclick = null;
    }
    if (url) URL.revokeObjectURL(url);
    if (task) void task.destroy().catch(()=>{});
@@ -160,17 +167,36 @@
    viewer.GlobalWorkerOptions.workerSrc = '/assets/pdfjs/pdf.worker.min.mjs';
    task = viewer.getDocument({url,useWasm:false,isEvalSupported:false});
    const documentPdf = await task.promise;
+   function changeZoom(level) {
+    const scale = zoomLevels[level]/zoomLevels[zoom];
+    const centerX = pageViewport.scrollLeft + pageViewport.clientWidth/2;
+    const centerY = pageViewport.scrollTop + pageViewport.clientHeight/2;
+    zoom = level;
+    canvas.style.width = zoomLevels[zoom]+'%';
+    if (zoom === fit) pageViewport.scrollTo(0,Math.max(0,centerY*scale-pageViewport.clientHeight/2));
+    else pageViewport.scrollTo(centerX*scale-pageViewport.clientWidth/2,centerY*scale-pageViewport.clientHeight/2);
+    zoomReset.textContent = zoomLevels[zoom]+'%';
+    zoomOut.disabled = zoom === 0;
+    zoomIn.disabled = zoom === zoomLevels.length-1;
+    zoomReset.disabled = zoom === fit;
+   }
+   zoomOut.onclick = () => changeZoom(zoom-1);
+   zoomIn.onclick = () => changeZoom(zoom+1);
+   zoomReset.onclick = () => changeZoom(fit);
    async function show(pageNumber) {
-    previous.disabled = next.disabled = true;
+    previous.disabled = next.disabled = zoomOut.disabled = zoomIn.disabled = zoomReset.disabled = true;
     try {
      const page = await documentPdf.getPage(pageNumber);
      if (!active()) return;
-     const viewport = page.getViewport({scale:1.7});
+     const viewport = page.getViewport({scale:3});
      canvas.width = Math.ceil(viewport.width);
      canvas.height = Math.ceil(viewport.height);
      await page.render({canvas,viewport}).promise;
      if (!active()) return;
-     canvas.hidden = false;
+     canvas.hidden = pageViewport.hidden = false;
+     pageViewport.scrollTo(0,0);
+     changeZoom(zoom);
+     pageViewport.scrollTo(0,0);
      status.textContent = 'Página '+pageNumber+' de '+documentPdf.numPages;
      previous.onclick = () => void show(pageNumber-1);
      next.onclick = () => void show(pageNumber+1);
