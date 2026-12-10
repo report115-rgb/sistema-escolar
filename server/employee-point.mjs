@@ -10,11 +10,12 @@ function weeklySchedule(row) {
  catch { return []; }
 }
 
+const minRadius = 10, maxRadius = 500;
 const gpsNumber = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
 const gpsCoordinates = value => gpsNumber(value?.latitude, -90, 90) && gpsNumber(value?.longitude, -180, 180);
 
 export function locationStatus(area, reading, now) {
- if (!gpsCoordinates(area) || !gpsNumber(area.radius, 25, 500)) return 'unconfigured';
+ if (!gpsCoordinates(area) || !gpsNumber(area.radius, minRadius, maxRadius)) return 'unconfigured';
  if (!gpsCoordinates(reading) || !gpsNumber(reading.accuracy, 1, 100) ||
      !gpsNumber(reading.capturedAt, now - 30000, now + 5000)) return 'unavailable';
  const rad = Math.PI / 180;
@@ -38,7 +39,7 @@ export async function employeePoint(db, body, user) {
   const ref = db.collection('se7PointLocations').doc(body.poloId);
   if (body.action === 'employee-point-location-get') return {area: (await ref.get()).data() || null};
   const {latitude, longitude, radius} = body;
-  if (!gpsCoordinates(body) || !gpsNumber(radius, 25, 500)) fail(400, 'Confira as coordenadas e informe um raio entre 25 e 500 metros.');
+  if (!gpsCoordinates(body) || !gpsNumber(radius, minRadius, maxRadius)) fail(400, `Confira as coordenadas e informe um raio entre ${minRadius} e ${maxRadius} metros.`);
   await ref.set({latitude, longitude, radius, updatedBy:user.uid, updatedAt:new Date().toISOString()});
   return {ok:true};
  }
@@ -52,7 +53,7 @@ export async function employeePoint(db, body, user) {
   }).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   const radii = new Map(areas.docs.flatMap(snap => {
    const area = snap.data();
-   return gpsCoordinates(area) && gpsNumber(area.radius, 25, 500) ? [[snap.id, area.radius]] : [];
+   return gpsCoordinates(area) && gpsNumber(area.radius, minRadius, maxRadius) ? [[snap.id, area.radius]] : [];
   }));
   const locations = polos.docs.filter(snap => active(snap.data())).map(snap => {
    const row = snap.data();

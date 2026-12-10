@@ -341,7 +341,7 @@
   try {
    const {area} = await SE7.api('employee-point-location-get', {poloId});
    if (version !== locationVersion) return;
-   locationFields.forEach(key => { get('employee-point-' + key).value = area?.[key] ?? ''; });
+   locationFields.forEach(key => { get('employee-point-' + key).value = area?.[key] ?? (key === 'radius' ? field(key).min : ''); });
    save.disabled = false;
    mapToggle.disabled = false;
   } catch (error) { if (version === locationVersion) status.textContent = error.message; }
