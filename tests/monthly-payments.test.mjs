@@ -28,7 +28,7 @@ test('meses inválidos e registros de baixa sem referência não entram no relat
  assert.equal(reportForMonth(rows,{},'2026-12').paid.length,0);
 });
 
-test('agrupa pendências por matrícula e inclui outros meses sem contar cancelamentos ou acordos antigos',()=>{
+test('observa atrasos anteriores para pagantes e não pagantes, sem contar parcelas futuras',()=>{
  const invoice=(studentId,date,status='PENDENTE',more={})=>({studentId,date,status,amount:100,...more});
  const invoices=[
   invoice('ana','2026-12-05'),invoice('ana','2026-12-12'),invoice('ana','2026-11-04','VENCIDO'),
@@ -40,7 +40,7 @@ test('agrupa pendências por matrícula e inclui outros meses sem contar cancela
  ];
  const {paid,pending}=reportForMonth(invoices,{ana:{fullname:'Ana'},bia:{fullname:'Bia'},carlos:{fullname:'Carlos'}},'2026-12','2026-12-10');
  assert.deepEqual(Array.from(paid,row=>row.name),['Bia']);
- assert.deepEqual(Array.from(pending,row=>[row.name,row.selected.length,row.open.length]),[['Ana',2,4],['Carlos',1,1]]);
- assert.deepEqual(Array.from(pending[0].open.filter(row=>row.overdue),row=>row.referenceDate),['2026-12-05','2026-11-04']);
- assert.equal(pending[1].open[0].overdue,false);
+ assert.deepEqual(Array.from(pending,row=>[row.name,row.selected.length,row.arrears.length]),[['Ana',2,1],['Carlos',1,0]]);
+ assert.deepEqual(Array.from(pending[0].arrears,row=>row.referenceDate),['2026-11-04']);
+ assert.deepEqual(Array.from(paid[0].arrears,row=>row.referenceDate),['2026-11-04']);
 });
