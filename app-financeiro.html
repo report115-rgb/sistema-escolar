@@ -174,6 +174,39 @@
             #se7-monthly-payments td::before{content:attr(data-label);font-weight:600}
             #se7-monthly-payments td:last-child{border-bottom:0}
         }
+        .se7-faturas-tab {
+            --faturas-surface:#fff;--faturas-tool:#f4f8fd;--faturas-border:#c8d9e9;--faturas-ink:#16324d;--faturas-accent:#1764b3;
+        }
+        .dark .se7-faturas-tab {
+            --faturas-surface:#10243a;--faturas-tool:#142f4c;--faturas-border:#254764;--faturas-ink:#e5f0fb;--faturas-accent:#81baff;
+        }
+        .se7-faturas-tab .se7-annual-tabs {display:grid;grid-template-columns:1fr 1fr;gap:.375rem;padding:.25rem;margin:0 0 .875rem;border-radius:.875rem;background:var(--faturas-surface)}
+        .se7-faturas-tab .se7-annual-tabs button {width:100%;min-height:44px;padding:.45rem .5rem;border-color:var(--faturas-border);font-size:.82rem}
+        .se7-faturas-overview {display:grid;gap:.8rem;margin-bottom:.75rem}
+        .se7-faturas-box {min-width:0;align-self:start;background:var(--faturas-surface);color:var(--faturas-ink);border:1px solid var(--faturas-border);border-radius:1rem;padding:clamp(.8rem,2vw,1.15rem)}
+        .se7-faturas-box h2 {margin:0 0 .75rem;font-size:1rem;font-weight:750}
+        .se7-faturas-box h2 i {color:var(--faturas-accent);margin-right:.35rem}
+        .se7-faturas-fields,.se7-faturas-tools {display:grid;gap:.55rem}
+        .se7-faturas-tool,.se7-faturas-link {min-width:0;border:1px solid var(--faturas-border);border-radius:.65rem;background:var(--faturas-tool);color:var(--faturas-ink)}
+        .se7-faturas-tool summary,.se7-faturas-link {display:flex;align-items:center;gap:.6rem;min-height:44px;padding:.55rem .7rem;cursor:pointer;font-size:.85rem;font-weight:650;list-style:none}
+        .se7-faturas-tool summary::-webkit-details-marker {display:none}
+        .se7-faturas-tool summary i,.se7-faturas-link i {color:var(--faturas-accent)}
+        .se7-faturas-tool summary span,.se7-faturas-link span {flex:1;overflow-wrap:anywhere}
+        .se7-faturas-tool summary::after {content:'';width:.45rem;height:.45rem;border-right:2px solid;border-bottom:2px solid;transform:rotate(45deg);margin-right:.15rem}
+        .se7-faturas-tool[open] summary::after {transform:rotate(225deg)}
+        .se7-faturas-tool-content {padding:.25rem .7rem .7rem}
+        #se7-faturas-asaas:empty {display:none}
+        #se7-faturas-asaas .se7-asaas-panel {padding:0;margin:0;border:0;background:transparent;box-shadow:none;color:var(--faturas-ink)}
+        #se7-faturas-asaas .se7-faturas-tool {padding:0;margin:0}
+        #se7-faturas-asaas .se7-faturas-tool > summary {padding:.55rem .7rem;font-size:.85rem;font-weight:650}
+        #se7-faturas-asaas .se7-faturas-tool > summary::after {content:'';transform:rotate(45deg)}
+        #se7-faturas-asaas .se7-faturas-tool[open] > summary::after {transform:rotate(225deg)}
+        #se7-faturas-asaas .se7-faturas-tool > :is(button,details) {width:calc(100% - 1.4rem);margin:.45rem .7rem}
+        #se7-faturas-asaas .se7-asaas-panel > :is(p,section,div):not(:empty) {margin-top:.55rem}
+        @media(min-width:760px) {
+            .se7-faturas-overview {grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+            .se7-faturas-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+        }
     </style>
 <link rel="stylesheet" href="/assets/se7-suite.css">
 <link rel="stylesheet" href="/assets/se7-asaas.css?v=cartao-parcelado-2">
@@ -594,53 +627,61 @@
             </div>
 
             <!-- ABA 2: NOVOS ALUNOS MATRICULADOS -->
-            <div id="tab-financeiro" class="space-y-3 tab-pane" style="display: none;">
-                <a href="/app-consultor.html" class="inline-flex rounded-lg border border-sky-500 px-3 py-2 text-sm font-semibold">Repasses de consultores EJA</a>
+            <div id="tab-financeiro" class="se7-faturas-tab space-y-3 tab-pane" style="display: none;">
+                <div class="se7-faturas-overview">
+                    <section class="se7-faturas-box" aria-labelledby="se7-faturas-title">
+                        <h2 id="se7-faturas-title"><i class="fa-solid fa-wallet" aria-hidden="true"></i> Faturas por aluno</h2>
+                        <div class="se7-faturas-fields">
+                            <div>
+                                <label for="select-fin-curso" class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1">Curso / Turma</label>
+                                <select id="select-fin-curso" onchange="atualizarSelectAlunosFinanceiro()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-600 focus:outline-none">
+                                    <option value="" disabled selected>Selecione um curso...</option>
+                                </select>
+                            </div>
 
-                <details id="se7-monthly-payments" class="se7-work-disclosure" ontoggle="if(this.open)renderizarPagamentosMensais()">
-                    <summary>Relatório de pagamentos do mês</summary>
-                    <div class="px-3 pb-3 space-y-3">
-                        <p class="text-xs text-slate-600 dark:text-slate-300">Selecione o mês da parcela. A data em que o aluno pagou aparece no relatório.</p>
-                        <div class="flex flex-wrap items-end gap-3">
-                            <label class="text-xs font-semibold">Mês de referência
-                                <input id="se7-monthly-payments-month" type="month" onchange="renderizarPagamentosMensais()" class="block mt-1 rounded-lg border border-slate-300 dark:border-slate-700 dark:bg-slate-800 p-2">
-                            </label>
-                            <button id="se7-monthly-payments-csv" type="button" class="se7-work-button primary disabled:opacity-50" onclick="SE7MonthlyPayments.download()" disabled>Baixar CSV</button>
+                            <div>
+                                <label for="select-fin-aluno" class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1">Aluno</label>
+                                <select id="select-fin-aluno" onchange="renderizarFaturasDoAlunoSelecionado()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-600 focus:outline-none" disabled>
+                                    <option value="" disabled selected>Selecione um curso primeiro...</option>
+                                </select>
+                            </div>
                         </div>
-                        <p id="se7-monthly-payments-status" class="text-xs" role="status"></p>
-                        <div id="se7-monthly-payments-table" class="overflow-x-auto" hidden>
-                            <table class="w-full text-xs">
-                                <thead><tr><th>Aluno</th><th>Matrícula</th><th>Parcela</th><th>Vencimento de referência</th><th>Data do pagamento</th><th>Forma de pagamento</th><th>Valor da parcela</th><th>Valor pago registrado</th></tr></thead>
-                                <tbody id="se7-monthly-payments-body"></tbody>
-                            </table>
-                        </div>
-                    </div>
-                </details>
+                    </section>
+                    <section class="se7-faturas-box" aria-labelledby="se7-faturas-tools-title">
+                        <h2 id="se7-faturas-tools-title">Relatórios e operações</h2>
+                        <div class="se7-faturas-tools">
+                            <details id="se7-monthly-payments" class="se7-faturas-tool" ontoggle="if(this.open)renderizarPagamentosMensais()">
+                                <summary><i class="fa-solid fa-chart-column" aria-hidden="true"></i><span>Relatório de pagamentos do mês</span></summary>
+                                <div class="se7-faturas-tool-content space-y-3">
+                                    <p class="text-xs text-slate-600 dark:text-slate-300">Selecione o mês da parcela. A data em que o aluno pagou aparece no relatório.</p>
+                                    <div class="flex flex-wrap items-end gap-3">
+                                        <label class="text-xs font-semibold">Mês de referência
+                                            <input id="se7-monthly-payments-month" type="month" onchange="renderizarPagamentosMensais()" class="block mt-1 rounded-lg border border-slate-300 dark:border-slate-700 dark:bg-slate-800 p-2">
+                                        </label>
+                                        <button id="se7-monthly-payments-csv" type="button" class="se7-work-button primary disabled:opacity-50" onclick="SE7MonthlyPayments.download()" disabled>Baixar CSV</button>
+                                    </div>
+                                    <p id="se7-monthly-payments-status" class="text-xs" role="status"></p>
+                                    <div id="se7-monthly-payments-table" class="overflow-x-auto" hidden>
+                                        <table class="w-full text-xs">
+                                            <thead><tr><th>Aluno</th><th>Matrícula</th><th>Parcela</th><th>Vencimento de referência</th><th>Data do pagamento</th><th>Forma de pagamento</th><th>Valor da parcela</th><th>Valor pago registrado</th></tr></thead>
+                                            <tbody id="se7-monthly-payments-body"></tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </details>
 
-                <div class="bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
-                    <div class="flex justify-between items-center flex-wrap gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
-                        <div>
-                            <h2 class="font-bold text-sm text-blue-600 dark:text-blue-400 flex items-center gap-2">
-                                <i class="fa-solid fa-wallet"></i> Gestão de Faturas
-                            </h2>
-                            <p class="text-[10px] text-slate-400">Consulte e gerencie as faturas e cobranças dos alunos.</p>
+                            <details class="se7-faturas-tool">
+                                <summary><i class="fa-solid fa-layer-group" aria-hidden="true"></i><span>Gerenciar faturas em lote</span></summary>
+                                <div class="se7-faturas-tool-content se7-work-actions">
+                                    <button type="button" onclick="SE7FinanceBatch.open('create')" class="se7-work-button primary">Gerar faturas em lote</button>
+                                    <button type="button" onclick="SE7FinanceBatch.open('dates')" class="se7-work-button">Reorganizar vencimentos</button>
+                                    <button type="button" onclick="SE7FinanceBatch.open('delete')" class="se7-work-button danger">Excluir faturas em lote</button>
+                                </div>
+                            </details>
+                            <div id="se7-faturas-asaas"></div>
+                            <a class="se7-faturas-link" href="/app-consultor.html"><i class="fa-solid fa-handshake" aria-hidden="true"></i><span>Repasses de consultores EJA</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
                         </div>
-<details class="se7-work-disclosure"><summary>Gerenciar faturas em lote</summary><div class="se7-work-actions"><button type="button" onclick="SE7FinanceBatch.open('create')" class="se7-work-button primary">Gerar faturas em lote</button><button type="button" onclick="SE7FinanceBatch.open('dates')" class="se7-work-button">Reorganizar vencimentos</button><button type="button" onclick="SE7FinanceBatch.open('delete')" class="se7-work-button danger">Excluir faturas em lote</button></div></details>
-                    </div>
-                    
-                    <div>
-                        <label class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1">1. Selecione o Curso / Turma</label>
-                        <select id="select-fin-curso" onchange="atualizarSelectAlunosFinanceiro()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-600 focus:outline-none">
-                            <option value="" disabled selected>Selecione um curso...</option>
-                        </select>
-                    </div>
-
-                    <div>
-                        <label class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1">2. Selecione o Aluno</label>
-                        <select id="select-fin-aluno" onchange="renderizarFaturasDoAlunoSelecionado()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-600 focus:outline-none" disabled>
-                            <option value="" disabled selected>Selecione um curso primeiro...</option>
-                        </select>
-                    </div>
+                    </section>
                 </div>
 
                 <div id="lista-faturas-aluno-container" class="space-y-2">
@@ -2958,7 +2999,7 @@
 <script src="/assets/vendor/fontkit.umd.min.js"></script>
 <script src="/assets/se7-receipt.js?v=institucional-20261019"></script>
 <script src="/assets/se7-cancellation.js"></script>
-<script src="/assets/se7-asaas.js?v=cartao-parcelado-2"></script>
+<script src="/assets/se7-asaas.js?v=financeiro-layout-3"></script>
 <script src="/assets/se7-enrollment-auto.js"></script>
 <script src="/assets/se7-motion.js"></script>
 <script src="/assets/se7-busy.js?v=feedback-3"></script>
