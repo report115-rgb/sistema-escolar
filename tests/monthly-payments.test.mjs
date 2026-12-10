@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import test from 'node:test';
+import {runInNewContext} from 'node:vm';
+
+const context = {window:{}};
+for (const script of ['se7-finance-dates.js','se7-monthly-payments.js']) {
+ runInNewContext(readFileSync(new URL('../assets/'+script,import.meta.url),'utf8'),context);
+}
+const {rowsForMonth,csv} = context.window.SE7MonthlyPayments;
+
+test('filtra pelo vencimento de referência e inclui baixas manuais e Asaas pagas em outro mês',()=>{
+ const manual={alunoId:'ana',vencimento:'10/12/2026',dataPagamento:'03/01/2027',status:'PAGO (Baixa App Mobile)',valor:'100,00'};
+ const asaas={studentId:'bia',date:'2027-01-15',asaasReplacementOriginalDueDate:'2026-12-12',status:'PAGO',asaasPaidValueCents:9700};
+ const rows=rowsForMonth([manual,asaas,{...manual,vencimento:'10/11/2026',dataPagamento:'03/12/2026'},
+  {...manual,status:'PENDENTE'},{...asaas,status:'ESTORNADO (ASAAS)'},{...asaas,asaasReview:true}],
+  {ana:{fullname:'Ana'},bia:{fullname:'Bia'}},'2026-12');
+ assert.deepEqual(Array.from(rows,row=>row.name),['Ana','Bia']);
+ assert.equal(rows[0].paymentDate,'2027-01-03');
+ assert.equal(rows[0].paid,'');
+ assert.equal(rows[1].referenceDate,'2026-12-12');
+ assert.match(rows[1].paid,/97,00/);
+});
+
+test('CSV preserva acentos e protege células de texto que começam com fórmula',()=>{
+ const report=csv(rowsForMonth([{alunoId:'id',alunoNome:'Érica',descricao:'=abc"def',date:'2026-12-03',status:'PAGO'}],{},'2026-12'));
+ assert.match(report,/Érica/);
+ assert.match(report,/"'=abc""def"/);
+});

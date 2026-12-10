@@ -13,7 +13,6 @@
     <link rel="manifest" href="/app-financeiro.webmanifest">
     <link rel="apple-touch-icon" href="/assets/se7-pwa-192.png">
 <link rel="icon" type="image/svg+xml" href="/assets/se7-brand-icon.svg">
-<link rel="stylesheet" href="/assets/se7-expenses.css?v=2">
 <link rel="stylesheet" href="/assets/se7-agreements.css?v=1">
     <!-- Tailwind CSS CDN -->
     <link rel="stylesheet" href="/assets/vendor/tailwind.min.css">
@@ -166,10 +165,20 @@
 #se7-welcome .welcome-progress {width:160px;margin-top:24px;}
 #se7-welcome .welcome-footer {bottom:calc(18px + env(safe-area-inset-bottom,0px));padding:0 20px;box-sizing:border-box;font-size:10px;letter-spacing:.6px;line-height:1.6;}
 @media(max-height:560px){#se7-welcome .welcome-kicker{top:calc(5% + env(safe-area-inset-top,0px))}#se7-welcome .welcome-check{width:46px;height:46px;margin-bottom:12px}#se7-welcome .welcome-name{font-size:22px}#se7-welcome .welcome-role{margin:8px 0 14px}#se7-welcome .welcome-progress{margin-top:14px}}
+        #se7-monthly-payments th,#se7-monthly-payments td {text-align:left;padding:.55rem;vertical-align:top;border-bottom:1px solid #64748b55;overflow-wrap:anywhere}
+        @media(max-width:720px){
+            #se7-monthly-payments thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+            #se7-monthly-payments :is(table,tbody,tr){display:block}
+            #se7-monthly-payments tr{border:1px solid #64748b55;border-radius:.75rem;margin-bottom:.75rem;padding:.375rem .625rem}
+            #se7-monthly-payments td{display:grid;grid-template-columns:1fr 1.25fr;gap:.5rem}
+            #se7-monthly-payments td::before{content:attr(data-label);font-weight:600}
+            #se7-monthly-payments td:last-child{border-bottom:0}
+        }
     </style>
 <link rel="stylesheet" href="/assets/se7-suite.css">
 <link rel="stylesheet" href="/assets/se7-asaas.css?v=cartao-parcelado-2">
 <script src="/assets/se7-finance-dates.js"></script>
+<script src="/assets/se7-monthly-payments.js?v=1"></script>
 <script src="/assets/se7-cadastro.js"></script>
 <link rel="stylesheet" href="/assets/se7-notices.css">
 <script defer src="/assets/se7-finance-batch.js"></script>
@@ -588,6 +597,26 @@
             <div id="tab-financeiro" class="space-y-3 tab-pane" style="display: none;">
                 <a href="/app-consultor.html" class="inline-flex rounded-lg border border-sky-500 px-3 py-2 text-sm font-semibold">Repasses de consultores EJA</a>
 
+                <details id="se7-monthly-payments" class="se7-work-disclosure" ontoggle="if(this.open)renderizarPagamentosMensais()">
+                    <summary>Relatório de pagamentos do mês</summary>
+                    <div class="px-3 pb-3 space-y-3">
+                        <p class="text-xs text-slate-600 dark:text-slate-300">Selecione o mês da parcela. A data em que o aluno pagou aparece no relatório.</p>
+                        <div class="flex flex-wrap items-end gap-3">
+                            <label class="text-xs font-semibold">Mês de referência
+                                <input id="se7-monthly-payments-month" type="month" onchange="renderizarPagamentosMensais()" class="block mt-1 rounded-lg border border-slate-300 dark:border-slate-700 dark:bg-slate-800 p-2">
+                            </label>
+                            <button id="se7-monthly-payments-csv" type="button" class="se7-work-button primary disabled:opacity-50" onclick="SE7MonthlyPayments.download()" disabled>Baixar CSV</button>
+                        </div>
+                        <p id="se7-monthly-payments-status" class="text-xs" role="status"></p>
+                        <div id="se7-monthly-payments-table" class="overflow-x-auto" hidden>
+                            <table class="w-full text-xs">
+                                <thead><tr><th>Aluno</th><th>Matrícula</th><th>Parcela</th><th>Vencimento de referência</th><th>Data do pagamento</th><th>Forma de pagamento</th><th>Valor da parcela</th><th>Valor pago registrado</th></tr></thead>
+                                <tbody id="se7-monthly-payments-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </details>
+
                 <div class="bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
                     <div class="flex justify-between items-center flex-wrap gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
                         <div>
@@ -655,7 +684,6 @@
 
 
             <!-- ABA 6: REGISTRO DE FREQUÊNCIA DE PROFESSORES -->
-            <section id="tab-contas-pagar" class="space-y-3 tab-pane" style="display:none" aria-label="Contas a pagar"></section>
             <div id="tab-frequencia-colaboradores" class="space-y-3 tab-pane" style="display: none;">
                 <div class="bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
                     <div class="flex justify-between items-start gap-2 flex-wrap border-b border-slate-100 dark:border-slate-800 pb-3">
@@ -798,7 +826,6 @@
                 <i class="fa-solid fa-certificate text-sm mb-0.5"></i>
                 <span>Quitação</span>
             </button>
-            <button type="button" onclick="mudarAbaApp('contas-pagar')" id="nav-btn-contas" class="flex flex-col items-center text-slate-400 dark:text-slate-500 text-[9px] font-bold transition" aria-label="Contas a pagar"><i class="fa-solid fa-file-invoice-dollar text-sm mb-0.5" aria-hidden="true"></i><span>Contas</span></button>
             <button onclick="mudarAbaApp('frequencia-colaboradores')" id="nav-btn-freq" class="flex flex-col items-center text-slate-400 dark:text-slate-500 text-[9px] font-bold transition">
                 <i class="fa-solid fa-user-clock text-sm mb-0.5"></i>
                 <span>Frequência</span>
@@ -830,6 +857,14 @@
         let coursesMap = {};
         let classesMap = {};
         let financeLogs = [];
+        let relatorioFaturas = 'loading', relatorioAlunos = 'loading';
+        function renderizarPagamentosMensais(){
+            if(!document.getElementById('se7-monthly-payments').open)return;
+            const states=[relatorioFaturas,relatorioAlunos];
+            const message=states.includes('error')?'Não foi possível carregar os dados. Atualize a página e tente novamente.':
+                states.includes('loading')?'Consultando pagamentos…':'';
+            SE7MonthlyPayments.render(financeLogs,studentsMap,message);
+        }
         let teachers = [];
         let teacherManualLogs = [];
         let teacherPaymentRates = {};
@@ -1022,6 +1057,8 @@
                     studentsMap[doc.id] = data;
                 });
                 students.sort((a, b) => (a.fullname || '').localeCompare(b.fullname || ''));
+                relatorioAlunos='ready';
+                renderizarPagamentosMensais();
                 renderizarListaAlunos();
 
                 atualizarSeletorCursosUI();
@@ -1030,7 +1067,7 @@
                 if(alunoNegociacaoId&&!window.SE7Agreements?.isProposalOpen())selecionarAlunoNegociacao(alunoNegociacaoId);
                 renderizarFaturasDoAlunoSelecionado();
                 if(alunoSelecionadoId && document.getElementById('tab-detalhes-aluno').style.display==='flex')abrirDetalhesAluno(alunoSelecionadoId,abaOrigemRetorno);
-            }, error => { console.error("Erro ao carregar alunos:", error); });
+            }, error => { relatorioAlunos='error'; renderizarPagamentosMensais(); console.error("Erro ao carregar alunos:", error); });
 
         }
 
@@ -1040,6 +1077,8 @@
                 financeLogs = [];
                 snapshot.forEach(doc => financeLogs.push({ id: doc.id, ...doc.data() }));
                 SE7Finance.sort(financeLogs);
+                relatorioFaturas='ready';
+                renderizarPagamentosMensais();
                 renderizarFaturasDoAlunoSelecionado();
                 renderizarNegociacoesAtivasGeral();
                 renderizarAlunosQuitesGeral();
@@ -1047,7 +1086,7 @@
                 if (alunoSelecionadoId && document.getElementById('tab-detalhes-aluno').style.display === 'flex') {
                     abrirDetalhesAluno(alunoSelecionadoId, abaOrigemRetorno);
                 }
-            }, error => { console.error("Erro ao carregar faturas:", error); });
+            }, error => { relatorioFaturas='error'; renderizarPagamentosMensais(); console.error("Erro ao carregar faturas:", error); });
 
         }
 
@@ -1059,7 +1098,6 @@
                 teachers = [];
                 snapshot.forEach(doc => teachers.push({ id: doc.id, ...doc.data() }));
                 teachers=teachers.filter(t=>!t.mergedInto&&!t.deletedAt&&(!t.cargo||/^professor(a)?$/i.test(String(t.cargo).trim())));
-                window.SE7Expenses?.invalidateCatalog?.();
                 teachers.sort((a, b) => (a.fullname || '').localeCompare(b.fullname || '', 'pt-BR'));
                 atualizarSeletorFrequenciaColaboradores();
                 renderizarTabelaValoresHora();
@@ -2404,11 +2442,11 @@
 
         function mudarAbaApp(aba) {
             if(['financeiro','negociacoes','quitacao','detalhes'].includes(aba))iniciarFaturasFinanceiro();
-            ['tab-alunos', 'tab-financeiro', 'tab-negociacoes', 'tab-quitacao', 'tab-frequencia-colaboradores', 'tab-contas-pagar', 'tab-detalhes-aluno'].forEach(id => {
+            ['tab-alunos', 'tab-financeiro', 'tab-negociacoes', 'tab-quitacao', 'tab-frequencia-colaboradores', 'tab-detalhes-aluno'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.style.display = 'none';
             });
-            ['nav-btn-alunos', 'nav-btn-fin', 'nav-btn-neg', 'nav-btn-quit', 'nav-btn-freq', 'nav-btn-contas'].forEach(id => {
+            ['nav-btn-alunos', 'nav-btn-fin', 'nav-btn-neg', 'nav-btn-quit', 'nav-btn-freq'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.className = "flex flex-col items-center text-slate-400 dark:text-slate-500 text-[9px] font-bold transition";
             });
@@ -2427,10 +2465,6 @@
                 document.getElementById('tab-quitacao').style.display = 'block';
                 document.getElementById('nav-btn-quit').className = "flex flex-col items-center text-indigo-600 dark:text-indigo-400 text-[9px] font-bold transition";
                 renderizarAlunosQuitesGeral();
-            } else if (aba === 'contas-pagar') {
-                document.getElementById('tab-contas-pagar').style.display='block';
-                document.getElementById('nav-btn-contas').className='flex flex-col items-center text-blue-600 dark:text-blue-400 text-[9px] font-bold transition';
-                window.SE7Expenses?.open();
             } else if (aba === 'frequencia-colaboradores') {
                 document.getElementById('tab-frequencia-colaboradores').style.display = 'block';
                 iniciarDadosColaboradores();
@@ -2485,7 +2519,6 @@
             registrar.disabled = !professorId || pagamentosColaboradoresErro;
             document.getElementById('freq-btn-estorno').style.display = ativo ? 'inline-block' : 'none';window.SE7PayrollFinance?.payment(pagamento,professorId,mes);
         }
-        window.SE7ExpensesPayrollOpen=async function(id,month,name){if(!teachers.some(t=>t.id===id)){const snap=await db.collection('teachers').doc(id).get();const t=snap.exists?{id:snap.id,...snap.data()}:null;if(!t||t.mergedInto||t.cargo&&!/^professor(a)?$/i.test(String(t.cargo).trim()))throw Error('Este registro não está na lista atual de professores. Seu histórico permanece disponível em Contas a pagar.');teachers.push(t);atualizarSeletorFrequenciaColaboradores();}mudarAbaApp('frequencia-colaboradores');document.getElementById('freq-colab-mes').value=month;document.getElementById('freq-colab-professor').value=id;renderizarFrequenciaColaboradores();};
         function abrirPagamentoColaborador() {
             if (pagamentoSalvando) return;
             const professorId = document.getElementById('freq-colab-professor').value;
@@ -2523,8 +2556,8 @@
             } catch (_) {}
             throw new Error('Sua sessão expirou. Entre novamente para registrar o pagamento.');
         }
-        async function salvarPagamentoColaborador(){if(pagamentoSalvando||!pagamentoFormulario)return;const form={...pagamentoFormulario},save=document.getElementById('pagamento-btn-salvar'),cancel=document.getElementById('pagamento-btn-cancelar');pagamentoSalvando=true;save.disabled=cancel.disabled=true;save.textContent='Aguarde…';try{const file=document.getElementById('pagamento-comprovante').files[0],prepared=file?await SE7PayrollReceipt.prepare(file):null,r=await SE7.api('payroll-save',{professorId:form.professorId,competencia:form.mes,revision:form.revisao,correcting:form.corrigindo,amountCents:freqCentavos(freqParseMoeda(document.getElementById('pagamento-valor').value)),method:document.getElementById('pagamento-metodo').value,date:document.getElementById('pagamento-data').value,observation:document.getElementById('pagamento-observacao').value.trim(),reason:document.getElementById('pagamento-motivo').value.trim()});const key=pagamentoChave(form.professorId,form.mes),salvo=r.payment;let warning='';if(prepared){try{salvo.comprovante=(await SE7.api('payroll-receipt-save',{paymentId:key,revision:salvo.revisao,...prepared})).comprovante;}catch(e){warning='Pagamento registrado, mas o comprovante não foi anexado: '+e.message+'. Não registre outro pagamento; use Anexar comprovante.';}}pagamentosColaboradores[key]=salvo;window.SE7Expenses?.invalidate();pagamentoSalvando=false;fecharPagamentoColaborador();renderizarPagamentoColaborador();SE7PayrollFinance.message(salvo,key,warning);}catch(e){alert('Não foi possível salvar o pagamento: '+e.message);}finally{pagamentoSalvando=false;save.disabled=cancel.disabled=false;save.textContent='Salvar pagamento';}}
-        async function estornarPagamentoColaborador(){if(pagamentoSalvando)return;const id=document.getElementById('freq-colab-professor').value,month=freqObterMesSelecionado(),p=pagamentoAtual(id,month);if(p?.status!=='pago')return;if(!SE7PayrollFinance.isEditable(p))return alert('O prazo de 12 horas terminou. Registro disponível somente para consulta.');if(!confirm('Estornar o registro de '+p.professorNome+'? Isso não devolve o dinheiro transferido.'))return;const reason=prompt('Informe o motivo do estorno:');if(!reason?.trim())return;pagamentoSalvando=true;try{const r=await SE7.api('payroll-reverse',{professorId:id,competencia:month,revision:p.revisao,reason:reason.trim()});pagamentosColaboradores[pagamentoChave(id,month)]=r.payment;window.SE7Expenses?.invalidate();renderizarPagamentoColaborador();alert('Registro estornado com sucesso.');}catch(e){alert('Não foi possível estornar: '+e.message);}finally{pagamentoSalvando=false;}}
+        async function salvarPagamentoColaborador(){if(pagamentoSalvando||!pagamentoFormulario)return;const form={...pagamentoFormulario},save=document.getElementById('pagamento-btn-salvar'),cancel=document.getElementById('pagamento-btn-cancelar');pagamentoSalvando=true;save.disabled=cancel.disabled=true;save.textContent='Aguarde…';try{const file=document.getElementById('pagamento-comprovante').files[0],prepared=file?await SE7PayrollReceipt.prepare(file):null,r=await SE7.api('payroll-save',{professorId:form.professorId,competencia:form.mes,revision:form.revisao,correcting:form.corrigindo,amountCents:freqCentavos(freqParseMoeda(document.getElementById('pagamento-valor').value)),method:document.getElementById('pagamento-metodo').value,date:document.getElementById('pagamento-data').value,observation:document.getElementById('pagamento-observacao').value.trim(),reason:document.getElementById('pagamento-motivo').value.trim()});const key=pagamentoChave(form.professorId,form.mes),salvo=r.payment;let warning='';if(prepared){try{salvo.comprovante=(await SE7.api('payroll-receipt-save',{paymentId:key,revision:salvo.revisao,...prepared})).comprovante;}catch(e){warning='Pagamento registrado, mas o comprovante não foi anexado: '+e.message+'. Não registre outro pagamento; use Anexar comprovante.';}}pagamentosColaboradores[key]=salvo;pagamentoSalvando=false;fecharPagamentoColaborador();renderizarPagamentoColaborador();SE7PayrollFinance.message(salvo,key,warning);}catch(e){alert('Não foi possível salvar o pagamento: '+e.message);}finally{pagamentoSalvando=false;save.disabled=cancel.disabled=false;save.textContent='Salvar pagamento';}}
+        async function estornarPagamentoColaborador(){if(pagamentoSalvando)return;const id=document.getElementById('freq-colab-professor').value,month=freqObterMesSelecionado(),p=pagamentoAtual(id,month);if(p?.status!=='pago')return;if(!SE7PayrollFinance.isEditable(p))return alert('O prazo de 12 horas terminou. Registro disponível somente para consulta.');if(!confirm('Estornar o registro de '+p.professorNome+'? Isso não devolve o dinheiro transferido.'))return;const reason=prompt('Informe o motivo do estorno:');if(!reason?.trim())return;pagamentoSalvando=true;try{const r=await SE7.api('payroll-reverse',{professorId:id,competencia:month,revision:p.revisao,reason:reason.trim()});pagamentosColaboradores[pagamentoChave(id,month)]=r.payment;renderizarPagamentoColaborador();alert('Registro estornado com sucesso.');}catch(e){alert('Não foi possível estornar: '+e.message);}finally{pagamentoSalvando=false;}}
 
         function freqFormatarMoeda(valor) {
             return Number(valor || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -2931,7 +2964,6 @@
 <script src="/assets/se7-busy.js?v=feedback-3"></script>
 <script src="/assets/se7-ambient.js"></script>
 <script src="/assets/se7-payroll-receipt.js"></script>
-<script src="/assets/se7-expenses.js?v=preceptor-contracts-4"></script>
 <script type="module" src="/assets/se7-agreements.js?v=cobranca-manual-20261102"></script>
 <script type="module" src="/assets/se7-payroll-finance.js"></script>
 <script type="module" src="/assets/se7-payroll-report.js?v=institucional-20261019"></script>
