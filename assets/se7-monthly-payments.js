@@ -31,14 +31,6 @@
 
  const headings = ['Aluno','Matrícula','Parcela','Vencimento de referência','Data do pagamento','Forma de pagamento','Valor da parcela','Valor pago registrado'];
  const cells = row => [row.name,row.enrollment,row.installment,finance.dateBR(row.referenceDate,''),finance.dateBR(row.paymentDate,''),row.method,row.nominal,row.paid];
- function csv(rows) {
-  const escape = value => {
-   const text = clean(value);
-   const safe = /^[=+\-@\t\r\n]/.test(text) ? "'"+text : text;
-   return '"'+safe.replaceAll('"','""')+'"';
-  };
-  return '\uFEFF'+[headings,...rows.map(cells)].map(row=>row.map(escape).join(';')).join('\r\n');
- }
 
  const get = id => document.getElementById('se7-monthly-payments-'+id);
  let visibleRows = [];
@@ -65,16 +57,82 @@
    ? entries+' '+(entries===1?'parcela paga':'parcelas pagas')+' · '+count+' '+(count===1?'aluno identificado':'alunos identificados')
    : 'Nenhuma parcela paga para este mês de referência.');
   get('table').hidden = !entries;
-  get('csv').disabled = !entries;
+  get('pdf').disabled = !entries;
  }
- function download() {
-  if (!visibleRows.length) return;
-  const url = URL.createObjectURL(new Blob([csv(visibleRows)],{type:'text/csv;charset=utf-8'}));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'pagamentos-'+get('month').value+'.csv';
-  link.click();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
+ let version = 0;
+ async function preview(institution) {
+  if (!visibleRows.length || get('preview').open) return;
+  const month = get('month').value;
+  const rows = visibleRows;
+  const token = ++version;
+  const dialog = get('preview');
+  const status = get('preview-status');
+  const download = get('download');
+  const previous = get('prev'), next = get('next');
+  const canvas = get('page');
+  let url, task;
+  download.hidden = canvas.hidden = true;
+  download.removeAttribute('href');
+  previous.disabled = next.disabled = true;
+  status.textContent = 'Preparando PDF…';
+  const active = () => token === version && dialog.open;
+  dialog.addEventListener('close', () => {
+   if (token === version) {
+    version++;
+    previous.onclick = next.onclick = null;
+   }
+   if (url) URL.revokeObjectURL(url);
+   if (task) void task.destroy().catch(()=>{});
+  }, {once:true});
+  abrirJanelaFaturas(dialog.id);
+  try {
+   const {createWriter} = await import('/assets/se7-document-design.js');
+   const writer = await createWriter({
+    name:institution.name, razao:institution.razaoSocial, cnpj:institution.cnpj, end:institution.address,
+    stateRegistration:institution.inscricaoEstadual, municipalRegistration:institution.inscricaoMunicipal
+   },{completeInstitutionHeader:true,label:'SETOR FINANCEIRO'});
+   writer.heading('RELATÓRIO MENSAL DE PAGAMENTOS');
+   writer.fields([['Mês de referência',month.split('-').reverse().join('/')],
+    ['Emitido em',finance.dateBR(new Date())],['Parcelas pagas',String(rows.length)]]);
+   writer.table(['Aluno / Matrícula','Parcela','Vencimento de referência','Pagamento','Forma de pagamento','Valor da parcela','Valor pago registrado'],
+    rows.map(row => [[row.name,row.enrollment].filter(Boolean).join(' · '),...cells(row).slice(2)].map(value=>value||'—')),
+    [100,123,54,54,58,65,69]);
+   const pdf = await writer.finish();
+   if (!active()) return;
+   url = URL.createObjectURL(pdf);
+   download.href = url;
+   download.download = 'pagamentos-'+month+'.pdf';
+   download.hidden = false;
+   const viewer = await import('/assets/pdfjs/pdf.min.mjs');
+   if (!active()) return;
+   viewer.GlobalWorkerOptions.workerSrc = '/assets/pdfjs/pdf.worker.min.mjs';
+   task = viewer.getDocument({url,useWasm:false,isEvalSupported:false});
+   const documentPdf = await task.promise;
+   async function show(pageNumber) {
+    previous.disabled = next.disabled = true;
+    try {
+     const page = await documentPdf.getPage(pageNumber);
+     if (!active()) return;
+     const viewport = page.getViewport({scale:1.7});
+     canvas.width = Math.ceil(viewport.width);
+     canvas.height = Math.ceil(viewport.height);
+     await page.render({canvas,viewport}).promise;
+     if (!active()) return;
+     canvas.hidden = false;
+     status.textContent = 'Página '+pageNumber+' de '+documentPdf.numPages;
+     previous.onclick = () => void show(pageNumber-1);
+     next.onclick = () => void show(pageNumber+1);
+     previous.disabled = pageNumber <= 1;
+     next.disabled = pageNumber >= documentPdf.numPages;
+    } catch {
+     if (active()) status.textContent = 'Prévia indisponível. Use Baixar PDF para abrir o relatório.';
+    }
+   }
+   await show(1);
+  } catch {
+   if (active()) status.textContent = url ? 'Prévia indisponível. Use Baixar PDF para abrir o relatório.'
+    : 'Não foi possível gerar o PDF. Feche a janela e tente novamente.';
+  }
  }
- window.SE7MonthlyPayments = {render,download,rowsForMonth,csv};
+ window.SE7MonthlyPayments = {render,preview,rowsForMonth};
 })();

@@ -7,7 +7,7 @@ const context = {window:{}};
 for (const script of ['se7-finance-dates.js','se7-monthly-payments.js']) {
  runInNewContext(readFileSync(new URL('../assets/'+script,import.meta.url),'utf8'),context);
 }
-const {rowsForMonth,csv} = context.window.SE7MonthlyPayments;
+const {rowsForMonth} = context.window.SE7MonthlyPayments;
 
 test('filtra pelo vencimento de referência e inclui baixas manuais e Asaas pagas em outro mês',()=>{
  const manual={alunoId:'ana',vencimento:'10/12/2026',dataPagamento:'03/01/2027',status:'PAGO (Baixa App Mobile)',valor:'100,00'};
@@ -22,8 +22,8 @@ test('filtra pelo vencimento de referência e inclui baixas manuais e Asaas paga
  assert.match(rows[1].paid,/97,00/);
 });
 
-test('CSV preserva acentos e protege células de texto que começam com fórmula',()=>{
- const report=csv(rowsForMonth([{alunoId:'id',alunoNome:'Érica',descricao:'=abc"def',date:'2026-12-03',status:'PAGO'}],{},'2026-12'));
- assert.match(report,/Érica/);
- assert.match(report,/"'=abc""def"/);
+test('meses inválidos e registros de baixa sem referência não entram no relatório',()=>{
+ const rows=[{alunoId:'id',alunoNome:'Érica',status:'PAGO',dataPagamento:'2026-12-04'}];
+ assert.equal(rowsForMonth(rows,{},'2026-13').length,0);
+ assert.equal(rowsForMonth(rows,{},'2026-12').length,0);
 });

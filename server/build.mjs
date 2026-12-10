@@ -18,6 +18,11 @@ await mkdir('public/assets/leaflet');
 for (const file of ['leaflet.js', 'leaflet.js.map', 'leaflet.css']) {
  await copyFile('node_modules/leaflet/dist/'+file, 'public/assets/leaflet/'+file);
 }
+await mkdir('public/assets/pdfjs');
+for (const file of ['pdf.min.mjs', 'pdf.worker.min.mjs']) {
+ await copyFile('node_modules/pdfjs-dist/build/'+file, 'public/assets/pdfjs/'+file);
+}
+await copyFile('node_modules/pdfjs-dist/LICENSE', 'public/assets/pdfjs/LICENSE');
 await cp('node_modules/leaflet/dist/images', 'public/assets/leaflet/images', {recursive:true});
 await copyFile('node_modules/leaflet/LICENSE', 'public/assets/leaflet/LICENSE');
 // Keep the institutional welcome artwork and base styles sourced from Matriz.
