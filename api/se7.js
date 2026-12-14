@@ -6,7 +6,7 @@ import {matrizPushAction,publishMatrizPush,publishMatrizPayment,publishConsultan
 import {academicRegister} from '../server/academic-registers.mjs';
 import {consultantArtworkAction} from '../server/eja-consultant-artwork.mjs';
 import {needsEnrollmentPolo,enrollmentPoloIds,publicEnrollmentPolo} from '../server/public-enrollment-polo.mjs';
-import {consultantAction,consultantPreview,consultantCatalog,requestConsultantAccess,enrollmentReferral,writeReferral} from '../server/eja-consultants.mjs';
+import {consultantAction,consultantPreview,consultantCatalog,requestConsultantAccess,isConsultantEmployee,approvedLinkedConsultant,enrollmentReferral,writeReferral} from '../server/eja-consultants.mjs';
 import {partnerIdentity,partnerAction,partnerReferral,registerPartnerInvitation} from '../server/eja-partners.mjs';
 import {saveEjaEnrollment} from '../server/eja-enrollment.mjs';
 import {getStorage} from 'firebase-admin/storage';
@@ -105,6 +105,11 @@ async function identity(auth,db,req){
   const consultant=await db.collection('se7EjaConsultants').doc(user.uid).get();
   if(consultant.data()?.accessState==='pending')fail(403,'Seu primeiro acesso está aguardando aprovação do Master.');
   if(!consultant.data()?.active)fail(403,'Acesso de consultor inativo.');
+  const parentUid=consultant.data().linkedStaffUid;
+  if(parentUid){
+   const parent=await auth.getUser(parentUid).catch(error=>{if(error.code==='auth/user-not-found')return null;throw error;});
+   if(!parent||parent.disabled)fail(403,'A conta vinculada está indisponível. Consulte o Master.');
+  }
   return {...user,role:'consultor',profile:consultant.data()};
  }
  const sid=user.studentId;if(!sid)fail(403,'Conta sem permissão. Contate o master.');
@@ -170,7 +175,21 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
  }
  if(action==='partner-invitation-register'){await limits(db,req,'signup');return registerPartnerInvitation(db,auth,b);}
  if(action==='student-login')return loginStudent(auth,db,req,b);
- if(action==='eja-consultant-access-request'){await limits(db,req,'signup');return requestConsultantAccess(db,auth,b);}
+ if(action==='eja-consultant-access-request'){
+  await limits(db,req,'signup');
+  return requestConsultantAccess(db,auth,b,async(email,password)=>{
+   await limits(db,req,'consultant-link',email);
+   const login=await authPassword(email,password);
+   if(!login?.idToken)return null;
+   try{
+    const employee=await identity(auth,db,{headers:{authorization:'Bearer '+login.idToken}});
+    return isConsultantEmployee(employee)?employee:null;
+   }catch(error){
+    if(error.status===401||error.status===403)return null;
+    throw error;
+   }
+  });
+ }
  if(action==='eja-consultant-catalog'){await limits(db,req,action);return {rows:await consultantCatalog(db)};}
  if(action==='signup'||action==='eja-consultant-enroll'||action==='eja-partner-enroll'){
   const partnerAssisted=action==='eja-partner-enroll';const assisted=action!=='signup';
@@ -191,6 +210,15 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
   try{await auth.createUser({uid,email:alias(ref.id),password:initialPassword,displayName:s.fullname});await claims(auth,uid,{role:'aluno',studentId:ref.id,portalVersion:0});
    const code=`MAT-${new Date().getFullYear()}-${ref.id.slice(-8).toUpperCase()}`;const enrollmentAt=new Date().toISOString();await db.runTransaction(async tx=>{const source=((!assisted||partnerAssisted)?await partnerReferral(db,tx,data,course.data(),partnerPlan):null)||await enrollmentReferral(db,tx,data,course.data().ejaMode==='prova-unica');if(partnerPlan)await reservePartnerCharges(tx,db,source.partnerId,ref.id,partnerPlan.schedule);tx.set(ref,{...s,...source,...(partnerPlan?{partnerFinance:{choice:partnerPlan.choice,billingType:partnerPlan.billingType,paymentState:'pending'},controleEJA:{apostilaAtiva:false,provaAtiva:false}}:{}),poloId:polo.id,poloName:polo.name,code,dob:s.birthDate,classId:'',status:'Ativo',documentos:{},attendance:{},enrollmentDate:enrollmentToday(),enrollmentRegisteredAt:enrollmentAt,academicEntry:{version:1,state:'awaiting_class',startDate:'',notTaken:[],planned:[]},se7AuthUid:uid,portalSessionVersion:0,createdAt:enrollmentAt,...(assisted?{portalMustChangePassword:true,portalTemporaryExpiresAt:new Date(Date.now()+86400000).toISOString()}: {})});writeReferral(tx,db,ref.id,source,s.fullname,enrollmentAt,ejaContract?.cashPaymentType==='PIX'?'pix':ejaContract?.paymentMode);});await idx.set({studentId:ref.id});if(!partnerPlan)await authorizeEnrollmentEmail(db,ref.id);const customToken=assisted?null:await auth.createCustomToken(uid,{role:'aluno',studentId:ref.id,portalVersion:0});if(ejaContract)await eja.initialize(db,ref.id,{...s,poloId:polo.id},ejaContract);if(!partnerPlan&&!ejaContract&&!isModular)await enrollmentAsaas.markNew(db,ref.id);try{if(!partnerPlan){await setConsent(db,ref.id,data.whatsappOptIn===true,{uid,role:'aluno'});await enrollmentNotifications(db,ref.id,{uid,role:'aluno'});}}catch{console.warn('SE7 WhatsApp: matrícula salva; notificação não concluída.');}return assisted?{student:{id:ref.id,code},temporaryPassword:initialPassword}:{customToken,ejaEnabled:!!ejaContract,student:{id:ref.id,...s,code}};
   }catch(e){await auth.deleteUser(uid).catch(()=>{});await ref.delete().catch(()=>{});await db.collection('se7EjaReferrals').doc(ref.id).delete().catch(()=>{});await db.collection('se7EjaContracts').doc(ref.id).delete().catch(()=>{});await idx.delete();throw e;}
+ }
+ if(action==='eja-consultant-profile-options'||action==='eja-consultant-profile-enter'){
+  if(delegated)fail(403,'Use seu acesso original para escolher um perfil.');
+  const employee=await identity(auth,db,req);
+  await limits(db,req,'gateway:'+employee.uid);
+  const consultantUid=await approvedLinkedConsultant(db,employee);
+  if(action==='eja-consultant-profile-options')return {available:Boolean(consultantUid)};
+  if(!consultantUid)fail(403,'Perfil de consultor indisponível ou ainda não aprovado pelo Master.');
+  return {customToken:await auth.createCustomToken(consultantUid)};
  }
  const u=delegated||await identity(auth,db,req);req.se7AuditIdentity=u;if(u.role==='preceptor'&&action!=='session'&&!action.startsWith('internship-'))fail(403,'Acesso exclusivo ao ambiente de estágio.');await limits(db,req,'gateway:'+u.uid);
  if(u.role==='parceiro'&&action==='session')return {role:u.role,profile:{uid:u.uid,nome:u.profile.name,perfil:u.role}};

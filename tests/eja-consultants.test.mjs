@@ -307,3 +307,29 @@ test('dez matrículas pagas rendem R$ 2.000 em comissões mais R$ 500 no repasse
  assert.equal(request.cents,250000);
  assert.equal(db.data.get('se7EjaCommissionRequests/'+request.id).bonusCents,50000);
 });
+
+test('funcionário solicita com a mesma conta, recebe perfil separado só após aprovação e não duplica o vínculo',async()=>{
+ const db=financeFixture();
+ const employee={uid:'secretaria-1',role:'secretaria'};
+ const auth={
+  async createUser(){throw Object.assign(Error('duplicate email'),{code:'auth/email-already-exists'});},
+  async deleteUser(){assert.fail('A conta original do funcionário precisa ser preservada');}
+ };
+ const authenticate=async(email,secret)=>email==='secretaria@example.test'&&secret==='senha-atual'?employee:null;
+ const data={role:'consultor',name:'Secretária Exemplo',email:'secretaria@example.test',password:'senha-atual',
+  cpf:'529.982.247-25',birthDate:'1990-06-15',address:{cep:'68780-000',street:'Rua Exemplo',number:'15',city:'Vigia',state:'PA'}};
+ const {approvedLinkedConsultant}=await import('../server/eja-consultants.mjs');
+ await assert.rejects(requestConsultantAccess(db,auth,{...data,password:'senha-errada'},authenticate),{status:409});
+ const {requestId}=await requestConsultantAccess(db,auth,data,authenticate);
+ assert.notEqual(requestId,employee.uid);
+ assert.deepEqual(await requestConsultantAccess(db,auth,data,authenticate),{ok:true,requestId});
+ assert.equal(await approvedLinkedConsultant(db,employee),null);
+ assert.deepEqual((await call(db,masterUser,'access-pending')).rows.map(row=>row.id),[requestId]);
+ await call(db,masterUser,'access-approve',{id:requestId});
+ assert.equal(await approvedLinkedConsultant(db,employee),requestId);
+ assert.equal(await approvedLinkedConsultant(db,{...employee,uid:'secretaria-2'}),null);
+ assert.equal(await approvedLinkedConsultant(db,{...employee,role:'aluno'}),null);
+ await assert.rejects(call(db,employee,'dashboard'),{status:403});
+ await call(db,masterUser,'state',{id:requestId,active:false});
+ assert.equal(await approvedLinkedConsultant(db,employee),null);
+});

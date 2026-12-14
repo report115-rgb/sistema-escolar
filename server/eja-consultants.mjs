@@ -1,6 +1,6 @@
 import {validateProfile} from './user-profile.mjs';
 import {consultantArtworkAction} from './eja-consultant-artwork.mjs';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {validId,password,validCPF} from './security.mjs';
 
 const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
@@ -30,14 +30,52 @@ function consultantPersonalData(b){
   return {cpf,birthDate,address,addressDetails:{cep,street,number,district,city,state}};
 }
 
-export async function requestConsultantAccess(db,auth,b){
+export const linkedConsultantUid = uid => 'consultor_staff_'+createHash('sha256').update(uid).digest('hex');
+
+export function isConsultantEmployee(user) {
+ return ['master','secretaria','professor','financeiro','preceptor'].includes(user.role);
+}
+
+export async function approvedLinkedConsultant(db,user) {
+ if(!isConsultantEmployee(user))return null;
+ const uid=linkedConsultantUid(user.uid);
+ const profile=(await db.collection(profiles).doc(uid).get()).data();
+ return profile?.active===true&&profile.accessState==='approved'&&profile.linkedStaffUid===user.uid ? uid : null;
+}
+
+function requestLinkedConsultant(db,employee,data) {
+  const linkedUid=linkedConsultantUid(employee.uid);
+  const linkedRef=db.collection(profiles).doc(linkedUid);
+  return db.runTransaction(async tx=>{
+   const existing=(await tx.get(linkedRef)).data();
+   if(existing?.linkedStaffUid!==undefined&&existing.linkedStaffUid!==employee.uid)fail(409,'Vínculo de consultor indisponível.');
+   if(existing?.accessState==='pending')return {ok:true,requestId:linkedUid};
+   if(existing&&existing.accessState!=='rejected')fail(409,'Este funcionário já tem cadastro de consultor. Consulte o Master.');
+   const record={...data,linkedStaffUid:employee.uid,active:false,accessState:'pending',createdAt:new Date().toISOString()};
+   if(existing)tx.set(linkedRef,record);
+   else tx.create(linkedRef,record);
+   return {ok:true,requestId:linkedUid};
+  });
+}
+
+export async function requestConsultantAccess(db,auth,b,authenticateEmployee){
  const name=clean(b.name,120),email=clean(b.email,200).toLowerCase();
  if(b.role!=='consultor'||name.length<3||/[\x00-\x1f<>]/.test(name)||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail(400,'Informe nome completo e e-mail válidos.');
  const personal=consultantPersonalData(b);
- password(b.password);
+ if(typeof b.password!=='string'||!b.password||b.password.length>128)fail(400,'Informe uma senha válida.');
+ if(b.password.length<8){
+  const employee=await authenticateEmployee?.(email,b.password);
+  if(!employee)password(b.password);
+  return requestLinkedConsultant(db,employee,{name,email,...personal});
+ }
  const uid='consultor_'+randomUUID(),ref=db.collection(profiles).doc(uid);
  try{await auth.createUser({uid,email,password:b.password,displayName:name});}
- catch(error){if(error.code==='auth/email-already-exists')fail(409,'Já existe uma conta ou solicitação para este e-mail.');throw error;}
+ catch(error){
+  if(error.code!=='auth/email-already-exists')throw error;
+  const employee = await authenticateEmployee?.(email,b.password);
+  if(!employee)fail(409,'Já existe uma conta ou solicitação para este e-mail. Se você é funcionário, informe a senha atual da sua conta.');
+  return requestLinkedConsultant(db,employee,{name,email,...personal});
+ }
  try{await db.runTransaction(async tx=>{tx.create(ref,{name,email,...personal,active:false,accessState:'pending',createdAt:new Date().toISOString()});});}
  catch(error){await auth.deleteUser(uid).catch(()=>{});throw error;}
  return {ok:true,requestId:uid};

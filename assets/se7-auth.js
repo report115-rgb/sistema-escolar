@@ -9,13 +9,27 @@ window.SE7={
   try{await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);}
   catch(error){console.warn('SE7 Matriz: o navegador não permitiu salvar a sessão.',error.code||'storage');}
  },
- async staffLogin(email,password,{allowPartner=false,matriz=false}={}){
+ async staffLogin(email,password,{allowPartner=false,matriz=false,chooseProfile}={}){
   const auth=firebase.auth();
   await auth.setPersistence(firebase.auth.Auth.Persistence.SESSION);
   const {user}=await auth.signInWithEmailAndPassword(email,password);
   try{
    const d=await this.api('session');
    if(!['master','secretaria','professor','financeiro','totem','preceptor','consultor'].includes(d.role)&&!(allowPartner&&d.role==='parceiro'))throw new Error('Conta sem acesso administrativo.');
+   if(chooseProfile&&['master','secretaria','professor','financeiro','preceptor'].includes(d.role)){
+    const {available}=await this.api('eja-consultant-profile-options');
+    if(available){
+     const selected=await chooseProfile(d.role);
+     if(!selected){await auth.signOut();return null;}
+     if(selected==='consultor'){
+      const {customToken}=await this.api('eja-consultant-profile-enter');
+      await auth.signInWithCustomToken(customToken);
+      const consultant=await this.api('session');
+      if(consultant.role!=='consultor')throw new Error('Não foi possível abrir o perfil de consultor.');
+      return consultant.profile;
+     }
+    }
+   }
    await user.getIdToken(true);
    if(matriz)await this.retainMatrizMasterSession(auth,user,d.role);
    return d.role==='preceptor'?{...d.profile,perfil:'preceptor'}:d.profile;
