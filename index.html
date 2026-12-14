@@ -1932,6 +1932,19 @@ atualizarSituacaoDiplomaEJA();
         <div id="consultant-access-pending"></div>
     </dialog>
 
+    <dialog id="consultant-access-confirmation" class="se7-exam-dialog" aria-labelledby="consultant-confirm-title" aria-describedby="consultant-confirm-description">
+        <h3 id="consultant-confirm-title"></h3>
+        <p id="consultant-confirm-description"></p>
+        <dl>
+            <div><dt>Solicitante</dt><dd id="consultant-confirm-name"></dd></div>
+            <div><dt>Perfil solicitado</dt><dd id="consultant-confirm-role"></dd></div>
+        </dl>
+        <form method="dialog" class="se7-consultant-request-actions">
+            <button class="consultant-button" value="cancel" autofocus>Cancelar</button>
+            <button class="consultant-button" id="consultant-confirm-action" value="confirm"></button>
+        </form>
+    </dialog>
+
     <dialog id="collaborator-list-modal" class="se7-exam-dialog se7-collaborator-dialog space-y-3" aria-labelledby="collaborator-list-title">
         <div class="se7-consultant-request-header">
             <h3 id="collaborator-list-title" class="font-bold">Colaboradores cadastrados</h3>
@@ -2926,6 +2939,25 @@ async function alternarBloqueioPortal(id){if(!usuarioMasterAtivo())return;const 
             } finally { consultaIndicadoresEmCurso = false; }
         }
 
+        function confirmarDecisaoAcessoConsultor(row, decision) {
+            const dialog = document.getElementById('consultant-access-confirmation');
+            const approve = decision === 'approve';
+            const action = document.getElementById('consultant-confirm-action');
+            document.getElementById('consultant-confirm-title').textContent = approve ? 'Aprovar acesso?' : 'Rejeitar solicitação?';
+            document.getElementById('consultant-confirm-description').textContent = approve
+                ? 'A aprovação libera o perfil solicitado para esta pessoa.'
+                : 'A solicitação será recusada e o perfil solicitado continuará sem acesso.';
+            document.getElementById('consultant-confirm-name').textContent = row.name;
+            document.getElementById('consultant-confirm-role').textContent = row.accessLabel || 'Consultor EJA';
+            action.textContent = approve ? 'Aprovar acesso' : 'Rejeitar solicitação';
+            action.className = 'consultant-button se7-consultant-request-' + decision;
+            dialog.returnValue = '';
+            dialog.showModal();
+            return new Promise(resolve => {
+                dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), {once:true});
+            });
+        }
+
         async function carregarPrimeirosAcessosConsultores(){
             if(!usuarioMasterAtivo())return;
             const list=document.getElementById('consultant-access-pending');
@@ -2976,18 +3008,22 @@ async function alternarBloqueioPortal(id){if(!usuarioMasterAtivo())return;const 
                     details.append(heading,data);
                     const actions=document.createElement('div');
                     actions.className='se7-consultant-request-actions';
-                    card.append(name,info,details,actions);
+                    const feedback = document.createElement('p');
+                    feedback.className = 'se7-consultant-request-feedback';
+                    feedback.setAttribute('role','alert');
+                    card.append(name,info,details,actions,feedback);
                     for(const [decision,label] of [['approve','Aprovar'],['reject','Rejeitar']]){
                         const button=document.createElement('button');
                         button.type='button';button.className='consultant-button se7-consultant-request-'+decision;button.textContent=label;
                         button.onclick=async()=>{
-                            if(!confirm(label+' a solicitação de '+row.name+'?'))return;
+                            if(!await confirmarDecisaoAcessoConsultor(row,decision))return;
+                            feedback.textContent = '';
                             for(const control of card.querySelectorAll('button'))control.disabled=true;
                             try{
                                 await SE7.api('eja-consultant-access-'+decision,{id:row.id});
                                 await carregarPrimeirosAcessosConsultores();
                             }catch(error){
-                                alert(error.message);
+                                feedback.textContent = 'Não foi possível processar a solicitação. ' + error.message;
                                 for(const control of card.querySelectorAll('button'))control.disabled=false;
                             }
                         };
