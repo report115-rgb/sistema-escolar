@@ -1,4 +1,6 @@
 import {acceptsNewStudents} from '../assets/se7-class-format.js';
+import {planEntry} from '../assets/se7-ingress-policy.js';
+import {assertStudent} from './polos.mjs';
 import {validId, validCPF} from './security.mjs';
 
 const fail = (status, message) => { throw Object.assign(new Error(message), {status}); };
@@ -9,11 +11,36 @@ const textFields = [
     'cep', 'endereco', 'numero', 'bairro', 'cidade', 'estado', 'poloName', 'fotoAluno'
 ];
 
+export async function singleExamOnlineClass(tx, db, courseId) {
+    const classes = await tx.get(db.collection('classes').where('courseId', '==', courseId));
+    const matching = classes.docs.filter(doc =>
+        [doc.data().code, doc.data().name].some(value => String(value || '').trim().toUpperCase() === 'EJA-PU-001'));
+    if (matching.length !== 1) fail(409, 'A turma online EJA-PU-001 precisa estar cadastrada uma única vez neste curso.');
+    return matching[0];
+}
+
+export async function reconcileSingleExamClass(db, studentId) {
+    const ref = db.collection('students').doc(validId(studentId));
+    return db.runTransaction(async tx => {
+        const student = (await tx.get(ref)).data();
+        if (!student?.courseId || student.partnerId || student.classId?.trim() ||
+            /^(cancelad[oa]|transferid[oa]|trancad[oa]|inativ[oa])$/i.test(String(student.status || '').trim())) return {};
+        const course = (await tx.get(db.collection('courses').doc(student.courseId))).data();
+        if (course?.ejaMode !== 'prova-unica') return {};
+        const group = await singleExamOnlineClass(tx, db, student.courseId);
+        const academicEntry = student.academicEntry?.state === 'awaiting_class'
+            ? planEntry({...student, classId: group.id}) : undefined;
+        const update = {classId: group.id, ...(academicEntry ? {academicEntry} : {})};
+        tx.update(ref, update);
+        return update;
+    });
+}
+
 export async function saveEjaEnrollment(db, body, user) {
-    if (user.role !== 'master') fail(403, 'Acesso restrito ao master.');
+    if (!['master', 'secretaria'].includes(user.role)) fail(403, 'Acesso restrito ao master e à secretaria.');
     const input = body.student || {};
     const courseId = validId(input.courseId);
-    const poloId = validId(input.poloId);
+    const poloId = input.poloId ? validId(input.poloId) : '';
     if (!input.fullname?.trim?.() || !input.email?.trim?.() || typeof input.cpf !== 'string' || !validCPF(input.cpf)) {
         fail(400, 'Informe nome, e-mail e CPF válido.');
     }
@@ -37,7 +64,15 @@ export async function saveEjaEnrollment(db, body, user) {
         const changingCourse = Boolean(old?.courseId && old.courseId !== courseId);
         const source = changingCourse ? (await tx.get(courses.doc(old.courseId))).data() : null;
         const transfer = changingCourse && (isEja(source) || isEja(course));
-        if (transfer !== (body.transfer === true) || !transfer && !isPresential(course)) {
+        const single = course.ejaMode === 'prova-unica';
+        if (user.role !== 'master') {
+            if (!single || transfer) fail(403, 'Acesso restrito ao master.');
+            if (editing) assertStudent(user, old);
+            assertStudent(user, data);
+        }
+        if (!single) validId(poloId);
+        if (old?.partnerId && single) fail(403, 'Matrícula vinculada a um parceiro.');
+        if (transfer !== (body.transfer === true) || !transfer && !isPresential(course) && !single) {
             fail(409, 'A modalidade da matrícula mudou. Reabra o cadastro.');
         }
         const transitionRef = db.collection('se7EjaFinancialTransitions').doc(ref.id);
@@ -57,7 +92,9 @@ export async function saveEjaEnrollment(db, body, user) {
         }
 
         let chosen;
-        if (isPresential(course)) {
+        if (single) {
+            chosen = await singleExamOnlineClass(tx, db, courseId);
+        } else if (isPresential(course)) {
             const candidates = await tx.get(classes.where('courseId', '==', courseId));
             const matching = candidates.docs.filter(doc => doc.data().poloId === poloId && !doc.data().autoOnline);
             const current = matching.find(doc => doc.id === old?.classId);
@@ -84,7 +121,7 @@ export async function saveEjaEnrollment(db, body, user) {
             }
         }
 
-        if(chosen.id!==old?.classId&&!acceptsNewStudents(chosen.data()))fail(409,'A turma está bloqueada para novas matrículas.');
+        if(!single&&chosen.id!==old?.classId&&!acceptsNewStudents(chosen.data()))fail(409,'A turma está bloqueada para novas matrículas.');
 
         if (isPresential(course) && chosen.id !== old?.classId) {
             // A shared document serializes admissions even when the roster is empty.

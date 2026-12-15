@@ -3713,7 +3713,7 @@ document.getElementById('input-inst-inep').value = data.inep || '';
 
             db.collection("courses").onSnapshot((snapshot) => {
                 courses = [];
-                snapshot.forEach(doc => courses.push({ id: doc.id, ...doc.data() }));matrizCursosCarregados=true;renderGestionStudentsTable();window.SE7StudentSheet?.refreshAcademic();
+                snapshot.forEach(doc => courses.push({ id: doc.id, ...doc.data() }));matrizCursosCarregados=true;void carregarAlunosSemTurma();renderGestionStudentsTable();window.SE7StudentSheet?.refreshAcademic();
                 renderTeachers(); renderCourses(); renderSubjectsManagement(); renderDropdowns(); window.SE7MatrizFinance?.refresh(); atualizarDisciplinasETurmasCalendario(); atualizarFiltrosGerenciarCalendarios();
             });
 
@@ -4834,7 +4834,18 @@ async function addSubjectToCourse() {
             window.SE7Consultants?.updateEnrollment();
             const courseId=document.getElementById('input-student-course').value,poloId=document.getElementById('input-student-polo')?.value,select=document.getElementById('input-student-class');if(!select)return;
             const editing=students.find(s=>s.id===document.getElementById('edit-student-id').value),previous=select.value,online=courses.some(c=>c.id===courseId&&c.ejaMode==='modular'&&c.modularDelivery!=='presencial');
-            const presencial=courses.some(c=>c.id===courseId&&c.ejaMode==='modular'&&c.modularDelivery==='presencial');select.replaceChildren(new Option(online?'Vínculo automático — EJA Modular Online':presencial?'Vínculo automático — turma presencial':'Selecione a turma...',''));
+            const presencial=courses.some(c=>c.id===courseId&&c.ejaMode==='modular'&&c.modularDelivery==='presencial');
+            const single=courses.some(c=>c.id===courseId&&c.ejaMode==='prova-unica');
+            const poloInput=document.getElementById('input-student-polo');
+            poloInput.required=!single||!usuarioMasterAtivo();
+            if(single){
+                select.replaceChildren(new Option('Vínculo automático — EJA-PU-001',''));
+                select.disabled=true;
+                select.closest('div').hidden=false;
+                window.SE7Polos?.studentRepairUI();
+                return;
+            }
+            select.replaceChildren(new Option(online?'Vínculo automático — EJA Modular Online':presencial?'Vínculo automático — turma presencial':'Selecione a turma...',''));
             const allowed=classes.filter(c=>(window.SE7ClassFormat.acceptsNewStudents(c)||editing?.classId===c.id)&&c.courseId===courseId&&((poloId&&c.poloId===poloId)||(usuarioMasterAtivo()&&editing?.classId===c.id))&&(!online||c.autoOnline===true));
             for(const c of allowed)select.add(new Option(c.name+' — '+(c.poloId?(window.SE7Polos?.name(c.poloId)||c.poloName||c.poloId):'Polo ainda não definido')+(c.poloId&&poloId&&c.poloId!==poloId?' (vínculo atual; escolha uma turma do polo selecionado)':''),c.id));
             const chosen=allowed.some(c=>c.id===previous)?previous:allowed.some(c=>c.id===editing?.classId)?editing.classId:!editing&&!online&&!presencial&&allowed.length===1?allowed[0].id:'';select.value=chosen;
@@ -4940,10 +4951,10 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
     const cpf = document.getElementById('cpfAluno').value.trim();
     const courseId = document.getElementById('input-student-course').value;
     let classId = document.getElementById('input-student-class').value;
-    const selectedCourse=courses.find(c=>c.id===courseId),online=selectedCourse?.ejaMode==='modular'&&selectedCourse.modularDelivery!=='presencial',presencial=selectedCourse?.ejaMode==='modular'&&selectedCourse.modularDelivery==='presencial';
-    if (!fullname || !email || !cpf || !courseId || (!online&&!presencial&&!classId)) return alert("Preencha todos os campos!");
+    const selectedCourse=courses.find(c=>c.id===courseId),online=selectedCourse?.ejaMode==='modular'&&selectedCourse.modularDelivery!=='presencial',presencial=selectedCourse?.ejaMode==='modular'&&selectedCourse.modularDelivery==='presencial',single=selectedCourse?.ejaMode==='prova-unica';
+    if (!fullname || !email || !cpf || !courseId || (!online&&!presencial&&!single&&!classId)) return alert("Preencha todos os campos!");
     if(online){try{const ensured=await SE7.api('class-online-ensure',{courseId,poloId:document.getElementById('input-student-polo').value});classId=ensured.id;const found=classes.find(c=>c.id===ensured.id);if(found)Object.assign(found,ensured);else classes.push(ensured);}catch(e){return alert('Não foi possível preparar o vínculo automático: '+e.message);}}
-    const chosenClass=classes.find(c=>c.id===classId);if(!presencial&&!chosenClass?.poloId)return alert('A turma atual ainda não tem polo. Use Corrigir somente o polo, depois vincule a turma em Sistema → Turmas.');if(!presencial&&chosenClass.poloId!==document.getElementById('input-student-polo').value)return alert('Escolha uma turma vinculada ao mesmo polo do aluno.');
+    const chosenClass=classes.find(c=>c.id===classId);if(!single&&!presencial&&!chosenClass?.poloId)return alert('A turma atual ainda não tem polo. Use Corrigir somente o polo, depois vincule a turma em Sistema → Turmas.');if(!single&&!presencial&&chosenClass.poloId!==document.getElementById('input-student-polo').value)return alert('Escolha uma turma vinculada ao mesmo polo do aluno.');
     if (!validarCPF(cpf)) return alert("CPF inválido!");
     if(document.getElementById('whatsapp-opt-in-aluno').checked){
         let telefone=document.getElementById('whatsappAluno').value.replace(/\D/g,'');
@@ -4955,7 +4966,8 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
 
     // Monta os dados básicos do aluno (sem a foto fixa aqui para tratar separadamente)
     const studentData = {
-        ...SE7Polos.studentValue(),fullname, legacyStudent:document.getElementById('student-legacy-profile').checked, 
+        ...(single&&usuarioMasterAtivo()&&!document.getElementById('input-student-polo').value
+            ? {poloId:'',poloName:''} : SE7Polos.studentValue()),fullname, legacyStudent:document.getElementById('student-legacy-profile').checked,
         dob: document.getElementById('dataNascimento').value,
         sexo: document.getElementById('sexoAluno').value,
         nacionalidade: document.getElementById('nacionalidadeAluno').value==='__outra__'?document.getElementById('nacionalidadeOutraAluno').value.trim():document.getElementById('nacionalidadeAluno').value, 
@@ -5000,7 +5012,7 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
             if(!usuarioMasterAtivo())return alert('A alteração de modalidade EJA exige autorização do Master para iniciar a revisão financeira.');
             if(!confirm('Alterar a modalidade acadêmica? As cobranças existentes no Asaas NÃO serão canceladas e nenhuma nova cobrança será autorizada. O financeiro ficará aguardando revisão e liberação manual.'))return;
         }
-        if(presencial||changeFinancialMode){
+        if(presencial||single||changeFinancialMode){
             await salvarMatriculaEja(changeFinancialMode, previousCourseId);
         }else{
             if(!usuarioMasterAtivo()){delete studentData.poloId;delete studentData.poloName;}
@@ -5030,8 +5042,8 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
         // No cadastro novo, se tiver foto temporária, salva; senão, salva vazia
         studentData.fotoAluno = (typeof fotoRostoBase64Temp !== 'undefined' && fotoRostoBase64Temp) ? fotoRostoBase64Temp : "";
 
-        if(!presencial){const cpfNumeros=cpf.replace(/\D/g,''),cpfMascara=cpfNumeros.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/,'$1.$2.$3-$4');const existentes=await Promise.all([...new Set([cpf,cpfNumeros,cpfMascara])].map(valor=>db.collection('students').where('poloId','==',studentData.poloId).where('cpf','==',valor).limit(1).get()));if(existentes.some(s=>!s.empty))return alert('Já existe um cadastro com este CPF neste polo. Abra o aluno em Gestão de Alunos e use Editar para concluir ou corrigir a matrícula, sem criar outro cadastro.');}
-        const docRef = presencial ? await salvarMatriculaEja() : await gravarVinculoTurma(db.collection("students").doc(),studentData,false);
+        if(!presencial&&!single){const cpfNumeros=cpf.replace(/\D/g,''),cpfMascara=cpfNumeros.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/,'$1.$2.$3-$4');const existentes=await Promise.all([...new Set([cpf,cpfNumeros,cpfMascara])].map(valor=>db.collection('students').where('poloId','==',studentData.poloId).where('cpf','==',valor).limit(1).get()));if(existentes.some(s=>!s.empty))return alert('Já existe um cadastro com este CPF neste polo. Abra o aluno em Gestão de Alunos e use Editar para concluir ou corrigir a matrícula, sem criar outro cadastro.');}
+        const docRef = presencial || single ? await salvarMatriculaEja() : await gravarVinculoTurma(db.collection("students").doc(),studentData,false);
         document.getElementById('edit-student-id').value=docRef.id;
         await SE7.api('prepare-student',{id:docRef.id,newEnrollment:true,...referral,...(ejaChoice?{ejaChoice}:{})});
         await SE7.api('whatsapp-consent',{id:docRef.id,optIn:document.getElementById('whatsapp-opt-in-aluno').checked});
@@ -6462,12 +6474,13 @@ async function salvarConfiguracaoProvaEJA(){const nome=document.getElementById('
     }
 
 // Função para buscar e exibir os alunos que estão sem turma cadastrada
+    const ejaClassRepairs = new Set();
     async function carregarAlunosSemTurma() {
         const painel = document.getElementById('painel-alunos-sem-turma');
         const lista = document.getElementById('lista-alunos-sem-turma');
         const contador = document.getElementById('contador-sem-turma');
         
-        if (!painel || !lista) return;
+        if (!painel || !lista || !matrizCursosCarregados) return;
 
         try {
             const snapshot = {forEach:fn=>students.forEach(s=>fn({id:s.id,data:()=>s}))};
@@ -6477,6 +6490,15 @@ async function salvarConfiguracaoProvaEJA(){const nome=document.getElementById('
                 const aluno = doc.data();
                 // Considera sem turma se o campo classId estiver vazio, nulo ou não existir
                 if ((!aluno.classId || aluno.classId.trim() === "") && !["Cancelado", "Transferido", "Trancado", "Inativo"].includes(aluno.status)) {
+                    if (courses.some(course => course.id === aluno.courseId && course.ejaMode === 'prova-unica')) {
+                        if (usuarioMasterAtivo() && !ejaClassRepairs.has(doc.id)) {
+                            ejaClassRepairs.add(doc.id);
+                            void SE7.api('eja-single-class-reconcile', {studentId:doc.id}).catch(error => {
+                                console.warn('Não foi possível vincular a turma online EJA:', error.message);
+                            });
+                        }
+                        return;
+                    }
                     semTurma.push({ id: doc.id, ...aluno });
                 }
             });

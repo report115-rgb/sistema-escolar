@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {saveEjaEnrollment} from '../server/eja-enrollment.mjs';
+import {saveEjaEnrollment,reconcileSingleExamClass} from '../server/eja-enrollment.mjs';
 
 function database(seed) {
     const rows = new Map(Object.entries(seed));
@@ -79,4 +79,30 @@ test('transferência só abre revisão após conseguir turma e preserva históri
     assert.deepEqual(db.rows.get('students/aluno').grades,{a:10});
     assert.equal(db.rows.get('se7AsaasInvoices/boleto').status,'PENDING');
     assert.equal(db.rows.get('se7EjaFinancialTransitions/aluno').billingAuthorized,false);
+});
+
+test('Prova Única usa a turma online existente mesmo com capacidade preenchida', async () => {
+    const db = database({...seed,
+        'classes/online':{courseId:'unica',code:'EJA-PU-001',capacity:1,enrollmentStatus:'closed'},
+        'students/ocupante':{courseId:'unica',classId:'online',status:'Ativo'}
+    });
+    const body = newStudent('52998224725');
+    Object.assign(body.student,{courseId:'unica',poloId:''});
+    const result = await saveEjaEnrollment(db,body,master);
+    assert.equal(db.rows.get('students/'+result.id).classId,'online');
+    assert.equal(db.rows.get('students/'+result.id).poloId,'');
+});
+
+test('repara a matrícula existente sem alterar pagamento e mantém outros fluxos', async () => {
+    const db = database({...seed,
+        'classes/online':{courseId:'unica',code:'EJA-PU-001'},
+        'students/aluno':{courseId:'unica',classId:'',status:'Ativo',paymentState:'paid'},
+        'students/parceiro':{courseId:'unica',partnerId:'p',classId:''},
+        'students/presencial':{courseId:'presencial',classId:''}
+    });
+    assert.deepEqual(await reconcileSingleExamClass(db,'aluno'),{classId:'online'});
+    assert.equal(db.rows.get('students/aluno').paymentState,'paid');
+    for (const id of ['aluno','parceiro','presencial']) {
+        assert.deepEqual(await reconcileSingleExamClass(db,id),{});
+    }
 });

@@ -8,7 +8,7 @@ import {consultantArtworkAction} from '../server/eja-consultant-artwork.mjs';
 import {needsEnrollmentPolo,enrollmentPoloIds,publicEnrollmentPolo} from '../server/public-enrollment-polo.mjs';
 import {consultantAction,consultantPreview,consultantCatalog,requestConsultantAccess,isConsultantEmployee,approvedLinkedConsultant,enrollmentReferral,writeReferral} from '../server/eja-consultants.mjs';
 import {partnerIdentity,partnerAction,partnerReferral,registerPartnerInvitation} from '../server/eja-partners.mjs';
-import {saveEjaEnrollment} from '../server/eja-enrollment.mjs';
+import {saveEjaEnrollment,singleExamOnlineClass,reconcileSingleExamClass} from '../server/eja-enrollment.mjs';
 import {getStorage} from 'firebase-admin/storage';
 import {createHash} from 'node:crypto';
 import {stepInternshipBilling,startInternshipBilling} from '../server/internship-billing.mjs';
@@ -208,7 +208,7 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
   const ref=db.collection('students').doc();const uid=studentUid(ref.id),idx=db.collection('se7CpfIndex').doc(cpfKey(s.cpf));
   await db.runTransaction(async tx=>{const d=await tx.get(idx);if(d.exists)fail(409,'Já existe um cadastro com este CPF. Solicite ajuda à instituição.');tx.set(idx,{studentId:ref.id,pending:true});});
   try{await auth.createUser({uid,email:alias(ref.id),password:initialPassword,displayName:s.fullname});await claims(auth,uid,{role:'aluno',studentId:ref.id,portalVersion:0});
-   const code=`MAT-${new Date().getFullYear()}-${ref.id.slice(-8).toUpperCase()}`;const enrollmentAt=new Date().toISOString();await db.runTransaction(async tx=>{const source=((!assisted||partnerAssisted)?await partnerReferral(db,tx,data,course.data(),partnerPlan):null)||await enrollmentReferral(db,tx,data,course.data().ejaMode==='prova-unica');if(partnerPlan)await reservePartnerCharges(tx,db,source.partnerId,ref.id,partnerPlan.schedule);tx.set(ref,{...s,...source,...(partnerPlan?{partnerFinance:{choice:partnerPlan.choice,billingType:partnerPlan.billingType,paymentState:'pending'},controleEJA:{apostilaAtiva:false,provaAtiva:false}}:{}),poloId:polo.id,poloName:polo.name,code,dob:s.birthDate,classId:'',status:'Ativo',documentos:{},attendance:{},enrollmentDate:enrollmentToday(),enrollmentRegisteredAt:enrollmentAt,academicEntry:{version:1,state:'awaiting_class',startDate:'',notTaken:[],planned:[]},se7AuthUid:uid,portalSessionVersion:0,createdAt:enrollmentAt,...(assisted?{portalMustChangePassword:true,portalTemporaryExpiresAt:new Date(Date.now()+86400000).toISOString()}: {})});writeReferral(tx,db,ref.id,source,s.fullname,enrollmentAt,ejaContract?.cashPaymentType==='PIX'?'pix':ejaContract?.paymentMode);});await idx.set({studentId:ref.id});if(!partnerPlan)await authorizeEnrollmentEmail(db,ref.id);const customToken=assisted?null:await auth.createCustomToken(uid,{role:'aluno',studentId:ref.id,portalVersion:0});if(ejaContract)await eja.initialize(db,ref.id,{...s,poloId:polo.id},ejaContract);if(!partnerPlan&&!ejaContract&&!isModular)await enrollmentAsaas.markNew(db,ref.id);try{if(!partnerPlan){await setConsent(db,ref.id,data.whatsappOptIn===true,{uid,role:'aluno'});await enrollmentNotifications(db,ref.id,{uid,role:'aluno'});}}catch{console.warn('SE7 WhatsApp: matrícula salva; notificação não concluída.');}return assisted?{student:{id:ref.id,code},temporaryPassword:initialPassword}:{customToken,ejaEnabled:!!ejaContract,student:{id:ref.id,...s,code}};
+   const code=`MAT-${new Date().getFullYear()}-${ref.id.slice(-8).toUpperCase()}`;const enrollmentAt=new Date().toISOString();await db.runTransaction(async tx=>{const group=!partnerPlan&&course.data().ejaMode==='prova-unica'?await singleExamOnlineClass(tx,db,course.id):null;const source=((!assisted||partnerAssisted)?await partnerReferral(db,tx,data,course.data(),partnerPlan):null)||await enrollmentReferral(db,tx,data,course.data().ejaMode==='prova-unica');if(partnerPlan)await reservePartnerCharges(tx,db,source.partnerId,ref.id,partnerPlan.schedule);tx.set(ref,{...s,...source,...(partnerPlan?{partnerFinance:{choice:partnerPlan.choice,billingType:partnerPlan.billingType,paymentState:'pending'},controleEJA:{apostilaAtiva:false,provaAtiva:false}}:{}),poloId:polo.id,poloName:polo.name,code,dob:s.birthDate,classId:group?.id||'',status:'Ativo',documentos:{},attendance:{},enrollmentDate:enrollmentToday(),enrollmentRegisteredAt:enrollmentAt,academicEntry:group?planEntry({courseId:course.id,classId:group.id,enrollmentDate:enrollmentToday()}):{version:1,state:'awaiting_class',startDate:'',notTaken:[],planned:[]},se7AuthUid:uid,portalSessionVersion:0,createdAt:enrollmentAt,...(assisted?{portalMustChangePassword:true,portalTemporaryExpiresAt:new Date(Date.now()+86400000).toISOString()}: {})});writeReferral(tx,db,ref.id,source,s.fullname,enrollmentAt,ejaContract?.cashPaymentType==='PIX'?'pix':ejaContract?.paymentMode);});await idx.set({studentId:ref.id});if(!partnerPlan)await authorizeEnrollmentEmail(db,ref.id);const customToken=assisted?null:await auth.createCustomToken(uid,{role:'aluno',studentId:ref.id,portalVersion:0});if(ejaContract)await eja.initialize(db,ref.id,{...s,poloId:polo.id},ejaContract);if(!partnerPlan&&!ejaContract&&!isModular)await enrollmentAsaas.markNew(db,ref.id);try{if(!partnerPlan){await setConsent(db,ref.id,data.whatsappOptIn===true,{uid,role:'aluno'});await enrollmentNotifications(db,ref.id,{uid,role:'aluno'});}}catch{console.warn('SE7 WhatsApp: matrícula salva; notificação não concluída.');}return assisted?{student:{id:ref.id,code},temporaryPassword:initialPassword}:{customToken,ejaEnabled:!!ejaContract,student:{id:ref.id,...s,code}};
   }catch(e){await auth.deleteUser(uid).catch(()=>{});await ref.delete().catch(()=>{});await db.collection('se7EjaReferrals').doc(ref.id).delete().catch(()=>{});await db.collection('se7EjaContracts').doc(ref.id).delete().catch(()=>{});await idx.delete();throw e;}
  }
  if(action==='eja-consultant-profile-options'||action==='eja-consultant-profile-enter'){
@@ -487,6 +487,10 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
  if(action==='course-save')return saveCourseConfiguration(db,b,u);
  if(action==='eja-financial-transition-review'){master(u);const studentId=validId(b.studentId);const [transition,student,invoices]=await Promise.all([db.collection('se7EjaFinancialTransitions').doc(studentId).get(),db.collection('students').doc(studentId).get(),db.collection('se7AsaasInvoices').where('studentId','==',studentId).limit(100).get()]);if(!transition.exists)fail(404,'Nenhuma revisão financeira registrada.');return {transition:transition.data(),student:student.exists?{fullname:student.data().fullname||student.data().name||'',courseId:student.data().courseId}:null,invoices:invoices.docs.map(doc=>({id:doc.id,amount:doc.data().value??doc.data().amount??null,status:doc.data().status||doc.data().paymentStatus||'Não informado',dueDate:doc.data().dueDate||'',description:doc.data().description||'',asaasId:doc.data().asaasId||doc.data().paymentId||''}))};}
  if(action==='eja-financial-transition-note'){master(u);const studentId=validId(b.studentId),note=String(b.note||'').trim();if(note.length>2000)fail(400,'Observação muito longa.');const ref=db.collection('se7EjaFinancialTransitions').doc(studentId),snap=await ref.get();if(!snap.exists||snap.data().status!=='awaiting_review')fail(409,'Revisão financeira não está pendente.');await ref.update({reviewNote:note,reviewedAt:new Date().toISOString(),reviewedBy:u.uid||u.email||'master'});return {saved:true};}
+ if(action==='eja-single-class-reconcile'){
+  if(u.role!=='master')fail(403,'Acesso restrito ao master.');
+  return reconcileSingleExamClass(db,b.studentId);
+ }
  if(action==='eja-enrollment-save')return saveEjaEnrollment(db,b,u);
  if(action==='class-admissions')return setClassAdmissions(db,validId(b.id),b.open,u);
  if(action==='class-save')return saveClass(db,{...b,id:b.id?validId(b.id):undefined,courseId:validId(b.courseId)},u);
@@ -567,7 +571,14 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
  if(action==='profile-save')return saveProfile(db,auth,b,u);
  if(action==='session'){
   if(u.role==='preceptor')return {role:u.role,profile:{...u.profile,uid:u.uid,preceptorId:u.preceptorId,mustChangePassword:u.mustChangePassword}};
-  if(u.role==='aluno')return {profile:{id:u.studentId,...publicStudent(u.student)},role:u.role};
+  if(u.role==='aluno'){
+   let update={};
+   if(!u.student.classId&&!u.student.partnerId){
+    try{update=await reconcileSingleExamClass(db,u.studentId);}
+    catch(error){if(error.status!==409)throw error;}
+   }
+   return {profile:{id:u.studentId,...publicStudent({...u.student,...update})},role:u.role};
+  }
   if(u.role==='master')await claims(auth,u.uid,{role:'master'});
   const account=await auth.getUser(u.uid);
   const ownProfile=await readProfile(db,u.uid);
