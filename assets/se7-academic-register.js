@@ -82,10 +82,9 @@
   const launch=$('academic-register-launch'),hint=$('academic-grade-launch-status');
   const grades=mode==='grades';
   const group=grades?classes.find(item=>item.id===classId):null;
-  const deadline=group?window.SE7ManualGrades?.status(academicCalendars,group.id):null;
-  hint.textContent=deadline?.blocked?'Lançamento manual encerrado após o simulado de '+date(deadline.deadline)+'. Use o Corretor de Provas.':'';
-  launch.querySelector('span').textContent=grades?'Lançar notas':'Lançar frequência';
-  launch.hidden=grades&&(!group||Boolean(deadline?.blocked));
+  hint.textContent=group?'As notas da prova são registradas pelo Corretor. Aqui você pode lançar ou editar a atividade em sala.':'';
+  launch.querySelector('span').textContent=grades?'Lançar ou editar atividades':'Lançar frequência';
+  launch.hidden=grades&&!group;
  }
  async function refresh(){
   const poloId=$('academic-register-polo').value,classId=$('academic-register-class').value,kind=mode,next=++revision;

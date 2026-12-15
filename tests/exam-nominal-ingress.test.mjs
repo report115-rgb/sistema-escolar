@@ -1,4 +1,5 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {nominalQuestions,printVersion,score,scanStart,dispatch,stageScan,commitScan} from '../server/exams.mjs';
+import {saveGradeWithEmail} from '../server/email.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {nominalQuestions,printVersion,score,scanStart,dispatch,stageScan,commitScan,resultDetail} from '../server/exams.mjs';
 const qs=['sus','socorros'].flatMap(id=>[1,2].map(n=>({id:id+n,subjectId:id,subjectName:id==='sus'?'Legislação do SUS':'Primeiros Socorros',text:id+n,options:['a','b','c','d','e'],correct:0,fixed:false})));
 const exam={id:'e',state:'final',revision:1,kind:'simulation',poloId:'p',courseId:'c',classId:'g',eventId:'sim',eventDate:'2026-12-19',semester:'2026/2',title:'Simulado',questions:qs};
 const lesson=(subject,dates)=>({poloId:'p',classId:'g',courseId:'c',semestre:'2026.2',eventType:'lesson',subject,dates});
@@ -6,7 +7,14 @@ const calendars=[lesson('Legislação do SUS',['2026-08-08','2026-08-15','2026-0
 const student={id:'s',fullname:'Aluna Teste',status:'Ativa',poloId:'p',classId:'g',courseId:'c',enrollmentDate:'2026-10-16'};
 test('ingresso tardio inclui somente disciplinas elegíveis; fronteira da segunda aula e calendário fora de ordem',()=>{const result=nominalQuestions(exam,student,calendars);assert.deepEqual(result.questions.map(q=>q.subjectId),['socorros','socorros']);assert.equal(result.eligibility.excluded[0].id,'sus');for(const date of ['2026-08-09','2026-08-15'])assert.equal(nominalQuestions(exam,{...student,enrollmentDate:date},calendars).questions.length,4);assert.equal(nominalQuestions(exam,{...student,enrollmentDate:'2026-08-16'},calendars).questions.length,2);assert.equal(nominalQuestions(exam,{...student,enrollmentDate:'2026-01-01'},calendars.map(c=>({...c,dates:[...c.dates].reverse()}))).questions.length,4);});
 test('dados incompletos e ausência de disciplinas não produzem prova indevida',()=>{for(const date of ['', '2026-02-31','2026-12-20'])assert.throws(()=>nominalQuestions(exam,{...student,enrollmentDate:date},calendars),e=>e.status===409);assert.throws(()=>nominalQuestions(exam,student,calendars.slice(1)),/calendário da disciplina/);assert.throws(()=>nominalQuestions(exam,student,calendars.map(c=>({...c,poloId:'outro'}))),/calendário/);assert.deepEqual(nominalQuestions({...exam,kind:'single'},student,[]).questions,qs);});
-function fixture(){const data=new Map([['se7Exams/e',structuredClone(exam)],['students/s',structuredClone(student)],['academicCalendars/sim',{classId:'g',dates:['2026-12-19']}],...calendars.map((c,i)=>['academicCalendars/l'+i,c])]);let auto=0;const snap=p=>({id:p.split('/').at(-1),exists:data.has(p),data:()=>data.get(p)});const doc=p=>({id:p.split('/').at(-1),get:async()=>snap(p),set:async d=>data.set(p,d),update:async d=>data.set(p,{...data.get(p),...d}),collection:n=>collection(p+'/'+n)});const collection=(n,filters=[])=>({doc:id=>doc(n+'/'+(id||'a'+(++auto))),add:async d=>data.set(n+'/a'+(++auto),d),where:(k,op,v)=>collection(n,[...filters,[k,v]]),get:async()=>({docs:[...data].filter(([p,d])=>p.startsWith(n+'/')&&filters.every(([k,v])=>d[k]===v)).map(([p])=>snap(p))})});return {data,collection,runTransaction:async fn=>fn({get:r=>r.get(),set:(r,d)=>r.set(d),create:(r,d)=>r.set(d),update:(r,d)=>r.update(d)})};}
+function fixture(){const data=new Map([['se7Exams/e',structuredClone(exam)],['students/s',structuredClone(student)],['academicCalendars/sim',{classId:'g',dates:['2026-12-19']}],...calendars.map((c,i)=>['academicCalendars/l'+i,c])]);let auto=0;const snap=p=>({id:p.split('/').at(-1),exists:data.has(p),data:()=>data.get(p)});const doc=p=>({id:p.split('/').at(-1),get:async()=>snap(p),set:async d=>data.set(p,d),update:async d=>{
+ const value={...data.get(p)};
+ for(const [key,change] of Object.entries(d)){
+  if(key.startsWith('grades.'))value.grades={...value.grades,[key.slice(7)]:change};
+  else value[key]=change;
+ }
+ data.set(p,value);
+},collection:n=>collection(p+'/'+n)});const collection=(n,filters=[])=>({doc:id=>doc(n+'/'+(id||'a'+(++auto))),add:async d=>data.set(n+'/a'+(++auto),d),where:(k,op,v)=>collection(n,[...filters,[k,v]]),get:async()=>({docs:[...data].filter(([p,d])=>p.startsWith(n+'/')&&filters.every(([k,v])=>d[k]===v)).map(([p])=>snap(p))})});return {data,collection,runTransaction:async fn=>fn({get:r=>r.get(),set:(r,d)=>r.set(d),create:(r,d)=>r.set(d),update:(r,d)=>r.update(d)})};}
 test('versão persistida e QR conservam questões, cartão e gabarito após alteração do calendário',async t=>{t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-19T11:00:00Z')});const db=fixture(),u={role:'master',uid:'m'},first=await printVersion(db,{examId:'e',studentId:'s'},u),v=first.version;assert.equal(v.questions.length,2);assert(v.questions.every(q=>q.correct===undefined));const stored=db.data.get('se7ExamVersions/'+v.id);assert.equal(stored.eligibility.excluded[0].id,'sus');assert.deepEqual(Object.keys(score(stored.questions,stored.questions.map(q=>({type:'single',choice:q.correct})))),['socorros']);const realNow=Date.now;try{Date.now=()=>Date.parse('2026-12-19T12:00:00Z');const scan=await scanStart(db,{qr:'SE7:EXAM:1:'+v.token+':CARD'},u);assert.equal(scan.count,2);assert(scan.subjects.every(s=>s==='Primeiros Socorros'));}finally{Date.now=realNow;}db.data.get('academicCalendars/l0').description='Descrição atualizada';const reprint=await printVersion(db,{examId:'e',studentId:'s'},u);assert.equal(reprint.version.id,v.id);assert.equal(reprint.version.questions.length,2);assert.equal(reprint.version.token,v.token);db.data.get('academicCalendars/sim').dates=[];await assert.rejects(printVersion(db,{examId:'e',studentId:'s'},u),/Data do calendário alterada/);});
 
 test('reprovação por falta exclui disciplina; cartão antigo bloqueado e versão atual contém apenas elegíveis',async t=>{t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-19T11:00:00Z')});const db=fixture(),u={role:'master',uid:'m'};db.data.get('students/s').enrollmentDate='2026-01-01';const before=await printVersion(db,{examId:'e',studentId:'s'},u);assert.equal(before.version.questions.length,4);db.data.get('students/s').attendance={'2026-08-08':{status:'Falta'},'2026-08-15':{status:'Falta',justified:true}};await assert.rejects(printVersion(db,{examId:'e',studentId:'s'},u),/elegibilidade/);const current=await printVersion(db,{examId:'e',studentId:'s',newVersion:true},u);assert.equal(current.version.questions.length,2);assert.notEqual(current.version.id,before.version.id);assert(current.version.questions.every(q=>q.subjectId==='socorros'));assert.equal(current.version.eligibility.excluded[0].reason,'Reprovado por falta');await assert.rejects(scanStart(db,{qr:'SE7:EXAM:1:'+before.version.token+':CARD'},u),/reprovada por falta/);db.data.get('students/s').attendance['2026-08-15'].status='Presente';const restored=await printVersion(db,{examId:'e',studentId:'s',newVersion:true},u);assert.equal(restored.version.questions.length,4);});
@@ -47,6 +55,26 @@ test('Direção autoriza as disciplinas cursadas, substitui cartão parcial e co
  assert.equal(retry.activityGrades.sus,4.25);
  assert.equal(db.data.get('students/s').grades.sus.avaliacao,'5');
  assert.deepEqual(db.data.get('students/s').attendance,attendance);
+ const image='data:image/jpeg;base64,ZmFrZQ==';
+ const owner={role:'aluno',studentId:'s'};
+ assert.equal((await resultDetail(db,{id:version.id},owner)).image,image);
+ await assert.rejects(resultDetail(db,{id:version.id},{...owner,studentId:'outra'}),/outro aluno/);
+ const second=await stageScan(db,{qr:'SE7:EXAM:1:'+version.token+':CARD',image:'data:image/jpeg;base64,YQ==',
+  answers:stored.questions.map(()=>({type:'blank'}))},master);
+ assert.equal(second.existing,true);
+ await assert.rejects(commitScan(db,{planId:second.planId,replaceGrades:true,reason:'Segunda correção'},master),/permanente/);
+ db.data.set('teachers/prof',{courseId:'c',fullname:'Docente'});
+ db.data.set('courses/c',{subjects:[{id:'sus',name:'Legislação do SUS'}]});
+ db.data.get('academicCalendars/sim').eventType='simulation';
+ t.mock.timers.setTime(Date.parse('2026-12-20T11:00:00Z'));
+ const edited=await saveGradeWithEmail(db,{studentId:'s',subjectId:'sus',teacherId:'prof',activityOnly:true,
+  grade:{atividade:'3,5',avaliacao:'0',final:'0'}},secretaria);
+ assert.equal(edited.grade.atividade,'3.5');
+ assert.equal(edited.grade.avaliacao,'5');
+ assert.equal(edited.grade.final,'8.5');
+ assert.equal(edited.grade.examVersionId,version.id);
+ assert.equal((await resultDetail(db,{id:version.id},owner)).image,image);
+
 });
 
 test('matrícula anterior a 2026/1 sai da lista e não permite impressão ou correção',async t=>{

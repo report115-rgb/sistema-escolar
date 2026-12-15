@@ -5455,10 +5455,9 @@ async function saveAttendance() {
             const list = document.getElementById('student-grade-list');
             if(!list) return;
             list.innerHTML = '';
-            const manual=window.SE7ManualGrades?.status(academicCalendars,classId);if(manual?.blocked){list.textContent='Lançamento manual encerrado após o simulado de '+manual.deadline.split('-').reverse().join('/')+'. Utilize a correção de avaliações. As notas continuam disponíveis na ficha do aluno.';return;}
             if(!document.getElementById('grade-teacher-select').value){list.textContent='Selecione o professor responsável para lançar ou editar notas.';return;}
             students
-        .filter(s => s.classId == classId && s.status === "Ativo" && s.legacyStudent !== true)
+        .filter(s => s.classId == classId && ['Ativo','Ativa'].includes(s.status) && s.legacyStudent !== true)
         .sort((a, b) => a.fullname.localeCompare(b.fullname))
         .forEach(s => {
                 const notasAluno = (s.grades && s.grades[subjectSelect]) ? s.grades[subjectSelect] : { atividade: '', avaliacao: '', final: '', salvo: false };
@@ -5471,17 +5470,17 @@ async function saveAttendance() {
                             ${s.fullname} <br><span class="text-[10px] text-gray-400">(${s.code})</span>
                         </div>
                         <div class="col-span-2 text-center">
-                            <input type="number" placeholder="0 a 5" min="0" max="5" step="0.5" value="${notasAluno.atividade}" ${readonlyAttr} oninput="calcularNotaFinalAluno('${s.id}')" id="grade_ativ_${s.id}" class="w-full px-2 py-1.5 text-center rounded border text-xs ${bgClass} dark:border-slate-700">
+                            <input type="number" placeholder="0 a 5" min="0" max="5" step="0.01" value="${notasAluno.atividade}" ${readonlyAttr} oninput="calcularNotaFinalAluno('${s.id}')" id="grade_ativ_${s.id}" class="w-full px-2 py-1.5 text-center rounded border text-xs ${bgClass} dark:border-slate-700">
                         </div>
                         <div class="col-span-2 text-center">
-                            <input type="number" placeholder="0 a 5" min="0" max="5" step="0.5" value="${notasAluno.avaliacao}" ${readonlyAttr} oninput="calcularNotaFinalAluno('${s.id}')" id="grade_aval_${s.id}" class="w-full px-2 py-1.5 text-center rounded border text-xs ${bgClass} dark:border-slate-700">
+                            <input type="number" placeholder="—" value="${notasAluno.avaliacao??''}" readonly id="grade_aval_${s.id}" class="w-full px-2 py-1.5 text-center rounded border text-xs ${bgClass} dark:border-slate-700">
                         </div>
                         <div class="col-span-2 text-center">
                             <input type="text" readonly placeholder="0 a 10" value="${notasAluno.final}" id="grade_final_${s.id}" class="w-full px-2 py-1.5 text-center rounded border text-xs font-bold bg-gray-100 dark:bg-slate-900 text-blue-600 dark:text-blue-400 dark:border-slate-700">
                         </div>
                         <div class="col-span-2 text-right space-x-1" id="action_btn_container_${s.id}">
                             ${notasAluno.salvo ? `
-                                <button type="button" onclick="habilitarEdicaoNota('${s.id}')" class="px-2 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded font-semibold shadow text-[10px]">Editar Nota</button><button type="button" onclick="excluirNotaAluno('${s.id}')" class="px-2 py-1 bg-red-600 text-white rounded text-[10px]">Excluir nota</button>
+                                <button type="button" onclick="habilitarEdicaoNota('${s.id}')" class="px-2 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded font-semibold text-xs">Editar atividade</button>
                             ` : `
                                 <button type="button" onclick="salvarNotaIndividualAluno('${s.id}')" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-semibold shadow text-[10px]">Salvar</button>
                             `}
@@ -5490,29 +5489,25 @@ async function saveAttendance() {
             });
         }
 
-        async function excluirNotaAluno(studentId){const subjectId=document.getElementById('grade-subject-select').value;if(!subjectId)return;if(!confirm('Excluir a nota desta disciplina? Ela será removida da ficha e do portal do aluno.'))return;try{await SE7.api('email-delete-grade',{studentId,subjectId});const aluno=students.find(s=>s.id===studentId);if(aluno?.grades)delete aluno.grades[subjectId];renderGradeList();alert('Nota excluída com sucesso.');}catch(e){alert(e.message);}}
-
-        // Soma direta: Atividade (0 a 5) + Avaliação (0 a 5) = Nota Final (0 a 10)
         function calcularNotaFinalAluno(studentId) {
-            const ativ = parseFloat(document.getElementById(`grade_ativ_${studentId}`).value) || 0;
-            const aval = parseFloat(document.getElementById(`grade_aval_${studentId}`).value) || 0;
-            const final = (ativ + aval).toFixed(1);
-            document.getElementById(`grade_final_${studentId}`).value = final;
+            const activity = document.getElementById('grade_ativ_'+studentId).value;
+            const exam = document.getElementById('grade_aval_'+studentId).value;
+            document.getElementById('grade_final_'+studentId).value =
+                activity !== '' && exam !== '' ? (Number(activity)+Number(exam)).toFixed(2) : '';
         }
 
-        // Habilita os campos para edição
         function habilitarEdicaoNota(studentId) {
-            document.getElementById(`grade_ativ_${studentId}`).removeAttribute('readonly');
-            document.getElementById(`grade_ativ_${studentId}`).removeAttribute('disabled');
-            document.getElementById(`grade_ativ_${studentId}`).classList.remove('bg-gray-100', 'text-gray-500');
-            
-            document.getElementById(`grade_aval_${studentId}`).removeAttribute('readonly');
-            document.getElementById(`grade_aval_${studentId}`).removeAttribute('disabled');
-            document.getElementById(`grade_aval_${studentId}`).classList.remove('bg-gray-100', 'text-gray-500');
-
-            // Troca o botão da linha para o botão de "Salvar" atualizado
-            const btnContainer = document.getElementById(`action_btn_container_${studentId}`);
-            btnContainer.innerHTML = `<button type="button" onclick="salvarNotaIndividualAluno('${studentId}')" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-semibold shadow text-[10px]">Salvar</button><button type="button" onclick="excluirNotaAluno('${studentId}')" class="px-2 py-1 bg-red-600 text-white rounded text-[10px]">Excluir nota</button>`;
+            const field=document.getElementById('grade_ativ_'+studentId);
+            field.readOnly=false;
+            field.disabled=false;
+            field.classList.remove('bg-gray-100','dark:bg-slate-900','text-gray-500');
+            const save=document.createElement('button');
+            save.type='button';
+            save.className='px-2 py-1 bg-emerald-600 text-white rounded font-semibold text-xs';
+            save.textContent='Salvar atividade';
+            save.onclick=()=>salvarNotaIndividualAluno(studentId);
+            document.getElementById('action_btn_container_'+studentId).replaceChildren(save);
+            field.focus();
         }
 
         // Salva a nota individual de um aluno específico ao clicar no botão "Salvar" da linha
@@ -5522,24 +5517,14 @@ async function saveAttendance() {
             if (!subjectId) return alert("Selecione a disciplina!");
             const teacherId=document.getElementById('grade-teacher-select').value;if(!teacherId)return alert('Selecione o professor responsável.');
 
-            const ativ = document.getElementById(`grade_ativ_${studentId}`).value;
-            const aval = document.getElementById(`grade_aval_${studentId}`).value;
-            const final = document.getElementById(`grade_final_${studentId}`).value;
-
+            const ativ = document.getElementById('grade_ativ_'+studentId).value;
             const aluno = students.find(s => s.id === studentId);
             if (!aluno) return;
 
-            const gradeToSave = {
-                atividade: ativ,
-                avaliacao: aval,
-                final: final,
-                salvo: true
-            };
-
             try {
-                const saved = await SE7.api('email-save-grade',{studentId,subjectId,teacherId,grade:gradeToSave});
+                const saved = await SE7.api('email-save-grade',{studentId,subjectId,teacherId,activityOnly:true,grade:{atividade:ativ}});
                 if(!aluno.grades) aluno.grades={};
-                aluno.grades[subjectId]={...gradeToSave,teacherId,teacherName:teachers.find(t=>t.id===teacherId)?.fullname||''};
+                aluno.grades[subjectId]=saved.grade;
                 void SE7Email.consume(saved.emailJobs||[]);
                 if(saved.emailWarning) SE7Email.warning(saved.emailWarning);
                 registrarLogAuditoria(`Salvou a nota do aluno ${aluno.fullname} na disciplina ID ${subjectId}`, "Notas");
@@ -6857,10 +6842,10 @@ function escutarRegistrosPontoManual() {
 <script src="/assets/se7-enrollment-contract.js?v=20261019-2"></script>
 <script src="/assets/se7-academic-documents.js?v=documentos-20261020-7"></script><script src="/assets/se7-template-editor.js?v=filtro-alunos-20261021-1"></script><script src="/assets/se7-diploma.js?v=inscricoes-organizadas-20261022"></script>
 <link rel="stylesheet" href="/assets/se7-exams.css?v=painel-correcao">
-<script src="/assets/vendor/pdf-lib.min.js"></script><script src="/assets/vendor/fontkit.umd.min.js"></script><script src="/assets/vendor/jsQR.js"></script><script src="/assets/vendor/qrcode.js"></script><script src="/assets/se7-exam-omr.js"></script><script src="/assets/se7-exam-pdf.js?v=paginacao-2"></script><script src="/assets/se7-exam-calendar.js?v=impressao-20261215" type="module"></script><script src="/assets/se7-material-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-materials.js?v=nav-selection-6"></script><script src="/assets/se7-exams.js?v=painel-correcao"></script>
+<script src="/assets/vendor/pdf-lib.min.js"></script><script src="/assets/vendor/fontkit.umd.min.js"></script><script src="/assets/vendor/jsQR.js"></script><script src="/assets/vendor/qrcode.js"></script><script src="/assets/se7-exam-omr.js"></script><script src="/assets/se7-exam-pdf.js?v=paginacao-2"></script><script src="/assets/se7-exam-calendar.js?v=impressao-20261215" type="module"></script><script src="/assets/se7-material-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-materials.js?v=nav-selection-6"></script><script src="/assets/se7-exams.js?v=prova-preservada"></script>
 <link rel="stylesheet" href="/assets/se7-student-sheet.css?v=senha-laranja-2"><script src="/assets/se7-student-sheet.js?v=frequencia-regra-4"></script>
-<script src="/assets/se7-academic-entry.js?v=lancamento-notas"></script>
-<script src="/assets/se7-academic-register.js?v=lancamento-notas"></script>
+<script src="/assets/se7-academic-entry.js?v=editar-atividade"></script>
+<script src="/assets/se7-academic-register.js?v=editar-atividade"></script>
 <script src="/assets/se7-enrollment-auto.js"></script>
 <script type="module" src="/assets/se7-ingress-policy.js"></script><script src="/assets/se7-ingress.js"></script>
 <script src="/assets/se7-motion.js"></script>

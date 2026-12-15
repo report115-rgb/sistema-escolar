@@ -9,6 +9,11 @@ async function analyze(){status.textContent='Lendo marcações…';const read=SE
 const answers=E('p','Respostas: '+read.answers.map((a,i)=>(i+1)+': '+(a.type==='single'?'ABCDE'[a.choice]:a.type==='blank'?'—':a.type==='multiple'?'Múltipla':'Conferir')).join(' · '));area.append(answers);
 const formatScores=scores=>Object.values(scores).map(x=>x.name+': '+Number(x.grade).toFixed(2)+' / 5 ('+x.correct+'/'+x.total+')').join(' • ');
 area.append(E('p',preview.scores?formatScores(preview.scores):'Notas calculadas após a conferência'));
+if(preview.existing){
+ status.textContent='Cartão já corrigido. Para ajustar a atividade, abra Notas e Frequências no Matriz.';
+ area.append(button('Ler próximo cartão',resume));
+ return;
+}
 const activityPanel=E('fieldset');
 activityPanel.className='scan-activities';
 activityPanel.append(E('legend','Nota de atividades em sala'),E('p','Informe a nota de cada disciplina, de 0 a 5.'));

@@ -15,7 +15,7 @@
   const fields=[];
   if(grades){
    const course=document.getElementById('grade-course-select'),gradeClass=document.getElementById('grade-class-select');
-   if(!group||window.SE7ManualGrades?.status(academicCalendars,group.id).blocked||
+   if(!group||
       !Array.from(course.options).some(option=>option.value===group.courseId))return;
    course.value=group.courseId;
    filterTurmasByGradeCourse();
@@ -27,7 +27,7 @@
    gradeClass.disabled=true;
   }
   active={panel,parent,next:panel.nextSibling,fields};
-  title.textContent=grades?'Lançamento de notas':'Lançamento de frequência';
+  title.textContent=grades?'Notas de atividades em sala':'Lançamento de frequência';
   body.replaceChildren(panel);
   body.scrollTop=0;
   lock={html:document.documentElement.style.overflow,body:document.body.style.overflow};
