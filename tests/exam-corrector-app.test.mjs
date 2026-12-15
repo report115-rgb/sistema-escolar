@@ -7,7 +7,7 @@ import {setImmediate} from 'node:timers/promises';
 test('corretor inicia uma câmera e exige confirmação mesmo quando a leitura é clara',async()=>{
  class Element {
   children=[];
-  style={};
+  classList={add(){},remove(){}};
   readyState=2;
   videoWidth=1000;
   videoHeight=1414;
