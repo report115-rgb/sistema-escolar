@@ -231,7 +231,7 @@
 <script type="module" src="/assets/se7-audit-ui.js?v=1"></script>
 <script src="/assets/se7-read-policy.js" defer></script>
 <script src="/assets/se7-polos.js?v=sistema-icones-1" defer></script>
-<link rel="stylesheet" href="assets/se7-eja.css?v=barras-zebradas-20261024"><script defer src="assets/se7-eja-admin.js?v=eja-progresso-20261024"></script><link rel="stylesheet" href="/assets/se7-account-menu.css?v=cadastro-compacto-1">
+<link rel="stylesheet" href="assets/se7-eja.css?v=barras-zebradas-20261024"><script defer src="assets/se7-eja-admin.js?v=modais-revisados"></script><link rel="stylesheet" href="/assets/se7-account-menu.css?v=cadastro-compacto-1">
 <style>
 .se7-email-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem;width:min(100%,29rem)}
 .se7-matriz .se7-email-actions .se7-primary-button{min-width:0;min-height:44px;padding:.375rem .35rem;gap:.375rem;text-align:center;white-space:normal;line-height:1.2}
@@ -274,7 +274,7 @@
 <link rel="stylesheet" href="/assets/se7-consultants.css?v=lista-1">
 <script src="/assets/se7-consultant-artwork.js?v=envio-2" defer></script>
 <script src="/assets/se7-consultants.js?v=lista-1" defer></script>
-    <link rel="stylesheet" href="/assets/se7-matriz-mobile.css?v=modais-eja">
+    <link rel="stylesheet" href="/assets/se7-matriz-mobile.css?v=modais-eja-2">
     <script src="/assets/se7-matriz-mobile.js?v=matriz-se7-1" defer></script>
     <script src="/assets/se7-matriz-push.js?v=consultor-1" defer></script>
 </head>
@@ -806,11 +806,20 @@
 <div class="flex flex-wrap gap-2"><button type="button" onclick="se7GestaoModularAbrir('materiais')" class="px-4 py-2 rounded-lg bg-teal-700 text-white">Apostilas e videoaulas</button><button type="button" onclick="se7GestaoModularAbrir('avaliacoes')" class="px-4 py-2 rounded-lg bg-indigo-700 text-white">Avaliações modulares</button><button type="button" onclick="se7GestaoModularAbrir('plano-financeiro')" class="px-4 py-2 rounded-lg bg-cyan-700 text-white">Plano financeiro do aluno</button><button type="button" onclick="se7GestaoModularAbrir('financeiro')" class="px-4 py-2 rounded-lg bg-emerald-700 text-white">Valores e mensalidades</button><button type="button" onclick="se7GestaoModularAbrir('diagnostico')" class="px-4 py-2 rounded-lg bg-slate-700 text-white">Verificar preparação</button><button type="button" onclick="se7GestaoModularAbrir('simulador')" class="px-4 py-2 rounded-lg bg-blue-700 text-white">Simular AVA</button></div>
 <p id="se7-gestao-modular-aviso" class="text-xs text-gray-500">Selecione um curso para começar.</p></section></div><div id="subeja-prova" class="subeja-content space-y-4" style="display:none">
  <section class="bg-gray-50 dark:bg-slate-900 p-5 rounded-xl border border-gray-200 dark:border-slate-700 space-y-4">
- <div class="flex flex-wrap justify-between gap-3 items-center border-b border-gray-200 dark:border-slate-700 pb-4">
- <div><h4 class="font-bold text-base text-blue-600 dark:text-blue-400">Prova Online &amp; Status</h4><p class="text-xs text-gray-500 dark:text-slate-400 mt-1">Gerencie as disciplinas e os gabaritos da avaliação EJA.</p></div>
- <div class="flex gap-2 items-center"><span class="text-xs font-semibold" id="lbl-status-prova">Status: Desativada</span>
- <label class="relative inline-flex items-center cursor-pointer"><input type="checkbox" id="switch-ativar-prova-eja" onchange="alternarAtivacaoProvaEJA(this)" class="sr-only peer"><div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 w-11 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div></label></div></div>
- <div class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 dark:border-slate-700 pt-4"><div><h5 class="font-bold text-sm">Provas cadastradas</h5><p class="text-xs text-gray-500 dark:text-slate-400">As questões ficam ocultas até clicar em Ver prova.</p></div><div class="flex flex-wrap gap-2 items-center"><button type="button" onclick="ejaAbrirRegras()" style="background:#334155;color:#fff;border:1px solid #475569;min-height:40px;padding:10px 16px;border-radius:9px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;box-shadow:0 2px 6px #0003" class="text-xs font-bold hover:bg-slate-600"><i class="fa-solid fa-book-open mr-1"></i>Ver regras gerais</button><button type="button" onclick="ejaAbrirCadastro()" class="px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow"><i class="fa-solid fa-plus mr-1"></i>Cadastrar nova prova</button></div></div>
+ <div class="se7-eja-assessment-state">
+  <div><h4>Prova online</h4><span id="lbl-status-prova">Status: Desativada</span></div>
+  <label class="se7-eja-assessment-switch">
+   <input type="checkbox" id="switch-ativar-prova-eja" role="switch" aria-label="Ativar prova online" onchange="alternarAtivacaoProvaEJA(this)">
+   <span aria-hidden="true"></span>
+  </label>
+ </div>
+ <div class="se7-eja-assessment-tools">
+  <h5>Provas cadastradas</h5>
+  <div>
+   <button type="button" class="se7-eja-rules-action" onclick="ejaAbrirRegras()"><i class="fa-solid fa-book-open" aria-hidden="true"></i> Regras gerais</button>
+   <button type="button" class="se7-eja-create-action" onclick="ejaAbrirCadastro()"><i class="fa-solid fa-plus" aria-hidden="true"></i> Nova prova</button>
+  </div>
+ </div>
  <div id="lista-provas-eja" class="space-y-2"></div>
  </section>
  <dialog id="eja-modal-regras" class="eja-modal-prova"><div class="eja-modal-head"><div><h3 class="text-base font-bold">Instruções gerais da prova</h3><p class="text-xs opacity-70">Texto apresentado ao aluno antes do início da avaliação.</p></div><button type="button" onclick="document.getElementById('eja-modal-regras').close()" class="eja-modal-close" aria-label="Fechar">×</button></div><div class="eja-modal-body"><textarea id="input-eja-instrucoes" rows="20" class="eja-prova-input w-full" style="white-space:pre-wrap;line-height:1.65;resize:vertical" readonly></textarea></div><div class="eja-modal-footer"><button type="button" onclick="document.getElementById('eja-modal-regras').close()" class="px-4 py-2 rounded-lg border border-slate-500">Fechar</button><div class="flex items-center gap-2 ml-auto"><button type="button" id="eja-regras-editar" onclick="ejaEditarRegras()" class="px-4 py-2 rounded-lg bg-blue-600 text-white">Editar</button><button type="button" id="eja-regras-salvar" onclick="ejaSalvarInstrucoes()" class="px-4 py-2 rounded-lg bg-emerald-600 text-white" hidden>Salvar alterações</button></div></div></dialog><dialog id="eja-modal-cadastro" class="eja-modal-prova"><div class="eja-modal-head"><div><h3 class="text-base font-bold">Cadastrar nova prova</h3><p class="text-xs opacity-70">Informe a disciplina e cadastre cinco questões.</p></div><button type="button" onclick="document.getElementById('eja-modal-cadastro').close()" aria-label="Fechar" class="eja-modal-close">×</button></div>
