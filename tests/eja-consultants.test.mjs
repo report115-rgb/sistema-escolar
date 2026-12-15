@@ -51,10 +51,10 @@ test('boleto libera R$ 100 por confirmação, com reserva, repetição e repasse
  assert.equal(two.cents,10000);
  assert.equal((await call(db,consultant,'dashboard')).rows[0].status,'2 parcelas pagas');
  await assert.rejects(call(db,consultant,'payout-save',{id:one.id,receipt:'ABC'}),{status:403});
- assert.deepEqual(await call(db,financeUser,'payout-save',{id:one.id,receipt:'PIX123'}),{ok:true});
- assert.deepEqual(await call(db,financeUser,'payout-save',{id:one.id,receipt:'PIX123'}),{ok:true});
+ assert.deepEqual(await call(db,financeUser,'payout-save',{id:one.id,paymentDate:'2026-12-02'}),{ok:true});
+ assert.deepEqual(await call(db,financeUser,'payout-save',{id:one.id,paymentDate:'2026-12-02'}),{ok:true});
  await payment(db,2,false);
- await assert.rejects(call(db,financeUser,'payout-save',{id:two.id,receipt:'PIX124'}),{status:409});
+ await assert.rejects(call(db,financeUser,'payout-save',{id:two.id,paymentDate:'2026-12-02'}),{status:409});
  await call(db,masterUser,'request-cancel',{id:two.id});
  assert.equal(db.data.get('se7EjaReferrals/student-a').allocations[2],undefined);
 });
@@ -267,12 +267,12 @@ test('bônus conta grupos de dez pagamentos integrais e entra no saldo total uma
  await assert.rejects(call(db,consultant,'request',{...args,requestId:'duplicate-bonus'}),{status:409});
 
  put('student-a','boleto',{1:paid,2:notPaid},{1:'already-paid',2:'already-paid'});
- await assert.rejects(call(db,financeUser,'payout-save',{id:request.id,receipt:'TEST'}),{status:409});
+ await assert.rejects(call(db,financeUser,'payout-save',{id:request.id,paymentDate:'2026-12-02'}),{status:409});
  await call(db,financeUser,'request-cancel',{id:request.id});
  put('student-a','boleto',{1:paid,2:paid},{1:'already-paid',2:'already-paid'});
  assert.equal((await dashboard()).bonus.availableCents,50000);
  const replacement=await call(db,consultant,'request',{...args,requestId:'replacement-bonus'});
- await call(db,financeUser,'payout-save',{id:replacement.id,receipt:'TEST'});
+ await call(db,financeUser,'payout-save',{id:replacement.id,paymentDate:'2026-12-02'});
  assert.equal((await dashboard()).bonus.availableCents,0);
  for(let i=9;i<19;i++)put('pix-'+i,'pix',{1:paid},{1:'already-paid'});
  assert.equal((await dashboard()).bonus.fullyPaid,20);
@@ -347,4 +347,24 @@ test('indicações mostram somente data e valor efetivamente registrados nas par
  const remaining=(await call(db,consultant,'dashboard')).rows[0];
  assert.equal(remaining.paidCents,60000);
  assert.equal(remaining.paymentAt,'2026-12-04');
+});
+
+
+test('registra data e comprovante no repasse e restringe download ao titular e à gestão',async()=>{
+ const db=await setup('cash');
+ await payment(db,1,true,'cash','PIX');
+ const {id}=await call(db,consultant,'request',{all:true,requestId:'proof',expectedCents:20000});
+ const file={name:'pix.pdf',mime:'application/pdf',base64:Buffer.from('%PDF-1.7 synthetic').toString('base64')};
+ await assert.rejects(call(db,masterUser,'payout-save',{id,file}),{status:400});
+ await assert.rejects(call(db,masterUser,'payout-save',{id,paymentDate:'2099-01-01',file}),{status:400});
+ await assert.rejects(call(db,masterUser,'payout-save',{id,paymentDate:'2026-12-02',file:{...file,mime:'image/jpeg'}}),{status:400});
+ await call(db,masterUser,'payout-save',{id,paymentDate:'2026-12-02',file});
+ await call(db,masterUser,'payout-save',{id,paymentDate:'2026-12-03'});
+ const {requests}=await call(db,consultant,'dashboard');
+ assert.equal(requests[0].paymentDate,'2026-12-02');
+ assert.equal(requests[0].hasReceipt,true);
+ assert.equal(JSON.stringify(requests).includes(file.base64),false);
+ assert.deepEqual(await call(db,consultant,'payout-receipt-get',{id}),file);
+ assert.deepEqual(await call(db,financeUser,'payout-receipt-get',{id}),file);
+ await assert.rejects(call(db,other,'payout-receipt-get',{id}),{status:404});
 });

@@ -36,11 +36,68 @@
   try{await work();status.textContent='';}catch(error){status.textContent=error.message;}finally{control.disabled=false;}
  }
  const payoutState=row=>row.state==='paid'?'Pago':row.state==='cancelled'?'Cancelado':'Solicitado';
- function payments(target,rows){
+ const payoutDate=row=>row.paymentDate?compactDate(row.paymentDate):row.paidAt?date(row.paidAt):'—';
+ async function downloadPayoutReceipt(load,id){
+  const file=await load(id);
+  const bytes=Uint8Array.from(atob(file.base64),character=>character.charCodeAt(0));
+  const url=URL.createObjectURL(new Blob([bytes],{type:file.mime}));
+  const link=element('a');
+  link.href=url;link.download=file.name;link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+ }
+ function openPayoutRegistration(row,refresh,status){
+  const modal=element('dialog');
+  modal.className='consultant-artwork-dialog consultant-payout-dialog';
+  modal.setAttribute('aria-labelledby','consultant-payout-dialog-title');
+  const title=element('h3','Registrar pagamento');
+  title.id='consultant-payout-dialog-title';
+  const form=element('form'),dateLabel=element('label','Data do pagamento'),fileLabel=element('label','Anexar comprovante');
+  const paidOn=element('input'),fileInput=element('input');
+  paidOn.type='date';paidOn.required=true;
+  paidOn.max=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Fortaleza'}).format(new Date());
+  fileInput.type='file';fileInput.accept='application/pdf,image/jpeg';
+  dateLabel.append(paidOn);
+  fileLabel.append(fileInput,element('small','Opcional. PDF ou JPEG de até 500 KB.'));
+  const feedback=element('p');
+  feedback.setAttribute('role','status');
+  const controls=element('div');
+  controls.className='consultant-payout-controls';
+  const save=element('button','Salvar pagamento');
+  save.type='submit';save.className='consultant-button';save.dataset.busyManaged='';
+  const close=action('Voltar',()=>modal.close());
+  controls.append(save,close);
+  form.append(dateLabel,fileLabel,feedback,controls);
+  modal.append(title,element('p',row.consultantName+' · '+money(row.cents)),form);
+  document.body.append(modal);
+  modal.addEventListener('close',()=>modal.remove(),{once:true});
+  modal.addEventListener('cancel',event=>{if(save.disabled)event.preventDefault();});
+  form.addEventListener('submit',event=>{
+   event.preventDefault();
+   close.disabled=true;
+   void busy(save,feedback,async()=>{
+    const file=fileInput.files[0];
+    let attachment;
+    if(file){
+     if(file.size>512000)throw Error('O comprovante deve ter até 500 KB.');
+     if(!['application/pdf','image/jpeg'].includes(file.type))throw Error('Envie um arquivo PDF ou JPEG.');
+     const bytes=new Uint8Array(await file.arrayBuffer());
+     let binary='';
+     for(let offset=0;offset<bytes.length;offset+=8192)binary+=String.fromCharCode(...bytes.subarray(offset,offset+8192));
+     attachment={name:file.name,mime:file.type,base64:btoa(binary)};
+    }
+    await SE7.api('eja-consultant-payout-save',{id:row.id,paymentDate:paidOn.value,file:attachment});
+    modal.close();
+    try{await refresh();}catch{status.textContent='Pagamento registrado. Atualize a lista para conferi-lo.';}
+   }).finally(()=>{close.disabled=false;});
+  });
+  modal.showModal();
+ }
+ function payments(target,rows,loadReceipt,status){
   const {table:node,body}=table(['Solicitado em','Valor','Situação','Pago em']);
   for(const row of rows){
    const tr=body.insertRow();
-   for(const value of [date(row.at),money(row.cents),payoutState(row),row.paidAt?date(row.paidAt):'—'])tr.insertCell().textContent=value;
+   for(const value of [date(row.at),money(row.cents),payoutState(row),payoutDate(row)])tr.insertCell().textContent=value;
+   if(row.hasReceipt)tr.lastElementChild.append(action('Baixar comprovante',button=>busy(button,status,()=>downloadPayoutReceipt(loadReceipt,row.id))));
    if(row.bonusCents)tr.lastElementChild.append(element('p','Bônus incluído: '+money(row.bonusCents)));
   }
   mobileLabels(node);
@@ -72,23 +129,20 @@
    for(const item of row.items)list.append(element('li',item.name+' · '+money(item.cents)));
    if(row.bonusCents)list.append(element('li','Bônus de indicações · '+money(row.bonusCents)));
    items.append(list);detail.append(items);
+   if(row.state==='paid'){
+    detail.append(element('p','Pago em '+payoutDate(row)));
+    if(row.hasReceipt)detail.append(action('Baixar comprovante',button=>busy(button,status,()=>downloadPayoutReceipt(
+     id=>SE7.api('eja-consultant-payout-receipt-get',{id}),row.id))));
+   }
    if(row.state!=='requested')continue;
    const pix=element('div');
    pix.className='consultant-payout-pix';
    pix.append(element('strong','Chave Pix'),element('span',row.pix));
    detail.append(pix);
-   const receipt=element('input');receipt.placeholder='Referência do comprovante';receipt.maxLength=200;receipt.setAttribute('aria-label',receipt.placeholder);
-   const label=element('label','Referência do comprovante');
-   label.append(receipt);
-   detail.append(label);
    const actions=element('div');
    actions.className='consultant-payout-controls';
    detail.append(actions);
-   actions.append(action('Registrar repasse feito',button=>busy(button,status,async()=>{
-    if(!receipt.value.trim())throw Error('Informe a referência do repasse Pix.');
-    if(!confirm('Confirma que este repasse Pix já foi realizado?'))return;
-    await SE7.api('eja-consultant-payout-save',{id:row.id,receipt:receipt.value});await refresh();
-   })),action('Cancelar solicitação',button=>busy(button,status,async()=>{
+   actions.append(action('Registrar pagamento',()=>openPayoutRegistration(row,refresh,status)),action('Cancelar solicitação',button=>busy(button,status,async()=>{
     if(!confirm('Cancelar a solicitação e devolver as comissões elegíveis ao saldo?'))return;
     await SE7.api('eja-consultant-request-cancel',{id:row.id});await refresh();
    })));
@@ -294,7 +348,7 @@
    list.replaceChildren(result.rows.length?indications:empty);
    $('consultant-payout-actions').replaceChildren(all,some);
    $('consultant-payout-referrals').replaceChildren(commission?eligible.table:noBalance);
-   payments(history,result.requests);
+   payments(history,result.requests,id=>operation('payout-receipt-get',{id}),status);
   }
   $('consultant-refresh').onclick=event=>busy(event.currentTarget,status,refresh);
   try{await refresh();}catch(error){status.textContent=error.message;}

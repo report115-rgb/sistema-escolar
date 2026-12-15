@@ -1,3 +1,5 @@
+import {receiptFile} from './payroll-receipt.mjs';
+import {localDate} from './eja-policy.mjs';
 import {validateProfile} from './user-profile.mjs';
 import {consultantArtworkAction} from './eja-consultant-artwork.mjs';
 import {createHash,randomUUID} from 'node:crypto';
@@ -219,6 +221,7 @@ export async function consultantPreview(db,b,actor){
  if(b.operation==='alerts')return consultantAction(db,{action:'eja-consultant-alerts'},viewer);
  if(b.operation==='pix-save')return consultantAction(db,{action:'eja-consultant-pix-save',pix:b.pix},viewer);
  if(b.operation==='photo-save')return consultantAction(db,{action:'eja-consultant-photo-save',photo:b.photo},viewer);
+ if(b.operation==='payout-receipt-get')return consultantAction(db,{action:'eja-consultant-payout-receipt-get',id:b.id},viewer);
  if(b.operation==='request')return consultantAction(db,{
   action:'eja-consultant-request',ids:b.ids,all:b.all,expectedCents:b.expectedCents,requestId:b.requestId
  },{...viewer,requestedBy:actor.uid});
@@ -247,6 +250,16 @@ export async function consultantAction(db,b,u){
   });
   return {photo};
  }
+ if(action==='eja-consultant-payout-receipt-get'){
+  if(!['master','financeiro','consultor'].includes(u.role))fail(403,'Acesso restrito.');
+  const id=validId(b.id);
+  const request=(await db.collection(requests).doc(id).get()).data();
+  if(!request||u.role==='consultor'&&request.consultantId!==u.uid)fail(404,'Comprovante não encontrado.');
+  if(request.state!=='paid'||!request.hasReceipt)fail(404,'Comprovante não encontrado.');
+  const file=(await db.collection('se7EjaPayoutReceipts').doc(id).get()).data();
+  if(!file)fail(404,'Comprovante não encontrado.');
+  return {name:file.name,mime:file.mime,base64:file.base64};
+ }
  if(action==='eja-consultant-dashboard'||action==='eja-consultant-request'||action==='eja-consultant-pix-save'){
   if(u.role!=='consultor')fail(403,'Acesso exclusivo do consultor.');
   const profile=db.collection(profiles).doc(u.uid);
@@ -265,7 +278,7 @@ export async function consultantAction(db,b,u){
   if(action==='eja-consultant-dashboard'){
    const [rows,payouts]=await Promise.all([ownRows.get(),ownRequests.get()]);
    return {pix:u.profile.pix||'',bonus:await referralBonus(db,rows,payouts),rows:(await Promise.all(rows.docs.map(doc=>referralDashboardView(db,doc)))).sort((a,b)=>b.at.localeCompare(a.at)),requests:payouts.docs.map(doc=>{
-    const {at,state,cents,paidAt,bonusGroups,bonusCents}=doc.data();return {id:doc.id,at,state,cents,paidAt:paidAt||null,...(bonusGroups?{bonusGroups,bonusCents}: {})};
+    const {at,state,cents,paidAt,paymentDate,hasReceipt,bonusGroups,bonusCents}=doc.data();return {id:doc.id,at,state,cents,paidAt:paidAt||null,paymentDate:paymentDate||null,hasReceipt:hasReceipt===true,...(bonusGroups?{bonusGroups,bonusCents}: {})};
    }).sort((a,b)=>b.at.localeCompare(a.at))};
   }
   const key=validId(b.requestId);
@@ -315,8 +328,11 @@ export async function consultantAction(db,b,u){
  if(action==='eja-consultant-payout-save'||action==='eja-consultant-request-cancel'){
   const cancel=action==='eja-consultant-request-cancel';
   const request=db.collection(requests).doc(validId(b.id));
-  const receipt=clean(b.receipt,200);
-  if(!cancel&&!receipt)fail(400,'Informe a referência do repasse Pix.');
+  const paymentDate=b.paymentDate;
+  if(!cancel&&(!/^\d{4}-\d{2}-\d{2}$/.test(paymentDate||'')||
+   !Number.isFinite(Date.parse(paymentDate))||new Date(paymentDate).toISOString().slice(0,10)!==paymentDate||
+   paymentDate>localDate(new Date())))fail(400,'Informe uma data de pagamento válida, até hoje.');
+  const file=!cancel&&b.file?receiptFile(b.file):null;
   return db.runTransaction(async tx=>{
    const row=(await tx.get(request)).data();
    if(!row)fail(404,'Solicitação não encontrada.');
@@ -345,7 +361,8 @@ export async function consultantAction(db,b,u){
     const bonus=await referralBonus(db,referralsSnapshot,requestsSnapshot,ref=>tx.get(ref));
     if(bonus.reservedGroups>bonus.earnedGroups)fail(409,'Um pagamento mudou e o bônus disponível foi reduzido. Confira a solicitação antes do repasse.');
    }
-   tx.update(request,{state:'paid',paidAt:new Date().toISOString(),paidBy:u.uid,receipt});
+   if(file)tx.create(db.collection('se7EjaPayoutReceipts').doc(request.id),file);
+   tx.update(request,{state:'paid',paidAt:new Date().toISOString(),paymentDate,paidBy:u.uid,hasReceipt:!!file});
    return {ok:true};
   });
  }
