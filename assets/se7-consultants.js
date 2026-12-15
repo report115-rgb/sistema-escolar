@@ -92,16 +92,46 @@
   });
   modal.showModal();
  }
- function payments(target,rows,loadReceipt,status){
-  const {table:node,body}=table(['Solicitado em','Valor','Situação','Pago em']);
+ function payoutHistory(target,rows,loadReceipt){
+  const cards=element('ul');
+  cards.className='consultant-payout-list consultant-payout-history';
   for(const row of rows){
-   const tr=body.insertRow();
-   for(const value of [date(row.at),money(row.cents),payoutState(row),payoutDate(row)])tr.insertCell().textContent=value;
-   if(row.hasReceipt)tr.lastElementChild.append(action('Baixar comprovante',button=>busy(button,status,()=>downloadPayoutReceipt(loadReceipt,row.id))));
-   if(row.bonusCents)tr.lastElementChild.append(element('p','Bônus incluído: '+money(row.bonusCents)));
+   const card=element('li');
+   card.className='consultant-payout-card';
+   const header=element('div');
+   header.className='consultant-history-header';
+   const amount=element('strong',money(row.cents));
+   amount.className='consultant-payout-amount';
+   const badge=element('span',payoutState(row));
+   badge.className='consultant-payout-state';
+   badge.dataset.state=row.state;
+   header.append(amount,badge);
+   const dates=element('dl');
+   const fields=[['Solicitado em',compactDate(row.at)]];
+   if(row.state==='paid')fields.push(['Pago em',compactDate(row.paymentDate||row.paidAt)]);
+   for(const [label,value] of fields){
+    const field=element('div');
+    field.append(element('dt',label),element('dd',value));
+    dates.append(field);
+   }
+   card.append(header,dates);
+   if(row.bonusCents)card.append(element('small','Bônus incluído: '+money(row.bonusCents)));
+   if(row.hasReceipt){
+    const feedback=element('p');
+    feedback.className='consultant-history-feedback';
+    feedback.setAttribute('role','status');
+    const download=action('Baixar comprovante',button=>busy(button,feedback,()=>downloadPayoutReceipt(loadReceipt,row.id)));
+    const icon=element('i');
+    icon.className='fa-solid fa-download';
+    icon.setAttribute('aria-hidden','true');
+    download.prepend(icon);
+    card.append(download,feedback);
+   }
+   cards.append(card);
   }
-  mobileLabels(node);
-  target.replaceChildren(rows.length?node:element('p','Nenhuma solicitação registrada.'));
+  const empty=element('p','Nenhuma solicitação registrada.');
+  empty.className='consultant-empty';
+  target.replaceChildren(rows.length?cards:empty);
  }
  function managedPayments(target,rows,refresh,status){
   const cards=element('div');
@@ -348,7 +378,7 @@
    list.replaceChildren(result.rows.length?indications:empty);
    $('consultant-payout-actions').replaceChildren(all,some);
    $('consultant-payout-referrals').replaceChildren(commission?eligible.table:noBalance);
-   payments(history,result.requests,id=>operation('payout-receipt-get',{id}),status);
+   payoutHistory(history,result.requests,id=>operation('payout-receipt-get',{id}));
   }
   $('consultant-refresh').onclick=event=>busy(event.currentTarget,status,refresh);
   try{await refresh();}catch(error){status.textContent=error.message;}
