@@ -108,7 +108,30 @@ document.getElementById('login-form').onsubmit=async ev=>{
  }catch(e){msg.textContent=e.message;}
  finally{if(submit)submit.disabled=false;}
 };
-logout.onclick=async()=>{stopCamera();await auth.signOut();};
+logout.onclick=async()=>{
+ stopCamera();
+ const key='se7-corrector-matriz-return';
+ const state=JSON.parse(sessionStorage.getItem(key)||'null');
+ if(new URLSearchParams(location.search).get('origem')!=='matriz'||!state){
+  await auth.signOut();
+  return;
+ }
+ logout.disabled=true;
+ const status=E('p','Saindo do corretor de prova e retornando ao sistema Matriz.');
+ status.className='scan-status';
+ status.setAttribute('role','status');
+ document.getElementById('scanner').replaceChildren(status);
+ sessionStorage.setItem(key,JSON.stringify({...state,returning:true}));
+ setTimeout(()=>{
+  const previous=new URL(document.referrer||location.origin);
+  if(history.length>1&&previous.origin===location.origin&&previous.pathname===state.path){
+   history.back();
+  }else{
+   const path=['/','/index.html','/matriz-se7-index.html'].includes(state.path)?state.path:'/matriz-se7-index.html';
+   location.replace(path);
+  }
+ },800);
+};
 auth.onAuthStateChanged(async user=>{
  if(!user){stopCamera();home.hidden=true;login.hidden=false;logout.hidden=true;return;}
  try{

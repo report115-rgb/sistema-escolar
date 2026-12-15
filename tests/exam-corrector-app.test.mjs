@@ -43,9 +43,14 @@ test('corretor inicia uma câmera e exige confirmação mesmo quando a leitura �
   'exam-scan-preview':{studentName:'Aluna fictícia',title:'Simulado',semester:'2026/2',answers,scores,activitySubjects:[{id:'sus',name:'Legislação do SUS',activity:''}],planId:'plano'},
   'exam-scan-commit':{scores}
  };
+ let wentBack=false;
+ const storage=new Map([['se7-corrector-matriz-return',JSON.stringify({path:'/index.html',examId:'prova'})]]);
  const context={
-  File,window:{},firebase:{auth:firebaseAuth},
-  document:{createElement:()=>new Element(),getElementById},
+  File,URL,URLSearchParams,window:{},firebase:{auth:firebaseAuth},
+  sessionStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)},
+  location:{origin:'https://se7.example',search:'?origem=matriz'},
+  history:{length:2,back(){wentBack=true;}},
+  document:{createElement:()=>new Element(),getElementById,referrer:'https://se7.example/index.html'},
   navigator:{mediaDevices:{getUserMedia:async()=>{
    cameraStarts++;
    return {getTracks:()=>[{stop(){cameraStops++;}}]};
@@ -75,4 +80,11 @@ test('corretor inicia uma câmera e exige confirmação mesmo quando a leitura �
  assert(area.children.some(node=>node.textContent==='Correção registrada e notas lançadas.'));
  await area.children.find(node=>node.textContent==='Ler próximo cartão').onclick();
  assert.equal(cameraStarts,2);
+ await getElementById('logout').onclick();
+ assert.equal(cameraStops,2);
+ assert.equal(getElementById('scanner').children[0].textContent,'Saindo do corretor de prova e retornando ao sistema Matriz.');
+ assert.equal(JSON.parse(storage.get('se7-corrector-matriz-return')).returning,true);
+ timer();
+ assert.equal(wentBack,true);
+ assert.equal(auth.currentUser,user);
 });
