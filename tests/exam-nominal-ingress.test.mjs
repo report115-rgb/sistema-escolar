@@ -3,7 +3,7 @@ const qs=['sus','socorros'].flatMap(id=>[1,2].map(n=>({id:id+n,subjectId:id,subj
 const exam={id:'e',state:'final',revision:1,kind:'simulation',poloId:'p',courseId:'c',classId:'g',eventId:'sim',eventDate:'2026-12-19',semester:'2026/2',title:'Simulado',questions:qs};
 const lesson=(subject,dates)=>({poloId:'p',classId:'g',courseId:'c',semestre:'2026.2',eventType:'lesson',subject,dates});
 const calendars=[lesson('Legislação do SUS',['2026-08-08','2026-08-15','2026-08-22']),lesson('Primeiros Socorros',['2026-10-17','2026-10-24','2026-10-31'])];
-const student={id:'s',fullname:'Aluna Teste',poloId:'p',classId:'g',courseId:'c',enrollmentDate:'2026-10-16'};
+const student={id:'s',fullname:'Aluna Teste',status:'Ativa',poloId:'p',classId:'g',courseId:'c',enrollmentDate:'2026-10-16'};
 test('ingresso tardio inclui somente disciplinas elegíveis; fronteira da segunda aula e calendário fora de ordem',()=>{const result=nominalQuestions(exam,student,calendars);assert.deepEqual(result.questions.map(q=>q.subjectId),['socorros','socorros']);assert.equal(result.eligibility.excluded[0].id,'sus');for(const date of ['2026-08-09','2026-08-15'])assert.equal(nominalQuestions(exam,{...student,enrollmentDate:date},calendars).questions.length,4);assert.equal(nominalQuestions(exam,{...student,enrollmentDate:'2026-08-16'},calendars).questions.length,2);assert.equal(nominalQuestions(exam,{...student,enrollmentDate:'2026-01-01'},calendars.map(c=>({...c,dates:[...c.dates].reverse()}))).questions.length,4);});
 test('dados incompletos e ausência de disciplinas não produzem prova indevida',()=>{for(const date of ['', '2026-02-31','2026-12-20'])assert.throws(()=>nominalQuestions(exam,{...student,enrollmentDate:date},calendars),e=>e.status===409);assert.throws(()=>nominalQuestions(exam,student,calendars.slice(1)),/calendário da disciplina/);assert.throws(()=>nominalQuestions(exam,student,calendars.map(c=>({...c,poloId:'outro'}))),/calendário/);assert.deepEqual(nominalQuestions({...exam,kind:'single'},student,[]).questions,qs);});
 function fixture(){const data=new Map([['se7Exams/e',structuredClone(exam)],['students/s',structuredClone(student)],['academicCalendars/sim',{classId:'g',dates:['2026-12-19']}],...calendars.map((c,i)=>['academicCalendars/l'+i,c])]);let auto=0;const snap=p=>({id:p.split('/').at(-1),exists:data.has(p),data:()=>data.get(p)});const doc=p=>({id:p.split('/').at(-1),get:async()=>snap(p),set:async d=>data.set(p,d),update:async d=>data.set(p,{...data.get(p),...d}),collection:n=>collection(p+'/'+n)});const collection=(n,filters=[])=>({doc:id=>doc(n+'/'+(id||'a'+(++auto))),add:async d=>data.set(n+'/a'+(++auto),d),where:(k,op,v)=>collection(n,[...filters,[k,v]]),get:async()=>({docs:[...data].filter(([p,d])=>p.startsWith(n+'/')&&filters.every(([k,v])=>d[k]===v)).map(([p])=>snap(p))})});return {data,collection,runTransaction:async fn=>fn({get:r=>r.get(),set:(r,d)=>r.set(d),create:(r,d)=>r.set(d),update:(r,d)=>r.update(d)})};}
@@ -50,4 +50,24 @@ test('matrícula anterior a 2026/1 sai da lista e não permite impressão ou cor
  await assert.rejects(printVersion(db,payload,master),/não pertence/);
  await assert.rejects(scanStart(db,{qr:'SE7:EXAM:1:'+version.token+':CARD'},master),/não pertence/);
  await assert.rejects(dispatch(db,null,{...payload,action:'exam-attendance-authorization'},master),/não pertence/);
+});
+
+test('lista nominal inclui somente matrículas ativas do curso, polo e turma', async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-19T11:00:00Z')});
+ const db=fixture(),master={role:'master',uid:'m'};
+ db.data.set('students/ativo',{...student,status:'Ativo'});
+ db.data.set('students/transferido',{...student,status:'Transferido'});
+ db.data.set('students/cancelado',{...student,status:'Cancelado'});
+ db.data.set('students/sem-status',{...student,status:undefined});
+ db.data.set('students/outro-polo',{...student,poloId:'outro'});
+ db.data.set('students/outra-turma',{...student,classId:'outra'});
+ db.data.set('students/outro-curso',{...student,courseId:'outro'});
+ const {students}=await dispatch(db,null,{action:'exam-roster',id:'e'},master);
+ assert.deepEqual(students.map(item=>item.id).sort(),['ativo','s']);
+ for(const studentId of ['transferido','cancelado','sem-status']){
+  await assert.rejects(printVersion(db,{examId:'e',studentId},master),/matrículas ativas/);
+ }
+ const {version}=await printVersion(db,{examId:'e',studentId:'s'},master);
+ db.data.get('students/s').status='Transferida';
+ await assert.rejects(scanStart(db,{qr:'SE7:EXAM:1:'+version.token+':CARD'},master),/matrículas ativas/);
 });
