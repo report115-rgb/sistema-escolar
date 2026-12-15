@@ -37,13 +37,88 @@
  }
  const payoutState=row=>row.state==='paid'?'Pago':row.state==='cancelled'?'Cancelado':'Solicitado';
  const payoutDate=row=>row.paymentDate?compactDate(row.paymentDate):row.paidAt?date(row.paidAt):'—';
- async function downloadPayoutReceipt(load,id){
-  const file=await load(id);
-  const bytes=Uint8Array.from(atob(file.base64),character=>character.charCodeAt(0));
-  const url=URL.createObjectURL(new Blob([bytes],{type:file.mime}));
-  const link=element('a');
-  link.href=url;link.download=file.name;link.click();
-  setTimeout(()=>URL.revokeObjectURL(url),30000);
+ async function viewPayoutReceipt(load,id){
+  const modal=element('dialog');
+  modal.className='consultant-artwork-dialog consultant-receipt-viewer';
+  modal.setAttribute('aria-label','Comprovante de repasse');
+  const header=element('header'), tools=element('div');
+  const download=element('a','Baixar');
+  download.className='consultant-button';download.hidden=true;
+  tools.append(download,action('Fechar',()=>modal.close()));
+  header.append(element('h3','Comprovante de repasse'),tools);
+  const status=element('p','Carregando comprovante…');
+  status.setAttribute('role','status');
+  const viewport=element('div');
+  viewport.className='consultant-receipt-viewport';
+  viewport.tabIndex=0;
+  viewport.setAttribute('aria-label','Prévia do comprovante');
+  const controls=element('div');
+  controls.className='consultant-receipt-controls';controls.hidden=true;
+  let url,task,preview,zoom=100,pageNumber=1;
+  const minus=action('−',()=>setZoom(zoom-25)), reset=action('100%',()=>setZoom(100)), plus=action('+',()=>setZoom(zoom+25));
+  minus.setAttribute('aria-label','Diminuir zoom');
+  plus.setAttribute('aria-label','Aumentar zoom');
+  reset.setAttribute('aria-label','Restaurar zoom');
+  const previous=action('Anterior',()=>showPage(pageNumber-1)),next=action('Próxima',()=>showPage(pageNumber+1));
+  previous.hidden=next.hidden=true;
+  function setZoom(value){
+   zoom=value;
+   preview.style.width=zoom+'%';
+   minus.disabled=zoom===75;plus.disabled=zoom===300;
+   reset.textContent=zoom+'%';
+  }
+  let pdf;
+  async function showPage(number){
+   previous.disabled=next.disabled=true;
+   try{
+    const page=await pdf.getPage(number);
+    if(!modal.open)return;
+    const size=page.getViewport({scale:1});
+    const pageView=page.getViewport({scale:Math.min(3,2400/Math.max(size.width,size.height))});
+    const canvas=element('canvas');
+    canvas.width=Math.ceil(pageView.width);canvas.height=Math.ceil(pageView.height);
+    await page.render({canvas,viewport:pageView}).promise;
+    if(!modal.open)return;
+    canvas.setAttribute('aria-label','Página '+number+' do comprovante');
+    preview=canvas;viewport.replaceChildren(canvas);viewport.scrollTo(0,0);
+    pageNumber=number;setZoom(zoom);controls.hidden=false;
+    status.textContent='Página '+number+' de '+pdf.numPages;
+    previous.hidden=next.hidden=pdf.numPages<2;
+    previous.disabled=number===1;next.disabled=number===pdf.numPages;
+   }catch{if(modal.open)status.textContent='Prévia indisponível. Use Baixar para abrir o comprovante.';}
+  }
+  controls.append(minus,reset,plus,previous,next);
+  modal.append(header,controls,status,viewport);
+  document.body.append(modal);
+  modal.addEventListener('close',()=>{
+   if(task)void task.destroy().catch(()=>{});
+   if(url)URL.revokeObjectURL(url);
+   modal.remove();
+  },{once:true});
+  modal.showModal();
+  try{
+   const file=await load(id);
+   if(!modal.open)return;
+   const bytes=Uint8Array.from(atob(file.base64),character=>character.charCodeAt(0));
+   url=URL.createObjectURL(new Blob([bytes],{type:file.mime}));
+   download.href=url;download.download=file.name;download.hidden=false;
+   if(file.mime==='application/pdf'){
+    const viewer=await import('/assets/pdfjs/pdf.min.mjs');
+    if(!modal.open)return;
+    viewer.GlobalWorkerOptions.workerSrc='/assets/pdfjs/pdf.worker.min.mjs';
+    task=viewer.getDocument({url,useWasm:false,isEvalSupported:false});
+    pdf=await task.promise;
+    if(modal.open)await showPage(1);
+   }else{
+    preview=element('img');preview.alt='Comprovante de repasse';preview.src=url;
+    viewport.append(preview);
+    await preview.decode();
+    if(!modal.open)return;
+    setZoom(100);controls.hidden=false;status.textContent='';
+   }
+  }catch(error){
+   if(modal.open)status.textContent=download.hidden?error.message:'Prévia indisponível. Use Baixar para abrir o comprovante.';
+  }
  }
  function openPayoutRegistration(row,refresh,status){
   const modal=element('dialog');
@@ -117,15 +192,13 @@
    card.append(header,dates);
    if(row.bonusCents)card.append(element('small','Bônus incluído: '+money(row.bonusCents)));
    if(row.hasReceipt){
-    const feedback=element('p');
-    feedback.className='consultant-history-feedback';
-    feedback.setAttribute('role','status');
-    const download=action('Baixar comprovante',button=>busy(button,feedback,()=>downloadPayoutReceipt(loadReceipt,row.id)));
+    const view=action('Ver comprovante',()=>viewPayoutReceipt(loadReceipt,row.id));
+    view.setAttribute('aria-haspopup','dialog');
     const icon=element('i');
-    icon.className='fa-solid fa-download';
+    icon.className='fa-solid fa-eye';
     icon.setAttribute('aria-hidden','true');
-    download.prepend(icon);
-    card.append(download,feedback);
+    view.prepend(icon);
+    card.append(view);
    }
    cards.append(card);
   }
@@ -161,8 +234,8 @@
    items.append(list);detail.append(items);
    if(row.state==='paid'){
     detail.append(element('p','Pago em '+payoutDate(row)));
-    if(row.hasReceipt)detail.append(action('Baixar comprovante',button=>busy(button,status,()=>downloadPayoutReceipt(
-     id=>SE7.api('eja-consultant-payout-receipt-get',{id}),row.id))));
+    if(row.hasReceipt)detail.append(action('Ver comprovante',()=>viewPayoutReceipt(
+     id=>SE7.api('eja-consultant-payout-receipt-get',{id}),row.id)));
    }
    if(row.state!=='requested')continue;
    const pix=element('div');
