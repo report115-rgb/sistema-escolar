@@ -2343,7 +2343,8 @@ atualizarSituacaoDiplomaEJA();
   consultant:{tab:'tab-settings',sub:'subtab-teachers'},
   missing:{tab:'tab-gestion-students'},document:entries[0],justification:entries[1],
   payment:{tab:'tab-student-finance'},
-  eja:{tab:'tab-gestao-eja'}
+  eja:{tab:'tab-gestao-eja'},
+  'consultant-payout':{tab:'tab-gestao-eja'}
  };
  function openPush(category){
   if(category==='exam-ready'&&accessible()){
@@ -2353,6 +2354,11 @@ atualizarSituacaoDiplomaEJA();
   if(Object.hasOwn(routes,category)){
    navigate(routes[category]);
    if(category==='consultant')abrirJanelaColaboradores('collaborator-request-modal');
+   if(category==='consultant-payout'&&accessible()){
+    document.querySelector('[data-eja-section="subeja-consultores"]')?.click();
+    const payouts=document.getElementById('consultant-payout-open');
+    if(payouts?.getAttribute('aria-expanded')==='false')payouts.click();
+   }
    return;
   }
   panel.hidden=false;button.setAttribute('aria-expanded','true');update();
@@ -6028,6 +6034,7 @@ function updateLogoPreview(src) {
                 const button=document.createElement('button');
                 button.type='button';
                 button.className='se7-eja-section-button';
+                button.dataset.ejaSection=id;
                 const symbol=document.createElement('i');
                 symbol.className='fa-solid fa-'+icon;
                 symbol.setAttribute('aria-hidden','true');

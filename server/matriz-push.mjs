@@ -4,7 +4,11 @@ const subscriptions = 'se7MatrizPushSubscriptions';
 const consultantSubscriptions = 'se7ConsultantPushSubscriptions';
 const consultantPath = '/app-consultor.html';
 const events = 'se7MatrizPushEvents';
+const payoutRequests = 'se7EjaCommissionRequests';
+const payoutCategory = 'consultant-payout';
+const payoutMessage = 'Novo repasse Pix solicitado';
 const categories = {
+ [payoutCategory]: [payoutMessage, true],
  course: ['Novo curso cadastrado', true],
  'exam-ready': ['Uma avaliação está pronta no Matriz.', true],
  consultant: ['Nova solicitação de Consultor EJA', true],
@@ -14,6 +18,11 @@ const categories = {
  payment: ['Pagamento confirmado', false],
  eja: ['Nova atualização da EJA', false],
  'consultant-enrollment': ['Nova matrícula pela sua indicação', false]
+};
+const payoutTitle = request => {
+ const name = typeof request.consultantName === 'string'
+  ? request.consultantName.replace(/\s+/g,' ').trim().slice(0,110) : '';
+ return name ? payoutMessage+' · '+name : payoutMessage;
 };
 const hash = text => createHash('sha256').update(text).digest('hex');
 const reject = (status, message) => { throw Object.assign(new Error(message), {status}); };
@@ -48,8 +57,19 @@ export async function matrizPushAction(db, b, user) {
  if (user.role !== 'master' && !consultant) reject(403,'Notificações indisponíveis para este perfil.');
  if (b.action === 'matriz-push-feed') {
   if (consultant) reject(403,'Central exclusiva do Master.');
-  const snapshot = await db.collection(events).orderBy('at','desc').limit(40).get();
-  return {rows:snapshot.docs.map(doc => ({id:doc.id,...doc.data()}))
+  const [snapshot,pending] = await Promise.all([
+   db.collection(events).orderBy('at','desc').limit(40).get(),
+   db.collection(payoutRequests).where('state','==','requested').limit(40).get()
+  ]);
+  const rows = new Map(snapshot.docs.map(doc => [doc.id,{...doc.data(),id:doc.id}]));
+  for (const doc of pending.docs) {
+   const request = doc.data();
+   const id = hash(payoutCategory+':'+doc.id);
+   if (!rows.has(id) && typeof request.at === 'string') {
+    rows.set(id,{id,at:request.at,category:payoutCategory,title:payoutTitle(request)});
+   }
+  }
+  return {rows:[...rows.values()].sort((a,b)=>b.at.localeCompare(a.at)).slice(0,40)
    .map(({id,at,category,title}) => ({id,at,category,title}))};
  }
  if (b.action === 'matriz-push-key') return {publicKey:(await keys(db, await loadWebPush())).publicKey};
@@ -95,7 +115,7 @@ export async function publishMatrizPush(db, auth, category, sourceId, title, rec
  try {
   // Preserve delivery and feed deduplication across retries of the originating event.
   const ref = db.collection(feed ? events : 'se7MatrizPushReceipts').doc(id);
-  const detail = ['payment','exam-ready'].includes(category) && typeof title === 'string'
+  const detail = ['payment','exam-ready',payoutCategory].includes(category) && typeof title === 'string'
    ? title.replace(/\s+/g,' ').trim().slice(0,360) : '';
   try {
    await ref.create({category,feed,title:feed ? title || message : message,at:new Date().toISOString()});
@@ -159,5 +179,17 @@ export async function publishConsultantEnrollment(db,auth,studentId) {
   }
  } catch(error) {
   console.warn('SE7: não foi possível emitir o aviso de indicação.',error.code || 'internal');
+ }
+}
+
+export async function publishConsultantPayout(db, auth, requestId) {
+ if (!requestId) return;
+ try {
+  const request = (await db.collection(payoutRequests).doc(requestId).get()).data();
+  if (request?.state === 'requested') {
+   await publishMatrizPush(db,auth,payoutCategory,requestId,payoutTitle(request));
+  }
+ } catch (error) {
+  console.warn('SE7 Matriz Web Push: solicitação de repasse indisponível.',error.code || 'internal');
  }
 }

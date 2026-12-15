@@ -3,7 +3,7 @@ import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import webPush from 'web-push';
-import {matrizPushAction,publishMatrizPush,publishMatrizPayment,publishConsultantEnrollment} from '../server/matriz-push.mjs';
+import {matrizPushAction,publishMatrizPush,publishMatrizPayment,publishConsultantEnrollment,publishConsultantPayout} from '../server/matriz-push.mjs';
 
 function fixture() {
  const rows = new Map();
@@ -11,6 +11,8 @@ function fixture() {
  const snapshot = key => ({exists:rows.has(key),data:()=>rows.get(key)});
  const db = {
   collection(name) {
+   const docs = () => [...rows].filter(([key])=>key.startsWith(name+'/'))
+    .map(([key,value])=>({id:key.split('/').at(-1),data:()=>value}));
    return {
     doc(id) {
      const key = name + '/' + id;
@@ -22,12 +24,12 @@ function fixture() {
     },
     where(field,operator,value){
      queries.push({name,field,operator,value});
-     return {get:async()=>({empty:true})};
+     return {get:async()=>({empty:true}),limit:()=>({
+      get:async()=>({docs:docs().filter(doc=>doc.data()[field]===value)})
+     })};
     },
-    get:async()=>{
-     const docs=[...rows].filter(([key])=>key.startsWith(name+'/')).map(([key,value])=>({id:key.split('/').at(-1),data:()=>value}));
-     return {empty:!docs.length,docs};
-    }
+    orderBy:()=>({limit:()=>({get:async()=>({docs:docs()})})}),
+    get:async()=>({empty:!docs().length,docs:docs()})
    };
   },
   runTransaction:async callback=>callback({
@@ -119,4 +121,31 @@ test('pagamento usa nome do aluno, prova usa nome da avaliação e o worker iden
   ['SE7 Matriz · Pagamento confirmado','Ana de Teste','/matriz-se7-index.html#aviso=payment'],
   ['SE7 Matriz · Avaliação pronta','Prova de Anatomia · Turma 2026/2','/matriz-se7-index.html#aviso=exam-ready']
  ]);
+});
+
+test('repasse pendente aparece na central e o push para o Master é único',async t=>{
+ const {db,rows}=fixture(),uid=process.env.SE7_MASTER_UID||'qa-master';
+ rows.set('se7Staff/'+uid,{perfil:'master',masterAccess:true,teacherId:'teacher'});
+ rows.set('teachers/teacher',{active:true});
+ rows.set('se7MatrizPushSubscriptions/device',{
+  uid,path:'/matriz-se7-index.html',endpoint:'https://fcm.googleapis.com/fcm/send/teste',keys:{}
+ });
+ rows.set('se7EjaCommissionRequests/repasse',{
+  state:'requested',consultantName:'Consultora de Teste',at:'2026-12-15T12:00:00.000Z',pix:'chave-privada'
+ });
+ const feed=()=>matrizPushAction(db,{action:'matriz-push-feed'},{role:'master',uid});
+ const initial=(await feed()).rows;
+ assert.equal(initial.length,1);
+ assert.equal(initial[0].title,'Novo repasse Pix solicitado · Consultora de Teste');
+ const delivered=[];
+ t.mock.method(webPush,'sendNotification',async (_subscription,payload)=>delivered.push(JSON.parse(payload)));
+ const auth={getUser:async()=>({disabled:false})};
+ await publishConsultantPayout(db,auth,'repasse');
+ await publishConsultantPayout(db,auth,'repasse');
+ const current=(await feed()).rows;
+ assert.deepEqual(current.map(row=>row.id),initial.map(row=>row.id));
+ assert.equal(delivered.length,1);
+ assert.equal(delivered[0].category,'consultant-payout');
+ assert.equal(delivered[0].detail,initial[0].title);
+ assert.ok(!JSON.stringify({current,delivered}).includes('chave-privada'));
 });

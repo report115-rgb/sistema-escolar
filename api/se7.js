@@ -2,7 +2,7 @@ import {employeePoint,employeePunch} from '../server/employee-point.mjs';
 import {assertTrialStudentAccess} from '../server/eja-partner-plan-values.mjs';
 import {partnerSandboxConfig} from '../server/partner-sandbox.mjs';
 import {partnerStudentCharge,partnerStudentInvoices,partnerEnrollmentOffer,preparePartnerEnrollment,reservePartnerCharges,partnerPaymentSchedule} from '../server/eja-partner-asaas.mjs';
-import {matrizPushAction,publishMatrizPush,publishMatrizPayment,publishConsultantEnrollment} from '../server/matriz-push.mjs';
+import {matrizPushAction,publishMatrizPush,publishMatrizPayment,publishConsultantEnrollment,publishConsultantPayout} from '../server/matriz-push.mjs';
 import {academicRegister} from '../server/academic-registers.mjs';
 import {consultantArtworkAction} from '../server/eja-consultant-artwork.mjs';
 import {needsEnrollmentPolo,enrollmentPoloIds,publicEnrollmentPolo} from '../server/public-enrollment-polo.mjs';
@@ -741,6 +741,9 @@ export async function dispatch(services,req,b){
   if(action==='prepare-student'&&result.consultantEnrollmentId){
    await publishConsultantEnrollment(services.db,services.auth,result.consultantEnrollmentId);
    return {ok:true};
+  }
+  if(action==='eja-consultant-request'||action==='eja-consultant-preview'&&b.operation==='request'){
+   await publishConsultantPayout(services.db,services.auth,result.id);
   }
   if(event)await publishMatrizPush(services.db,services.auth,...event);
   if(action==='eja-consultant-access-request')return {ok:true};
