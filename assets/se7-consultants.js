@@ -28,17 +28,37 @@
   if(control.disabled)return;control.disabled=true;status.textContent='Aguarde…';
   try{await work();status.textContent='';}catch(error){status.textContent=error.message;}finally{control.disabled=false;}
  }
- function payments(target,rows,manage,refresh,status){
-  const {table:node,body}=table(manage?['Consultor','Solicitado em','Valor','Situação','Repasse']:['Solicitado em','Valor','Situação','Pago em']);
+ const payoutState=row=>row.state==='paid'?'Pago':row.state==='cancelled'?'Cancelado':'Solicitado';
+ function payments(target,rows){
+  const {table:node,body}=table(['Solicitado em','Valor','Situação','Pago em']);
   for(const row of rows){
    const tr=body.insertRow();
-   for(const value of [...(manage?[row.consultantName]:[]),date(row.at),money(row.cents),row.state==='paid'?'Pago':row.state==='cancelled'?'Cancelado':'Solicitado'])tr.insertCell().textContent=value;
-   const detail=tr.insertCell();
-   if(!manage){
-    detail.textContent=row.paidAt?date(row.paidAt):'—';
-    if(row.bonusCents)detail.append(element('p','Bônus incluído: '+money(row.bonusCents)));
-    continue;
-   }
+   for(const value of [date(row.at),money(row.cents),payoutState(row),row.paidAt?date(row.paidAt):'—'])tr.insertCell().textContent=value;
+   if(row.bonusCents)tr.lastElementChild.append(element('p','Bônus incluído: '+money(row.bonusCents)));
+  }
+  mobileLabels(node);
+  target.replaceChildren(rows.length?node:element('p','Nenhuma solicitação registrada.'));
+ }
+ function managedPayments(target,rows,refresh,status){
+  const cards=element('div');
+  cards.className='consultant-payout-list';
+  for(const row of rows){
+   const card=element('article');
+   card.className='consultant-payout-card';
+   const header=element('div'),identity=element('div');
+   header.className='consultant-payout-heading';
+   identity.append(element('h4',row.consultantName),element('p','Solicitado em '+date(row.at)));
+   const badge=element('span',payoutState(row));
+   badge.className='consultant-payout-state';
+   badge.dataset.state=row.state;
+   header.append(identity,badge);
+   const amount=element('strong',money(row.cents));
+   amount.className='consultant-payout-amount';
+   card.append(header,amount);
+   const detail=element('div');
+   detail.className='consultant-payout-detail';
+   card.append(detail);
+   cards.append(card);
    const items=element('details');
    items.append(element('summary',row.bonusCents?'Ver composição do repasse':'Ver indicações'));
    const list=element('ul');
@@ -46,9 +66,18 @@
    if(row.bonusCents)list.append(element('li','Bônus de indicações · '+money(row.bonusCents)));
    items.append(list);detail.append(items);
    if(row.state!=='requested')continue;
-   detail.append(element('p','Pix: '+row.pix));
+   const pix=element('div');
+   pix.className='consultant-payout-pix';
+   pix.append(element('strong','Chave Pix'),element('span',row.pix));
+   detail.append(pix);
    const receipt=element('input');receipt.placeholder='Referência do comprovante';receipt.maxLength=200;receipt.setAttribute('aria-label',receipt.placeholder);
-   detail.append(receipt,action('Registrar repasse feito',button=>busy(button,status,async()=>{
+   const label=element('label','Referência do comprovante');
+   label.append(receipt);
+   detail.append(label);
+   const actions=element('div');
+   actions.className='consultant-payout-controls';
+   detail.append(actions);
+   actions.append(action('Registrar repasse feito',button=>busy(button,status,async()=>{
     if(!receipt.value.trim())throw Error('Informe a referência do repasse Pix.');
     if(!confirm('Confirma que este repasse Pix já foi realizado?'))return;
     await SE7.api('eja-consultant-payout-save',{id:row.id,receipt:receipt.value});await refresh();
@@ -57,8 +86,7 @@
     await SE7.api('eja-consultant-request-cancel',{id:row.id});await refresh();
    })));
   }
-  if(!manage)mobileLabels(node);
-  target.replaceChildren(rows.length?node:element('p','Nenhuma solicitação registrada.'));
+  target.replaceChildren(rows.length?cards:element('p','Nenhuma solicitação registrada.'));
  }
  async function manage(root,role){
   const status=root.querySelector('[data-consultant-status]')||root.querySelector('[role=status]'),payouts=root.querySelector('[data-payouts]');
@@ -75,7 +103,7 @@
      if(pending)payoutToggle.setAttribute('aria-label','Repasse consultor, solicitações pendentes');
      else payoutToggle.removeAttribute('aria-label');
     }
-    payments(payouts,requests,true,refreshPayouts,status);
+    managedPayments(payouts,requests,refreshPayouts,status);
    })().finally(()=>{payoutRefresh=null;});
    return payoutRefresh;
   }
@@ -243,7 +271,7 @@
    list.replaceChildren(result.rows.length?indications.table:empty);
    $('consultant-payout-actions').replaceChildren(all,some);
    $('consultant-payout-referrals').replaceChildren(commission?eligible.table:noBalance);
-   payments(history,result.requests,false,refresh,status);
+   payments(history,result.requests);
   }
   $('consultant-refresh').onclick=event=>busy(event.currentTarget,status,refresh);
   try{await refresh();}catch(error){status.textContent=error.message;}
