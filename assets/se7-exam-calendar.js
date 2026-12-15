@@ -51,4 +51,18 @@ export function simulationReadiness(exam, subjects, events) {
  if(!calendarSemester(exam.semester)||!event||!validDate)reasons.push('Confira o evento e a data do simulado no calendário.');
  return {ready:reasons.length===0&&pending.length===0,reasons,pending,eventId:event?.id||'',eventDate:validDate?date.value:''};
 }
-if(typeof window!=='undefined')window.SE7ExamCalendar={calendarSemester,matchesSubject,assessmentEvents,semesterOptions,semesterSubjects,assessmentDate,completeQuestion,simulationReadiness};
+export function examPrintWindow(exam) {
+ const {eventDate,kind,courseName,semester}=exam;
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(eventDate||''))return null;
+ const startDay=new Date(eventDate+'T12:00:00Z');
+ if(startDay.toJSON()?.slice(0,10)!==eventDate)return null;
+ const course=normal(courseName);
+ const earlyNursingSimulation=eventDate==='2026-12-19'&&kind==='simulation'&&
+  calendarSemester(semester)==='2026/2'&&/\btecnico\b/.test(course)&&/\benfermagem\b/.test(course);
+ startDay.setUTCDate(startDay.getUTCDate()-(earlyNursingSimulation?4:2));
+ return {
+  start:Date.parse(startDay.toISOString().slice(0,10)+'T08:00:00-03:00'),
+  end:Date.parse(eventDate+'T09:00:00-03:00')
+ };
+}
+if(typeof window!=='undefined')window.SE7ExamCalendar={calendarSemester,matchesSubject,assessmentEvents,semesterOptions,semesterSubjects,assessmentDate,completeQuestion,simulationReadiness,examPrintWindow};
