@@ -274,7 +274,7 @@
 <link rel="stylesheet" href="/assets/se7-consultants.css?v=lista-1">
 <script src="/assets/se7-consultant-artwork.js?v=envio-2" defer></script>
 <script src="/assets/se7-consultants.js?v=lista-1" defer></script>
-    <link rel="stylesheet" href="/assets/se7-matriz-mobile.css?v=gestao-eja">
+    <link rel="stylesheet" href="/assets/se7-matriz-mobile.css?v=menu-consultores">
     <script src="/assets/se7-matriz-mobile.js?v=matriz-se7-1" defer></script>
     <script src="/assets/se7-matriz-push.js?v=consultor-1" defer></script>
 </head>
@@ -724,14 +724,27 @@
 <div id="se7-eja-unique-tabs" role="tablist" aria-label="Seções da Prova Única"></div>
 
                 <section id="subeja-consultores" class="subeja-content consultant-panel" style="display:none">
-                    <div class="flex flex-wrap gap-2" role="group" aria-label="Opções de consultores">
-                        <button id="consultant-roster-open" type="button" data-se7-busy-skip aria-controls="consultant-roster" aria-expanded="false" class="px-3 py-2 rounded-lg text-xs font-semibold border border-slate-600 hover:bg-slate-700">Consultores cadastrados</button>
-                        <button id="consultant-artwork-open" type="button" data-se7-busy-skip class="px-3 py-2 rounded-lg text-xs font-semibold border border-slate-600 hover:bg-slate-700" aria-controls="consultant-artwork-admin" aria-haspopup="dialog">Enviar peça de divulgação</button>
-                        <button id="consultant-payout-open" type="button" data-se7-busy-skip class="px-3 py-2 rounded-lg text-xs font-semibold border border-slate-600 hover:bg-slate-700 se7-review-pending" aria-controls="consultant-payout-admin" aria-expanded="false">
-                            Repasse consultor
-                            <span class="se7-review-alert" data-payout-alert aria-hidden="true" hidden>!</span>
-                        </button>
-                    </div>
+                    <button id="consultant-actions-open" type="button" class="se7-primary-button" aria-haspopup="dialog" aria-controls="consultant-actions-dialog">
+                        <i class="fa-solid fa-users" aria-hidden="true"></i> Opções de consultores
+                    </button>
+                    <dialog id="consultant-actions-dialog" class="se7-exam-dialog" aria-labelledby="consultant-actions-title">
+                        <header>
+                            <h3 id="consultant-actions-title">Consultores EJA</h3>
+                            <form method="dialog"><button type="submit">Fechar</button></form>
+                        </header>
+                        <div class="se7-consultant-menu">
+                            <button id="consultant-roster-open" type="button" data-se7-busy-skip aria-controls="consultant-roster" aria-expanded="false">
+                                <i class="fa-solid fa-users" aria-hidden="true"></i><span>Consultores cadastrados</span>
+                            </button>
+                            <button id="consultant-artwork-open" type="button" data-se7-busy-skip aria-controls="consultant-artwork-admin" aria-haspopup="dialog">
+                                <i class="fa-solid fa-bullhorn" aria-hidden="true"></i><span>Enviar peça de divulgação</span>
+                            </button>
+                            <button id="consultant-payout-open" type="button" data-se7-busy-skip class="se7-review-pending" aria-controls="consultant-payout-admin" aria-expanded="false">
+                                <i class="fa-solid fa-wallet" aria-hidden="true"></i><span>Repasses</span>
+                                <span class="se7-review-alert" data-payout-alert aria-hidden="true" hidden>!</span>
+                            </button>
+                        </div>
+                    </dialog>
                     <p role="status" data-consultant-status></p>
                     <div id="consultant-roster" data-roster hidden></div>
                     <dialog id="consultant-artwork-admin" class="consultant-artwork-dialog" aria-labelledby="consultant-artwork-title">
@@ -5968,6 +5981,11 @@ function updateLogoPreview(src) {
         }
         function se7GestaoEjaSubtabs(){
             const nav=document.getElementById('se7-eja-unique-tabs');if(!nav||nav.dataset.ready)return;
+            const consultantMenu=document.getElementById('consultant-actions-dialog');
+            document.getElementById('consultant-actions-open').onclick=()=>consultantMenu.showModal();
+            consultantMenu.addEventListener('click',event=>{
+                if(event.target.closest('.se7-consultant-menu button'))consultantMenu.close();
+            },true);
             nav.dataset.ready='1';
             const sections=[
                 ['subeja-alunos','Alunos','users'],
@@ -6024,7 +6042,12 @@ function updateLogoPreview(src) {
             evt.currentTarget.setAttribute('aria-selected','true');
             window.SE7Motion?.enter(document.getElementById(subId));
             
-            if(subId === 'subeja-consultores')void SE7Consultants.manage(document.getElementById(subId),'master');
+            if(subId === 'subeja-consultores'){
+                const panel=document.getElementById(subId);
+                void SE7Consultants.manage(panel,'master');
+                const menu=document.getElementById('consultant-actions-dialog');
+                if(!menu.open)menu.showModal();
+            }
             if(subId === 'subeja-alunos') renderizarAlunosEJAAdmin();
             if(subId === 'subeja-prova') carregarConfiguracaoProvaEJAAdmin();
             if(subId === 'subeja-validar-docs') popularSelectAlunosEJAValidacao();
