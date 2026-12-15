@@ -205,9 +205,12 @@ async function print(e){
  const selectedCount=E('p');
  selectedCount.setAttribute('aria-live','polite');
  const updateCount=()=>{const count=chosen.filter(item=>item.checkbox.checked&&!blocked(item)).length;selectedCount.textContent=count+' de '+chosen.filter(item=>!blocked(item)).length+' disponíveis selecionados';};
- roster.addEventListener('change',updateCount);
+ roster.addEventListener('change',()=>{updateCount();printNotice.textContent='';});
  updateCount();
- footer.append(selectedCount);
+ const printNotice=E('p');
+ printNotice.className='se7-print-notice';
+ printNotice.setAttribute('role','alert');
+ footer.append(selectedCount,printNotice);
  dialog.append(footer);
  const authorizationStatus=E('p');
  authorizationStatus.setAttribute('role','status');
@@ -315,8 +318,17 @@ async function print(e){
  content.append(failures);
  footer.append(progress,button('Gerar PDF de provas e cartões',async()=>{
   const selected=chosen.filter(student=>student.checkbox.checked&&!blocked(student));
-  if(!selected.length)throw Error('Selecione pelo menos um aluno.');
-  if(selected.length>100)throw Error('Gere grupos de até 100 alunos.');
+  printNotice.textContent='';
+  if(!selected.length){
+   printNotice.textContent=chosen.every(blocked)
+    ?'Todos os alunos já tiveram a prova e o cartão emitidos. Solicite uma liberação ao Master.'
+    :'Selecione pelo menos um aluno para gerar o PDF.';
+   return;
+  }
+  if(selected.length>100){
+   printNotice.textContent='Gere grupos de até 100 alunos.';
+   return;
+  }
   const sets=[], regenerate=newVersion.checked;
   failures.replaceChildren();
   for(const [index,student] of selected.entries()){
@@ -343,8 +355,13 @@ async function print(e){
   renderGroups();
   updateCount();
   if(!sets.length)return;
-  await SE7ExamPDF.show(sets);
-  if(!failures.children.length)dialog.close();
+  try{
+   await SE7ExamPDF.show(sets);
+   if(!failures.children.length)dialog.close();
+  }catch{
+   progress.textContent='';
+   printNotice.textContent='O PDF não abriu. Se os alunos constarem como já emitidos, solicite uma liberação ao Master.';
+  }
  }));
 }
 async function simulation(){const qs=Array.from({length:35},(_,i)=>({subjectId:i<18?'anatomia':'etica',subjectName:i<18?'Anatomia':'Ética',text:'Questão demonstrativa '+(i+1)+': selecione a alternativa correta conforme o conteúdo estudado.',options:['Alternativa de demonstração A.','Alternativa de demonstração B.','Alternativa de demonstração C.','Alternativa de demonstração D.','Alternativa de demonstração E.']}));const inst={logo:'/assets/se7-logo-document.png'};await SE7ExamPDF.show([{institution:inst,version:{id:'SIMULACAO-SEM-VALIDADE',token:'0'.repeat(48),studentName:'Aluno de Demonstração',studentCode:'MAT-DEMO',title:'Simulado Avaliativo Final de Semestre',courseName:'Técnico em Enfermagem',className:'Turma de Demonstração',semester:'2026/2',eventDate:'2026-12-19',teacherName:'Professora de Demonstração',questions:qs}}]);}
