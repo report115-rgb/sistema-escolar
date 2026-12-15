@@ -163,24 +163,64 @@ async function print(e){
   return;
  }
  const {students}=await SE7.api('exam-roster',{id:e.id});
- const dialog=modal('Impressão nominal — '+e.title);
- dialog.append(E('p',status.message));
+ const dialog=modal('Impressão nominal');
+ dialog.classList.add('se7-print-dialog');
+ const [title,close]=dialog.children;
+ title.id='se7-print-title';
+ dialog.setAttribute('aria-labelledby',title.id);
+ const header=E('header');
+ const identity=E('div');
+ identity.append(title,E('p',e.title));
+ header.append(identity,close);
+ const content=E('div');
+ content.className='se7-print-body';
+ const period=E('p',status.message);
+ period.className='se7-print-period';
+ content.append(period);
+ dialog.replaceChildren(header,content);
  if(!students.length){
-  dialog.append(E('p','Nenhum aluno encontrado nesta turma e polo.'));
+  content.append(E('p','Nenhum aluno encontrado nesta turma e polo.'));
   return;
  }
- if(e.kind==='simulation')dialog.append(E('p','O simulado inclui as disciplinas elegíveis de cada aluno. Reimpressões conservam a versão já emitida.'));
+
  const newVersion=input('checkbox');
- dialog.append(label('Gerar versão atual (avaliação, ingresso ou frequência alterados). Substitua a prova e o cartão anteriores.',newVersion));
+ const versionOption=E('label');
+ versionOption.className='se7-print-version';
+ const versionInfo=E('span');
+ versionInfo.append(E('strong','Gerar versão atual'),E('small','Use se a avaliação, o ingresso ou a frequência mudou. Substitua a prova e o cartão anteriores.'));
+ versionOption.append(newVersion,versionInfo);
+ content.append(versionOption);
+ if(e.kind==='simulation')content.append(E('p','Cada prova inclui as disciplinas elegíveis do aluno. A reimpressão usa a versão já emitida.'));
+
+ const group=E('fieldset');
+ group.className='se7-print-students';
+ group.append(E('legend','Alunos para impressão'));
+ const list=E('div');
+ list.className='se7-print-roster';
+ group.append(list);
+ content.append(group);
  const chosen=students.map(student=>{
   const checkbox=input('checkbox');
   checkbox.checked=/^ativ/i.test(student.status||'');
-  dialog.append(label(student.name+' • '+(student.status||''),checkbox));
+  const option=E('label');
+  option.append(checkbox,E('span',student.name));
+  list.append(option);
   return {...student,checkbox};
  });
+ const footer=E('footer');
+ const selectedCount=E('p');
+ selectedCount.setAttribute('aria-live','polite');
+ const updateCount=()=>{selectedCount.textContent=chosen.filter(item=>item.checkbox.checked).length+' de '+chosen.length+' selecionados';};
+ list.addEventListener('change',updateCount);
+ updateCount();
+ footer.append(selectedCount);
+ dialog.append(footer);
  if(e.kind==='simulation'&&catalog.role==='master'){
   const studentPicker=select([['','Selecione o aluno'],...students.map(student=>[student.id,student.name])]);
   const section=E('details');
+  section.className='se7-print-authorization';
+  const authorizationStatus=E('p');
+  authorizationStatus.setAttribute('role','status');
   section.append(E('summary','Autorização da Direção'),label('Aluno',studentPicker),button('Conferir disciplinas bloqueadas',async()=>{
    const student=chosen.find(item=>item.id===studentPicker.value);
    if(!student)throw Error('Selecione um aluno.');
@@ -210,16 +250,18 @@ async function print(e){
      const result=await SE7.api('exam-attendance-authorize',{...payload,subjectIds:pending.map(subject=>subject.id),reason:reason.value.trim()});
      if(result.subjects.some(subject=>!subject.authorized))throw Error('Confira novamente as disciplinas bloqueadas.');
      review.close();
-     progress.textContent='Simulado autorizado para '+student.name+'. Se já houver uma prova parcial, marque “Gerar versão atual” e substitua a prova e o cartão.';
+     authorizationStatus.textContent='Simulado autorizado para '+student.name+'. Se já houver uma prova parcial, marque “Gerar versão atual” e substitua a prova e o cartão.';
     }));
   }));
-  dialog.append(section);
+  section.append(authorizationStatus);
+  content.append(section);
  }
  const progress=E('p');
  progress.setAttribute('role','status');
  const failures=E('ul');
- dialog.append(progress,failures);
- dialog.append(button('Gerar um PDF com provas e cartões selecionados',async()=>{
+ failures.className='se7-print-failures';
+ content.append(failures);
+ footer.append(progress,button('Gerar PDF de provas e cartões',async()=>{
   const selected=chosen.filter(student=>student.checkbox.checked);
   if(!selected.length)throw Error('Selecione pelo menos um aluno.');
   if(selected.length>100)throw Error('Gere grupos de até 100 alunos.');
