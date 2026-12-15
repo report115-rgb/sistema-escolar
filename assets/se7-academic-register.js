@@ -78,9 +78,19 @@
   }
   $('academic-register-rows').replaceChildren(...blocks);
  }
+ function updateLaunch(classId){
+  const launch=$('academic-register-launch'),hint=$('academic-grade-launch-status');
+  const grades=mode==='grades';
+  const group=grades?classes.find(item=>item.id===classId):null;
+  const deadline=group?window.SE7ManualGrades?.status(academicCalendars,group.id):null;
+  hint.textContent=deadline?.blocked?'Lançamento manual encerrado após o simulado de '+date(deadline.deadline)+'. Use o Corretor de Provas.':'';
+  launch.querySelector('span').textContent=grades?'Lançar notas':'Lançar frequência';
+  launch.hidden=grades&&(!group||Boolean(deadline?.blocked));
+ }
  async function refresh(){
   const poloId=$('academic-register-polo').value,classId=$('academic-register-class').value,kind=mode,next=++revision;
   const status=$('academic-register-status');
+  updateLaunch(classId);
   $('academic-register-rows').replaceChildren();
   if(!poloId||!classId){status.textContent='Selecione o polo e a turma.';return;}
   status.textContent='Consultando registros…';
@@ -95,7 +105,6 @@
   mode=kind;
   $('academic-register').hidden=false;
   $('academic-register-title').textContent=kind==='attendance'?'Registro de frequência':'Registro de notas';
-  $('academic-register-launch').hidden=kind!=='attendance';
   for(const button of document.querySelectorAll('[data-academic-register]')){
    const active=button.dataset.academicRegister===kind;
    button.setAttribute('aria-pressed',String(active));
@@ -108,9 +117,11 @@
  $('academic-register-polo').onchange=()=>{classesForPolo();void refresh();};
  $('academic-register-class').onchange=refresh;
  $('academic-register-launch').onclick=()=>{
-  window.SE7AcademicEntry?.open('attendance');
+  const kind=mode;
+  const group=classes.find(item=>item.id===$('academic-register-class').value);
+  window.SE7AcademicEntry?.open(kind,group);
   const dialog=$('se7-academic-entry');
-  if(dialog?.open)dialog.addEventListener('close',()=>{if(mode==='attendance')void refresh();},{once:true});
+  if(dialog?.open)dialog.addEventListener('close',()=>{if(mode===kind)void refresh();},{once:true});
  };
  window.SE7AcademicRegister={open};
 })();
