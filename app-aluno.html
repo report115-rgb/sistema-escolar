@@ -323,7 +323,7 @@ html:not(.se7-natal) .se7-natal-brand{display:contents}
 <script defer src="/assets/se7-brand.js"></script>
 <link rel="stylesheet" href="/assets/se7-mobile-access.css">
 <link rel="stylesheet" href="/assets/se7-welcome.css">
-<link rel="stylesheet" href="assets/se7-eja.css?v=pagamento-modal-1"><script defer src="assets/se7-eja-student.js?v=pagamento-por-instituicao-1"></script><link rel="stylesheet" href="/assets/se7-ambient.css">
+<link rel="stylesheet" href="assets/se7-eja.css?v=pagamento-modal-1"><script defer src="assets/se7-eja-student.js?v=envio-matricula"></script><link rel="stylesheet" href="/assets/se7-ambient.css">
 <script src="/assets/se7-subject-kind.js?v=1"></script>
 <script src="/assets/se7-lesson-realization.js?v=1"></script>
 <script type="module" src="/assets/se7-attendance-rules.js?v=1"></script>
@@ -688,7 +688,7 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
                 </div>
 
                 <label class="flex items-start gap-2 text-xs mt-3 text-slate-600 dark:text-slate-300"><input type="checkbox" id="mat-whatsapp-opt-in" class="mt-1"><span>Autorizo receber avisos desta instituição sobre matrícula e provas pelo WhatsApp. Posso cancelar essa autorização no aplicativo ou respondendo PARAR.</span></label>
-                <button id="mat-submit" onclick="efetivarMatriculaOnline()" class="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-lg shadow-emerald-500/30 transition active:scale-95 text-sm mt-4">
+                <button id="mat-submit" type="button" data-se7-busy-skip onclick="efetivarMatriculaOnline()" class="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-lg shadow-emerald-500/30 transition active:scale-95 text-sm mt-4">
                     Finalizar Matrícula e Acessar Portal
                 </button>
             </div>
@@ -724,7 +724,9 @@ body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal
                 <p><strong>Nº da Matrícula:</strong> <span id="sucesso-mat-codigo" class="font-mono font-bold text-blue-600 dark:text-blue-400">---</span></p>
                 <p><strong>CPF Cadastrado:</strong> <span id="sucesso-mat-cpf" class="font-mono font-bold">---</span></p>
             </div>
-            <button onclick="entrarAposMatricula()" class="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg transition active:scale-95 text-sm">
+            <p id="sucesso-mat-acesso-aviso" role="status" class="text-sm" hidden></p>
+            <a id="sucesso-mat-login" href="/app-aluno.html" class="block text-sm font-semibold" hidden>Ir para o acesso do aluno</a>
+            <button id="sucesso-mat-entrar" onclick="entrarAposMatricula()" class="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg transition active:scale-95 text-sm">
                 Entrar no Portal Agora
             </button>
         </div>
@@ -1656,7 +1658,11 @@ let cancelarIdentidadeAluno = null;
 
             const submit=document.getElementById('mat-submit');
             if(submit.disabled)return;
+            const submitLabel=submit.textContent;
+            let created=false;
             submit.disabled=true;
+            submit.setAttribute('aria-busy','true');
+            submit.textContent='Enviando matrícula…';
             try {
                 const randomNum = Math.floor(10000 + Math.random() * 90000);
                 const novaMatriculaCodigo = `MAT-2026-${randomNum}`;
@@ -1705,22 +1711,37 @@ let cancelarIdentidadeAluno = null;
                     window.parent.postMessage({type:parceiroAssistido?'se7-partner-enrollment-saved':'se7-consultant-enrollment-saved'},location.origin);
                     return;
                 }
-                const criado=await SE7.api('signup',{student:novoAlunoData,password:senha},false);await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.SESSION);await firebase.auth().signInWithCustomToken(criado.customToken);alunoRecemMatriculadoTemp=(await SE7.api('session')).profile;novoAlunoData.code=criado.student.code;
-
-                document.getElementById('sucesso-mat-codigo').textContent = novoAlunoData.code;
-                document.getElementById('sucesso-mat-cpf').textContent = cpfRaw;
-                document.getElementById('modal-sucesso-matricula').style.display = 'flex';if(criado.ejaEnabled){await entrarAposMatricula();return;}
-
+                const criado=await SE7.api('signup',{student:novoAlunoData,password:senha},false);
+                created=true;
+                document.getElementById('sucesso-mat-codigo').textContent=criado.student.code;
+                document.getElementById('sucesso-mat-cpf').textContent=cpfRaw;
+                await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.SESSION);
+                await firebase.auth().signInWithCustomToken(criado.customToken);
+                alunoRecemMatriculadoTemp=(await SE7.api('session')).profile;
+                document.getElementById('modal-sucesso-matricula').style.display='flex';
+                if(criado.ejaEnabled)await entrarAposMatricula();
             } catch(e) {
-                if(enrollmentPartnerId&&!demoMatricula&&/valores foram atualizados|Preços alterados/i.test(e.message)){
+                if(created){
+                    document.getElementById('main-app').style.display='none';
+                    document.getElementById('matricula-screen').style.display='none';
+                    document.getElementById('sucesso-mat-entrar').hidden=true;
+                    document.getElementById('sucesso-mat-login').hidden=false;
+                    const accessNotice=document.getElementById('sucesso-mat-acesso-aviso');
+                    accessNotice.textContent='Sua matrícula foi registrada. Para acessar o portal, entre com seu CPF e a senha que você criou.';
+                    accessNotice.hidden=false;
+                    document.getElementById('modal-sucesso-matricula').style.display='flex';
+                }else if(enrollmentPartnerId&&!demoMatricula&&/valores foram atualizados|Preços alterados/i.test(e.message)){
                     await carregarCursosNoSelect();
                     partnerPaymentSelection=null;
                     renderPartnerPayment();
                     mostrarAvisoMatricula('Confira as novas condições e selecione o pagamento novamente.', 'mat-curso-select', 'Valores atualizados');
-                }else if(enrollmentPartnerId)mostrarAvisoMatricula(e.message, '', 'Não foi possível concluir a matrícula');
-                else alert("Erro ao realizar matrícula no sistema: " + e.message);
+                }else{
+                    mostrarAvisoMatricula(e.message||'Tente novamente em instantes.', '', 'Não foi possível concluir a matrícula');
+                }
             } finally {
-                submit.disabled=false;
+                submit.removeAttribute('aria-busy');
+                submit.textContent=created?'Matrícula registrada':submitLabel;
+                submit.disabled=created;
             }
         }
 
