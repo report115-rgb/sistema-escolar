@@ -288,6 +288,11 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
  if(['payroll-save','payroll-reverse'].includes(action))return dispatchPayment(db,b,u);
  if(action.startsWith('payroll-receipt-'))return dispatchReceipt(db,b,u);
  if(action==='student-avatar-save')return saveStudentAvatar(db,b,u);
+ if(action==='eja-single-class-reconcile'){
+  if(u.role!=='master')fail(403,'Acesso restrito ao master.');
+  return reconcileSingleExamClass(db,b.studentId);
+ }
+ if(action==='eja-enrollment-save')return saveEjaEnrollment(db,b,u);
  if(action.startsWith('eja-')&&!action.startsWith('eja-modular-')&&!['eja-certificate-upload','eja-certificate-file-get','eja-certificate-status','eja-certificate-readiness','eja-financial-transition-open','eja-financial-transition-review','eja-financial-transition-note'].includes(action))return eja.dispatch(db,b,u);
  if(['attendance-justification-save','attendance-justification-get','attendance-justification-list','attendance-justification-decide'].includes(action))return attendanceJustification(polos.scopedDatabase(db,u),b,u);
  if(action==='lesson-realization-save')return saveLessonRealization(db,b,u);
@@ -487,11 +492,6 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
  if(action==='course-save')return saveCourseConfiguration(db,b,u);
  if(action==='eja-financial-transition-review'){master(u);const studentId=validId(b.studentId);const [transition,student,invoices]=await Promise.all([db.collection('se7EjaFinancialTransitions').doc(studentId).get(),db.collection('students').doc(studentId).get(),db.collection('se7AsaasInvoices').where('studentId','==',studentId).limit(100).get()]);if(!transition.exists)fail(404,'Nenhuma revisão financeira registrada.');return {transition:transition.data(),student:student.exists?{fullname:student.data().fullname||student.data().name||'',courseId:student.data().courseId}:null,invoices:invoices.docs.map(doc=>({id:doc.id,amount:doc.data().value??doc.data().amount??null,status:doc.data().status||doc.data().paymentStatus||'Não informado',dueDate:doc.data().dueDate||'',description:doc.data().description||'',asaasId:doc.data().asaasId||doc.data().paymentId||''}))};}
  if(action==='eja-financial-transition-note'){master(u);const studentId=validId(b.studentId),note=String(b.note||'').trim();if(note.length>2000)fail(400,'Observação muito longa.');const ref=db.collection('se7EjaFinancialTransitions').doc(studentId),snap=await ref.get();if(!snap.exists||snap.data().status!=='awaiting_review')fail(409,'Revisão financeira não está pendente.');await ref.update({reviewNote:note,reviewedAt:new Date().toISOString(),reviewedBy:u.uid||u.email||'master'});return {saved:true};}
- if(action==='eja-single-class-reconcile'){
-  if(u.role!=='master')fail(403,'Acesso restrito ao master.');
-  return reconcileSingleExamClass(db,b.studentId);
- }
- if(action==='eja-enrollment-save')return saveEjaEnrollment(db,b,u);
  if(action==='class-admissions')return setClassAdmissions(db,validId(b.id),b.open,u);
  if(action==='class-save')return saveClass(db,{...b,id:b.id?validId(b.id):undefined,courseId:validId(b.courseId)},u);
  if(action==='class-online-ensure')return saveClass(db,{courseId:validId(b.courseId),poloId:validId(b.poloId),autoOnline:true},u);
