@@ -83,8 +83,8 @@
   const grades=mode==='grades';
   const group=grades?classes.find(item=>item.id===classId):null;
   hint.textContent=group?'As notas da prova são registradas pelo Corretor. Aqui você pode lançar ou editar a atividade em sala.':'';
-  launch.querySelector('span').textContent=grades?'Lançar ou editar atividades':'Lançar frequência';
-  launch.hidden=grades&&!group;
+  launch.querySelector('span').textContent=grades?'Lançar notas':'Lançar frequência';
+  launch.hidden=false;
  }
  async function refresh(){
   const poloId=$('academic-register-polo').value,classId=$('academic-register-class').value,kind=mode,next=++revision;

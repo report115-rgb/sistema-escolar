@@ -3,7 +3,7 @@
  let active=null,lock=null;
  const d=document.createElement('dialog');d.id='se7-academic-entry';d.className='se7-student-sheet';d.setAttribute('aria-labelledby','se7-academic-title');
  const head=document.createElement('header'),title=document.createElement('h2'),close=document.createElement('button'),body=document.createElement('section');title.id='se7-academic-title';close.type='button';close.textContent='Fechar';close.onclick=()=>d.close();head.append(title,close);d.append(head,body);
- d.addEventListener('close',()=>{if(active){for(const [field,disabled] of active.fields)field.disabled=disabled;active.parent.insertBefore(active.panel,active.next?.parentNode===active.parent?active.next:null);active=null;}if(lock){document.documentElement.style.overflow=lock.html;document.body.style.overflow=lock.body;lock=null;}});
+ d.addEventListener('close',()=>{if(active){active.parent.insertBefore(active.panel,active.next?.parentNode===active.parent?active.next:null);active=null;}if(lock){document.documentElement.style.overflow=lock.html;document.body.style.overflow=lock.body;lock=null;}});
  d.addEventListener('wheel',e=>{const max=body.scrollHeight-body.clientHeight;if(!body.contains(e.target)||max<=0||(e.deltaY<0&&body.scrollTop<=0)||(e.deltaY>0&&body.scrollTop>=max-1))e.preventDefault();},{passive:false});
  function open(kind,group){
   const role=JSON.parse(sessionStorage.getItem('usuario_logado')||'{}').perfil;
@@ -12,22 +12,15 @@
   const parent=document.getElementById(grades?'tab-grades':'se7-attendance-source');
   const panel=parent?.firstElementChild;
   if(!panel)return;
-  const fields=[];
   if(grades){
-   const course=document.getElementById('grade-course-select'),gradeClass=document.getElementById('grade-class-select');
-   if(!group||
-      !Array.from(course.options).some(option=>option.value===group.courseId))return;
-   course.value=group.courseId;
-   filterTurmasByGradeCourse();
-   gradeClass.value=group.id;
-   if(gradeClass.value!==group.id)return;
-   renderGradeSemesters();
-   fields.push([course,course.disabled],[gradeClass,gradeClass.disabled]);
-   course.disabled=true;
-   gradeClass.disabled=true;
+   const registerPolo=document.getElementById('academic-register-polo');
+   const polo=document.getElementById('grade-polo-select');
+   polo.replaceChildren(...Array.from(registerPolo.options,option=>new Option(option.text,option.value)));
+   polo.value=group?.poloId||registerPolo.value;
+   filterTurmasByGradePolo(group?.id||'');
   }
   d.classList.toggle('se7-activity-dialog',grades);
-  active={panel,parent,next:panel.nextSibling,fields};
+  active={panel,parent,next:panel.nextSibling};
   title.textContent=grades?'Notas de atividades em sala':'Lançamento de frequência';
   body.replaceChildren(panel);
   body.scrollTop=0;

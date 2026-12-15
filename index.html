@@ -1413,7 +1413,7 @@ atualizarSituacaoDiplomaEJA();
         <div id="tab-grades" class="tab-content" style="display:none">
             <div class="se7-activity-form">
                 <div class="se7-activity-context">
-                    <label>Curso<select id="grade-course-select" onchange="filterTurmasByGradeCourse()"></select></label>
+                    <label>Polo / Cidade<select id="grade-polo-select" onchange="filterTurmasByGradePolo('')"></select></label>
                     <label>Turma<select id="grade-class-select" onchange="renderGradeSemesters()"></select></label>
                 </div>
                 <div class="se7-activity-filters">
@@ -4836,12 +4836,14 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
 
         let gradeCalendar = new Map();
 
-        function filterTurmasByGradeCourse() {
-            const courseId = document.getElementById('grade-course-select').value;
-            const select = document.getElementById('grade-class-select');
-            if(!select) return;
-            select.replaceChildren(...classes.filter(group=>group.courseId===courseId).map(group=>
-                new Option(group.name+' — '+(window.SE7Polos?.name(group.poloId)||'Polo não definido'),group.id)));
+        function filterTurmasByGradePolo(classId = document.getElementById('grade-class-select').value) {
+            const poloId=document.getElementById('grade-polo-select').value;
+            const select=document.getElementById('grade-class-select');
+            const groups=poloId?classes.filter(group=>group.poloId===poloId):[];
+            select.replaceChildren(new Option('Selecione a turma',''),
+                ...groups.map(group=>new Option(group.name||group.code||group.id,group.id)));
+            select.disabled=!groups.length;
+            select.value=groups.some(group=>group.id===classId)?classId:'';
             renderGradeSemesters();
         }
 
@@ -5450,6 +5452,8 @@ async function saveAttendance() {
             const list=document.getElementById('student-grade-list');
             const status=document.getElementById('grade-list-status');
             list.replaceChildren();
+            if(!document.getElementById('grade-polo-select').value){status.textContent='Selecione o polo.';return;}
+            if(!classId){status.textContent='Selecione a turma.';return;}
             if(!gradeCalendar.size){status.textContent='Nenhuma disciplina encontrada no calendário da turma.';return;}
             if(!semester){status.textContent='Selecione o semestre.';return;}
             if(!gradeCalendar.get(semester)?.has(subject)){status.textContent='Selecione a disciplina do semestre.';return;}
@@ -5855,7 +5859,7 @@ function renderFinanceStudentSelect(){const select=document.getElementById('fin-
         async function emitirDocumentoSelecionado(tipo='declaracao'){ return window.SE7Templates?.emit(tipo); }
 
         function renderDropdowns() {
-            ['input-class-course', 'input-student-course', 'input-subject-course-select', 'attendance-course-select', 'grade-course-select', 'cal-course-select'].forEach(id => {
+            ['input-class-course', 'input-student-course', 'input-subject-course-select', 'attendance-course-select', 'cal-course-select'].forEach(id => {
                 const el = document.getElementById(id);
                 if(el) {
                     const currentVal = el.value;
@@ -5864,14 +5868,14 @@ function renderFinanceStudentSelect(){const select=document.getElementById('fin-
                     if(currentVal) el.value = currentVal;
                 }
             });
-            ['class-state', 'class-select', 'grade-class-select'].forEach(id => {
+            ['class-state', 'class-select'].forEach(id => {
                 const el = document.getElementById(id);
-                if(el && (id === 'class-select' || id === 'grade-class-select')) { 
+                if(el && id === 'class-select') {
                     el.innerHTML = ''; 
                     classes.forEach(c => el.insertAdjacentHTML('beforeend', `<option value="${c.id}">${c.name} — ${window.SE7Polos?.name(c.poloId)||'Polo não definido'}</option>`)); 
                 }
             });
-            filterTurmasByCourse(); filterTurmasByAttendanceCourse(); filterTurmasByGradeCourse(); window.SE7Templates?.refresh();
+            filterTurmasByCourse(); filterTurmasByAttendanceCourse(); filterTurmasByGradePolo(); window.SE7Templates?.refresh();
             atualizarDisciplinasETurmasCalendario();
         }
 
@@ -6858,8 +6862,8 @@ function escutarRegistrosPontoManual() {
 <link rel="stylesheet" href="/assets/se7-exams.css?v=painel-correcao">
 <script src="/assets/vendor/pdf-lib.min.js"></script><script src="/assets/vendor/fontkit.umd.min.js"></script><script src="/assets/vendor/jsQR.js"></script><script src="/assets/vendor/qrcode.js"></script><script src="/assets/se7-exam-omr.js"></script><script src="/assets/se7-exam-pdf.js?v=paginacao-2"></script><script src="/assets/se7-exam-calendar.js?v=semestre-atividade" type="module"></script><script src="/assets/se7-material-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-materials.js?v=nav-selection-6"></script><script src="/assets/se7-exams.js?v=prova-preservada"></script>
 <link rel="stylesheet" href="/assets/se7-student-sheet.css?v=senha-laranja-2"><script src="/assets/se7-student-sheet.js?v=frequencia-regra-4"></script>
-<script src="/assets/se7-academic-entry.js?v=semestre-atividade"></script>
-<script src="/assets/se7-academic-register.js?v=editar-atividade"></script>
+<script src="/assets/se7-academic-entry.js?v=lancar-notas"></script>
+<script src="/assets/se7-academic-register.js?v=lancar-notas"></script>
 <script src="/assets/se7-enrollment-auto.js"></script>
 <script type="module" src="/assets/se7-ingress-policy.js"></script><script src="/assets/se7-ingress.js"></script>
 <script src="/assets/se7-motion.js"></script>
