@@ -9,15 +9,48 @@ async function analyze(){status.textContent='Lendo marcações…';const read=SE
 const answers=E('p','Respostas: '+read.answers.map((a,i)=>(i+1)+': '+(a.type==='single'?'ABCDE'[a.choice]:a.type==='blank'?'—':a.type==='multiple'?'Múltipla':'Conferir')).join(' · '));area.append(answers);
 const formatScores=scores=>Object.values(scores).map(x=>x.name+': '+Number(x.grade).toFixed(2)+' / 5 ('+x.correct+'/'+x.total+')').join(' • ');
 area.append(E('p',preview.scores?formatScores(preview.scores):'Notas calculadas após a conferência'));
+const activityPanel=E('fieldset');
+activityPanel.className='scan-activities';
+activityPanel.append(E('legend','Nota de atividades em sala'),E('p','Informe a nota de cada disciplina, de 0 a 5.'));
+const activities=preview.activitySubjects.map(subject=>{
+ const field=input('text');
+ field.inputMode='decimal';
+ field.value=subject.activity;
+ activityPanel.append(label(subject.name,field));
+ return {...subject,field};
+});
+area.append(activityPanel);
 const replace=input('checkbox'),reason=input('text');
+const replacement=E('div');
+replacement.className='scan-replacement';
+replacement.append(label('Confirmo substituir a nota anterior',replace),label('Motivo (obrigatório para substituição)',reason));
 const replacesGrade=Boolean(preview.gradeWarning||preview.existing);
-if(replacesGrade)area.append(label('Confirmo substituir a nota anterior',replace),label('Motivo (obrigatório para substituição)',reason));
+const readGrade=value=>value.trim().replace(',','.');
+const changesActivity=()=>activities.some(({activity,field})=>readGrade(activity)!==''&&Number(readGrade(field.value))!==Number(readGrade(activity)));
+const showReplacement=()=>{replacement.hidden=!replacesGrade&&!changesActivity();};
+for(const {field} of activities)field.oninput=showReplacement;
+showReplacement();
+area.append(replacement);
 const confirmGrade=button('Confirmar e registrar nota',async()=>{
  if(unclear.some(i=>!review[i]?.type))throw Error('Confira as leituras duvidosas.');
- if(replacesGrade&&(!replace.checked||!reason.value.trim()))throw Error('Confirme a substituição e informe o motivo.');
- const result=await SE7.api('exam-scan-commit',{planId:preview.planId,review,replaceGrades:replace.checked,reason:reason.value});
+ const activityGrades=Object.fromEntries(activities.map(({id,name,field})=>{
+  const value=readGrade(field.value);
+  if(!/^\d+(?:\.\d{1,2})?$/.test(value)||Number(value)>5)throw Error('Informe uma nota de 0 a 5 para '+name+'.');
+  return [id,Number(value)];
+ }));
+ if((replacesGrade||changesActivity())&&(!replace.checked||!reason.value.trim()))throw Error('Confirme a substituição e informe o motivo.');
+ const result=await SE7.api('exam-scan-commit',{planId:preview.planId,review,activityGrades,replaceGrades:replace.checked,reason:reason.value});
  void window.SE7Email?.consume(result.jobs||[]);
- area.replaceChildren(E('strong',preview.studentName),E('p','Correção registrada e notas lançadas.'),answers,E('p',formatScores(result.scores||preview.scores||{})),button('Ler próximo cartão',resume));
+ const summary=E('ul');
+ summary.className='scan-grade-summary';
+ const display=value=>Number(value).toLocaleString('pt-BR',{maximumFractionDigits:2});
+ for(const [id,exam] of Object.entries(result.scores||preview.scores||{})){
+  const activity=result.activityGrades?.[id]??activityGrades[id];
+  const item=E('li');
+  item.append(E('strong',exam.name),E('p','Atividade '+display(activity)+' + Prova '+display(exam.grade)+' = Nota final '+display(activity+exam.grade)));
+  summary.append(item);
+ }
+ area.replaceChildren(E('strong',preview.studentName),E('p','Correção registrada e notas lançadas.'),summary,button('Ler próximo cartão',resume));
  status.textContent='Correção concluída.';
  lastCard=photo.qr.data;
  lastCardAt=Date.now();

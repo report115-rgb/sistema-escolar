@@ -35,11 +35,12 @@ test('corretor inicia uma câmera e exige confirmação mesmo quando a leitura �
  };
  const firebaseAuth=Object.assign(()=>auth,{Auth:{Persistence:{LOCAL:'local'}}});
  const calls=[];
+ let submitted;
  const scores={sus:{name:'Legislação do SUS',grade:5,correct:1,total:1}};
  const answers=[{type:'single',choice:0}];
  const response={
   session:{role:'secretaria'},'exam-scan-start':{count:1},
-  'exam-scan-preview':{studentName:'Aluna fictícia',title:'Simulado',semester:'2026/2',answers,scores,planId:'plano'},
+  'exam-scan-preview':{studentName:'Aluna fictícia',title:'Simulado',semester:'2026/2',answers,scores,activitySubjects:[{id:'sus',name:'Legislação do SUS',activity:''}],planId:'plano'},
   'exam-scan-commit':{scores}
  };
  const context={
@@ -50,7 +51,7 @@ test('corretor inicia uma câmera e exige confirmação mesmo quando a leitura �
    return {getTracks:()=>[{stop(){cameraStops++;}}]};
   }}},
   setTimeout(callback){timer=callback;return 1;},clearTimeout(){timer=null;},
-  SE7:{api:async(action)=>{calls.push(action);return response[action];}},
+  SE7:{api:async(action,payload)=>{calls.push(action);if(action==='exam-scan-commit')submitted=payload;return response[action];}},
   SE7OMR:{
    photo:async()=>({qr:{data:'cartão fictício'},image:'foto fictícia'}),
    markers:()=>({corners:[]}),read:()=>({answers})
@@ -66,7 +67,10 @@ test('corretor inicia uma câmera e exige confirmação mesmo quando a leitura �
  assert.equal(cameraStops,1);
  assert.deepEqual(calls,['session','exam-scan-start','exam-scan-preview']);
  const area=getElementById('scanner').children[2];
+ const panel=area.children.find(node=>node.children[0]?.textContent==='Nota de atividades em sala');
+ panel.children[2].children[1].value='4,5';
  await area.children.find(node=>node.textContent==='Confirmar e registrar nota').onclick();
+ assert.equal(submitted.activityGrades.sus,4.5);
  assert.equal(calls.at(-1),'exam-scan-commit');
  assert(area.children.some(node=>node.textContent==='Correção registrada e notas lançadas.'));
  await area.children.find(node=>node.textContent==='Ler próximo cartão').onclick();

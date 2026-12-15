@@ -34,8 +34,17 @@ test('Direção autoriza as disciplinas cursadas, substitui cartão parcial e co
  const stored=db.data.get('se7ExamVersions/'+version.id);
  const plan=await stageScan(db,{qr:'SE7:EXAM:1:'+version.token+':CARD',image:'data:image/jpeg;base64,ZmFrZQ==',
   answers:stored.questions.map(question=>({type:'single',choice:question.correct}))},secretaria);
- const result=await commitScan(db,{planId:plan.planId},secretaria);
+ assert.deepEqual(plan.activitySubjects.map(subject=>subject.id),['sus','socorros']);
+ await assert.rejects(commitScan(db,{planId:plan.planId,activityGrades:{sus:4}},secretaria),/cada disciplina/);
+ await assert.rejects(commitScan(db,{planId:plan.planId,activityGrades:{sus:6,socorros:4}},secretaria),/entre 0 e 5/);
+ assert.equal(db.data.get('students/s').grades,undefined);
+ const result=await commitScan(db,{planId:plan.planId,activityGrades:{sus:'4,25',socorros:0}},secretaria);
  assert.equal(result.scores.sus.grade,5);
+ assert.equal(db.data.get('students/s').grades.sus.atividade,'4.25');
+ assert.equal(db.data.get('students/s').grades.sus.final,'9.25');
+ assert.equal(db.data.get('students/s').grades.socorros.atividade,'0');
+ const retry=await commitScan(db,{planId:plan.planId},secretaria);
+ assert.equal(retry.activityGrades.sus,4.25);
  assert.equal(db.data.get('students/s').grades.sus.avaliacao,'5');
  assert.deepEqual(db.data.get('students/s').attendance,attendance);
 });
