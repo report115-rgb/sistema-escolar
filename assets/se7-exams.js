@@ -162,7 +162,7 @@ async function print(e){
   warning.append(E('p',status.message));
   return;
  }
- const {students}=await SE7.api('exam-roster',{id:e.id});
+ const {students}=await SE7.api('exam-roster',{id:e.id,includeAttendance:true});
  const dialog=modal('Impressão nominal');
  dialog.classList.add('se7-print-dialog');
  const [title,close]=dialog.children;
@@ -192,104 +192,98 @@ async function print(e){
  content.append(versionOption);
  if(e.kind==='simulation')content.append(E('p','Cada prova inclui as disciplinas elegíveis do aluno. A reimpressão usa a versão já emitida.'));
 
- const group=E('fieldset');
- group.className='se7-print-students';
- group.append(E('legend','Alunos para impressão'));
- const list=E('div');
- list.className='se7-print-roster';
- group.append(list);
- content.append(group);
+ const roster=E('div');
+ roster.className='se7-print-groups';
+ content.append(roster);
  const chosen=students.map(student=>{
   const checkbox=input('checkbox');
   checkbox.checked=/^ativ/i.test(student.status||'');
-  const option=E('label');
-  option.append(checkbox,E('span',student.name));
-  list.append(option);
   return {...student,checkbox};
  });
  const footer=E('footer');
  const selectedCount=E('p');
  selectedCount.setAttribute('aria-live','polite');
  const updateCount=()=>{selectedCount.textContent=chosen.filter(item=>item.checkbox.checked).length+' de '+chosen.length+' selecionados';};
- list.addEventListener('change',updateCount);
+ roster.addEventListener('change',updateCount);
  updateCount();
  footer.append(selectedCount);
  dialog.append(footer);
- if(e.kind==='simulation'&&catalog.role==='master'){
-  const studentPicker=select([['','Selecione o aluno']]);
-  const studentField=label('Aluno com pendência',studentPicker);
-  const candidateStatus=E('p');
-  candidateStatus.setAttribute('role','status');
-  let candidates=[];
-  let request=0;
-  const section=E('details');
-  section.className='se7-print-authorization';
-  const authorizationStatus=E('p');
-  authorizationStatus.setAttribute('role','status');
-  const reviewButton=button('Conferir disciplinas bloqueadas',async()=>{
-   const student=candidates.find(item=>item.id===studentPicker.value);
-   if(!student)throw Error('Selecione um aluno.');
-   const payload={examId:e.id,studentId:student.id};
-   const {subjects}=await SE7.api('exam-attendance-authorization',payload);
-   if(!dialog.open)return;
-   const review=modal('Autorizar simulado completo');
-   review.append(E('p',student.name));
-   if(!subjects.length){
-    review.append(E('p','Nenhuma disciplina cursada está bloqueada por frequência.'));
-    void loadCandidates();
-    return;
+ const authorizationStatus=E('p');
+ authorizationStatus.setAttribute('role','status');
+ authorizationStatus.className='se7-print-period';
+ authorizationStatus.hidden=true;
+ content.append(authorizationStatus);
+
+ function renderGroups(){
+  roster.replaceChildren();
+  for(const [state,heading] of [
+   ['regular',e.kind==='simulation'?'Alunos regulares':'Alunos para impressão'],
+   ['authorized','Liberados pela Direção'],
+   ['pending','Aguardando autorização'],
+   ['review','Cadastro ou calendário a conferir']
+  ]){
+   const members=chosen.filter(student=>(student.attendanceStatus||'regular')===state);
+   if(!members.length)continue;
+   const group=E('fieldset');
+   group.className='se7-print-students';
+   group.append(E('legend',heading));
+   const list=E('div');
+   list.className='se7-print-roster';
+   for(const student of members){
+    const row=E('div');
+    row.className='se7-print-row';
+    const option=E('label');
+    option.append(student.checkbox,E('span',student.name));
+    row.append(option);
+    if(state==='authorized'||state==='pending'&&student.authorizedCount){
+     const badge=E('span',state==='authorized'?'Autorizado':'Autorização parcial');
+     badge.className='se7-print-authorized';
+     row.append(badge);
+    }
+    if(state==='pending'){
+     if(catalog.role==='master')row.append(button('Autorizar',()=>authorize(student)));
+     else row.append(E('span','Pendente'));
+    }
+    list.append(row);
    }
-   const list=E('ul');
-   for(const subject of subjects)list.append(E('li',subject.name+' — '+(subject.authorized?'Autorizada pela Direção':'Bloqueada por frequência')));
-   review.append(list);
-   const pending=subjects.filter(subject=>!subject.authorized);
-   if(!pending.length){
-    review.append(E('p','Avaliação autorizada pela Direção. Frequência em análise.'));
-    void loadCandidates();
-    return;
-   }
-   const reason=E('textarea');
-   reason.maxLength=300;
-   reason.rows=3;
-   review.append(E('p','A autorização permite imprimir e corrigir as disciplinas listadas. Os registros de frequência são preservados.'),
-    label('Motivo da autorização',reason),button('Autorizar simulado completo',async()=>{
-     if(!reason.value.trim())throw Error('Informe o motivo da autorização.');
-     const result=await SE7.api('exam-attendance-authorize',{...payload,subjectIds:pending.map(subject=>subject.id),reason:reason.value.trim()});
-     if(result.subjects.some(subject=>!subject.authorized))throw Error('Confira novamente as disciplinas bloqueadas.');
-     review.close();
-     authorizationStatus.textContent='Simulado autorizado para '+student.name+'. Se já houver uma prova parcial, marque “Gerar versão atual” e substitua a prova e o cartão.';
-     void loadCandidates();
-    }));
-  });
-  const updateControls=()=>{
-   studentField.hidden=!candidates.length;
-   reviewButton.hidden=!candidates.length;
-   reviewButton.disabled=!studentPicker.value;
-  };
-  async function loadCandidates(){
-   const current=++request;
-   candidates=[];
-   studentPicker.replaceChildren(new Option('Selecione o aluno',''));
-   updateControls();
-   candidateStatus.textContent='Consultando pendências de frequência…';
-   try{
-    const response=await SE7.api('exam-attendance-candidates',{examId:e.id});
-    if(current!==request||!dialog.open)return;
-    candidates=response.students;
-    studentPicker.append(...candidates.map(student=>new Option(student.name+' · '+student.pendingCount+' '+(student.pendingCount===1?'disciplina':'disciplinas'),student.id)));
-    if(candidates.length===1)studentPicker.value=candidates[0].id;
-    candidateStatus.textContent=candidates.length?'':'Nenhum aluno com pendência de frequência para liberar.';
-    updateControls();
-   }catch(error){
-    if(current===request)candidateStatus.textContent='Não foi possível consultar as pendências. '+error.message;
-   }
+   group.append(list);
+   roster.append(group);
   }
-  studentPicker.addEventListener('change',updateControls);
-  section.addEventListener('toggle',()=>{if(section.open)void loadCandidates();});
-  updateControls();
-  section.append(E('summary','Autorização da Direção'),candidateStatus,studentField,reviewButton,authorizationStatus);
-  content.append(section);
  }
+
+ async function authorize(student){
+  const payload={examId:e.id,studentId:student.id};
+  const {subjects}=await SE7.api('exam-attendance-authorization',payload);
+  if(!dialog.open)return;
+  const review=modal('Autorizar simulado completo');
+  review.append(E('p',student.name));
+  const pending=subjects.filter(subject=>!subject.authorized);
+  if(!pending.length){
+   student.attendanceStatus=subjects.length?'authorized':'regular';
+   renderGroups();
+   review.append(E('p',subjects.length?'Avaliação autorizada pela Direção.':'Nenhuma disciplina cursada está bloqueada por frequência.'));
+   return;
+  }
+  const list=E('ul');
+  for(const subject of subjects)list.append(E('li',subject.name+' — '+(subject.authorized?'Autorizada pela Direção':'Bloqueada por frequência')));
+  review.append(list);
+  const reason=E('textarea');
+  reason.maxLength=300;
+  reason.rows=3;
+  review.append(E('p','A autorização permite imprimir e corrigir as disciplinas listadas. Os registros de frequência são preservados.'),
+   label('Motivo da autorização',reason),button('Autorizar simulado completo',async()=>{
+    if(!reason.value.trim())throw Error('Informe o motivo da autorização.');
+    const result=await SE7.api('exam-attendance-authorize',{...payload,subjectIds:pending.map(subject=>subject.id),reason:reason.value.trim()});
+    if(result.subjects.some(subject=>!subject.authorized))throw Error('Confira novamente as disciplinas bloqueadas.');
+    student.attendanceStatus='authorized';
+    renderGroups();
+    review.close();
+    authorizationStatus.textContent='Simulado autorizado para '+student.name+'. Se já houver uma prova parcial, marque “Gerar versão atual” e substitua a prova e o cartão.';
+    authorizationStatus.hidden=false;
+   }));
+ }
+
+ renderGroups();
  const progress=E('p');
  progress.setAttribute('role','status');
  const failures=E('ul');

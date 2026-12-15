@@ -45,7 +45,18 @@ export async function save(db,b,u){if(!['master','professor','secretaria'].inclu
  const ref=b.id?db.collection('se7Exams').doc(validId(b.id)):db.collection('se7Exams').doc();return db.runTransaction(async tx=>{const livePolo=await tx.get(db.collection('polos').doc(polo.id));if(!livePolo.exists||livePolo.data().active===false)fail(403,'O polo da avaliação está desabilitado.');const old=await tx.get(ref);if(old.exists){assertExam(u,old.data());if(u.role==='professor'&&old.data().teacherId!==t.id)fail(403,'Avaliação de outro professor.');if(old.data().revision!==b.revision)fail(409,'Avaliação alterada. Abra novamente antes de salvar.');if(old.data().teacherId!==t.id)fail(400,'Responsável não pode ser trocado em uma avaliação existente.');}const previouslyFinalized=old.data()?.hasBeenFinalized===true||old.data()?.state==='final';const e={poloId:polo.id,poloName:polo.name,teacherId:t.id,teacherName:t.fullname,courseId:c.id,courseName:c.name,classId:g.id,className:g.name,semester,kind,subjectId,title:kind==='simulation'?'Simulado Avaliativo Final de Semestre':subject.name,questions:qs,state,hasBeenFinalized:previouslyFinalized||state==='final',eventId,eventDate,revision:(old.data()?.revision||0)+1,updatedAt:stamp(),updatedBy:u.uid,createdAt:old.data()?.createdAt||stamp()};tx.set(ref,e);return {id:ref.id,revision:e.revision,state:e.state,eventId:e.eventId,eventDate:e.eventDate,...(e.state==='final'&&!previouslyFinalized?{readyNotice:[kind==='simulation'?'Simulado pronto':'Prova pronta',e.title,e.className,e.poloName].filter(Boolean).join(' · ')}:{})};});}
 const shuffled=a=>{const r=[...a];for(let i=r.length-1;i>0;i--){const j=randomInt(i+1);[r[i],r[j]]=[r[j],r[i]];}return r;};
 export function variantQuestions(qs){const subjects=[...new Set(qs.map(q=>q.subjectId))],out=[];for(const sid of subjects){const group=qs.filter(q=>q.subjectId===sid),movable=shuffled(group.filter(q=>!q.fixed));for(const q of group){const v=q.fixed?q:movable.shift(),order=v.fixed?[0,1,2,3,4]:shuffled([0,1,2,3,4]);out.push({...v,options:order.map(i=>v.options[i]),correct:order.indexOf(v.correct),sourceCorrect:v.correct});}}return out;}
-export async function roster(db,b,u){const e=await readExam(db,b.id,u);if(!['master','secretaria'].includes(u.role))fail(403,'Impressão restrita.');const s=await db.collection('students').where('classId','==',e.classId).where('poloId','==',e.poloId||'__unassigned__').get();return {students:s.docs.filter(d=>activeExamStudent(e,d.data())).map(d=>({id:d.id,name:d.data().fullname,status:d.data().status})),schedule:e.eventDate?schedule(e.eventDate,e):null};}
+export async function roster(db,b,u){
+ const exam=await readExam(db,b.id,u);
+ if(!['master','secretaria'].includes(u.role))fail(403,'Impressão restrita.');
+ const snapshot=await db.collection('students').where('classId','==',exam.classId).where('poloId','==',exam.poloId||'__unassigned__').get();
+ const active=snapshot.docs.filter(doc=>activeExamStudent(exam,doc.data()));
+ const classify=b.includeAttendance===true&&exam.kind==='simulation'&&exam.state==='final'
+  ? await attendanceClassification(db,exam) : null;
+ return {students:active.map(doc=>{
+  const {fullname:name,status}=doc.data();
+  return {id:doc.id,name,status,...(classify?classify(doc):{})};
+ }),schedule:exam.eventDate?schedule(exam.eventDate,exam):null};
+}
 const printBinding=(db,examId,studentId)=>db.collection('se7ExamPrintBindings').doc(hash([examId,studentId]));
 const authorizationRef=(db,examId,studentId)=>db.collection('se7ExamAttendanceAuthorizations').doc(hash([examId,studentId]));
 const authorizedSubjects=(exam,authorization)=>authorization?.eventDate===exam.eventDate&&authorization.semester===exam.semester&&authorization.classId===exam.classId&&authorization.courseId===exam.courseId&&authorization.poloId===exam.poloId
@@ -81,26 +92,36 @@ async function attendanceCandidates(db,b,u){
  admin(u);
  const exam=await readExam(db,b.examId,u);
  if(exam.kind!=='simulation'||exam.state!=='final')fail(409,'Selecione um simulado finalizado.');
- const [students,events,decisions]=await Promise.all([
+ const [students,classify]=await Promise.all([
   db.collection('students').where('classId','==',exam.classId).where('poloId','==',exam.poloId).get(),
+  attendanceClassification(db,exam)
+ ]);
+ return {students:students.docs.filter(doc=>activeExamStudent(exam,doc.data())).flatMap(doc=>{
+  const {pendingCount}=classify(doc);
+  return pendingCount?[{id:doc.id,name:doc.data().fullname||'Aluno',pendingCount}]:[];
+ }).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))};
+}
+
+async function attendanceClassification(db,exam){
+ const [events,decisions]=await Promise.all([
   db.collection('academicCalendars').where('classId','==',exam.classId).get(),
   db.collection('se7ExamAttendanceAuthorizations').where('examId','==',exam.id).get()
  ]);
  const calendar=events.docs.map(doc=>doc.data());
  const authorized=new Map(decisions.docs.map(doc=>[doc.data().studentId,doc.data()]));
- const candidates=[];
- for(const doc of students.docs){
-  const student=doc.data();
-  if(!activeExamStudent(exam,student))continue;
+ return doc=>{
+  const authorization=authorized.get(doc.id);
+  const authorizedCount=authorizedSubjects(exam,authorization).length;
+  let pendingCount=0;
   try{
-   const {eligibility}=examComposition(exam,student,calendar,authorized.get(doc.id));
-   const pending=eligibility.excluded.filter(item=>item.reason==='Reprovado por falta');
-   if(pending.length)candidates.push({id:doc.id,name:student.fullname||'Aluno',pendingCount:pending.length});
+   const {eligibility}=examComposition(exam,doc.data(),calendar,authorization);
+   pendingCount=eligibility.excluded.filter(item=>item.reason==='Reprovado por falta').length;
   }catch(error){
    if(error.status!==409)throw error;
+   if(!authorizedCount)return {attendanceStatus:'review',pendingCount,authorizedCount};
   }
- }
- return {students:candidates.sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))};
+  return {attendanceStatus:pendingCount?'pending':authorizedCount?'authorized':'regular',pendingCount,authorizedCount};
+ };
 }
 
 async function attendanceAuthorization(db,b,u,save){

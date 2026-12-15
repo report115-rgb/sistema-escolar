@@ -29,6 +29,10 @@ test('Direção autoriza as disciplinas cursadas, substitui cartão parcial e co
  const candidates={action:'exam-attendance-candidates',examId:'e'};
  await assert.rejects(dispatch(db,null,candidates,secretaria),/master/);
  assert.deepEqual((await dispatch(db,null,candidates,master)).students,[{id:'s',name:student.fullname,pendingCount:1}]);
+ const rosterRequest={action:'exam-roster',id:'e',includeAttendance:true};
+ const before=(await dispatch(db,null,rosterRequest,secretaria)).students;
+ assert.equal(before.find(row=>row.id==='s').attendanceStatus,'pending');
+ assert.equal(before.find(row=>row.id==='sem-pendencia').attendanceStatus,'regular');
  const approve={...payload,action:'exam-attendance-authorize',subjectIds:['sus'],reason:'Avaliação autorizada pela Direção'};
  await assert.rejects(dispatch(db,null,approve,secretaria),/master/);
  const preview=await dispatch(db,null,{...payload,action:'exam-attendance-authorization'},master);
@@ -37,6 +41,10 @@ test('Direção autoriza as disciplinas cursadas, substitui cartão parcial e co
  const approved=await dispatch(db,null,approve,master);
  assert(approved.subjects[0].authorized);
  assert.deepEqual((await dispatch(db,null,candidates,master)).students,[]);
+ const after=(await dispatch(db,null,rosterRequest,secretaria)).students;
+ assert.equal(after.find(row=>row.id==='s').attendanceStatus,'authorized');
+ assert.equal(after.find(row=>row.id==='s').status,'Ativa');
+ assert.equal(after.find(row=>row.id==='sem-pendencia').attendanceStatus,'regular');
  await dispatch(db,null,approve,master);
  assert.equal([...db.data.keys()].filter(key=>key.includes('/decisions/')).length,1);
  await assert.rejects(scanStart(db,{qr:'SE7:EXAM:1:'+partial.version.token+':CARD'},master),/versão anterior/);
