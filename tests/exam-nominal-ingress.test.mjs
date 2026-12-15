@@ -39,3 +39,15 @@ test('Direção autoriza as disciplinas cursadas, substitui cartão parcial e co
  assert.equal(db.data.get('students/s').grades.sus.avaliacao,'5');
  assert.deepEqual(db.data.get('students/s').attendance,attendance);
 });
+
+test('matrícula anterior a 2026/1 sai da lista e não permite impressão ou correção',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-19T11:00:00Z')});
+ const db=fixture(),master={role:'master',uid:'m'},payload={examId:'e',studentId:'s'};
+ const {version}=await printVersion(db,payload,master);
+ db.data.get('students/s').legacyStudent=true;
+ const {students}=await dispatch(db,null,{action:'exam-roster',id:'e'},master);
+ assert.deepEqual(students,[]);
+ await assert.rejects(printVersion(db,payload,master),/não pertence/);
+ await assert.rejects(scanStart(db,{qr:'SE7:EXAM:1:'+version.token+':CARD'},master),/não pertence/);
+ await assert.rejects(dispatch(db,null,{...payload,action:'exam-attendance-authorization'},master),/não pertence/);
+});

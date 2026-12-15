@@ -5333,7 +5333,7 @@ async function renderAttendanceList() {
 
     // Filtra os alunos ativos da turma
     let alunosTurma = students
-        .filter(s => s.classId === turmaId && s.status === "Ativo" && (window.SE7Ingress?.canAttend(s,dataAula,document.getElementById('attendance-calendar-date-select').selectedOptions[0]?.dataset.subject||'')??!s.enrollmentDate))
+        .filter(s => s.classId === turmaId && s.status === "Ativo" && s.legacyStudent !== true && (window.SE7Ingress?.canAttend(s,dataAula,document.getElementById('attendance-calendar-date-select').selectedOptions[0]?.dataset.subject||'')??!s.enrollmentDate))
         .sort((a, b) => a.fullname.localeCompare(b.fullname));
 
     if (alunosTurma.length === 0) {
@@ -5406,7 +5406,7 @@ async function saveAttendance() {
 
     if(!document.getElementById('attendance-semester-select').value)return alert('Selecione o semestre.');
     if(!professorId)return alert('Selecione a professora ou o professor que ministrou esta aula.');
-    const alunosTurma = students.filter(s => s.classId == classId && s.status === "Ativo" && (window.SE7Ingress?.canAttend(s,dataAula,document.getElementById('attendance-calendar-date-select').selectedOptions[0]?.dataset.subject||'')??!s.enrollmentDate));
+    const alunosTurma = students.filter(s => s.classId == classId && s.status === "Ativo" && s.legacyStudent !== true && (window.SE7Ingress?.canAttend(s,dataAula,document.getElementById('attendance-calendar-date-select').selectedOptions[0]?.dataset.subject||'')??!s.enrollmentDate));
     if (alunosTurma.length === 0) return alert("Nenhum aluno ativo nesta turma.");
 
     const registrosFrequencia = [];
@@ -5457,7 +5457,7 @@ async function saveAttendance() {
             const manual=window.SE7ManualGrades?.status(academicCalendars,classId);if(manual?.blocked){list.textContent='Lançamento manual encerrado após o simulado de '+manual.deadline.split('-').reverse().join('/')+'. Utilize a correção de avaliações. As notas continuam disponíveis na ficha do aluno.';return;}
             if(!document.getElementById('grade-teacher-select').value){list.textContent='Selecione o professor responsável para lançar ou editar notas.';return;}
             students
-        .filter(s => s.classId == classId && s.status === "Ativo")
+        .filter(s => s.classId == classId && s.status === "Ativo" && s.legacyStudent !== true)
         .sort((a, b) => a.fullname.localeCompare(b.fullname))
         .forEach(s => {
                 const notasAluno = (s.grades && s.grades[subjectSelect]) ? s.grades[subjectSelect] : { atividade: '', avaliacao: '', final: '', salvo: false };
