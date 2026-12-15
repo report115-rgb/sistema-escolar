@@ -49,6 +49,7 @@ test('Direção autoriza as disciplinas cursadas, substitui cartão parcial e co
  assert.equal([...db.data.keys()].filter(key=>key.includes('/decisions/')).length,1);
  await assert.rejects(scanStart(db,{qr:'SE7:EXAM:1:'+partial.version.token+':CARD'},master),/versão anterior/);
  await assert.rejects(printVersion(db,payload,master),/elegibilidade/);
+ await dispatch(db,null,{...payload,action:'exam-reprint-authorize',reason:'Substituição do cartão parcial'},master);
  const {version}=await printVersion(db,{...payload,newVersion:true},secretaria);
  assert.equal(version.questions.length,4);
  assert.equal((await scanStart(db,{qr:'SE7:EXAM:1:'+version.token+':CARD'},secretaria)).count,4);
@@ -120,4 +121,28 @@ test('lista nominal inclui somente matrículas ativas do curso, polo e turma', a
  const {version}=await printVersion(db,{examId:'e',studentId:'s'},master);
  db.data.get('students/s').status='Transferida';
  await assert.rejects(scanStart(db,{qr:'SE7:EXAM:1:'+version.token+':CARD'},master),/matrículas ativas/);
+});
+
+
+test('primeira emissão, bloqueio legado e reimpressão única autorizada pelo Master',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-19T11:00:00Z')});
+ const db=fixture(),master={role:'master',uid:'m'},secretaria={role:'secretaria',uid:'sec',profile:{poloId:'p'}};
+ const payload={examId:'e',studentId:'s'};
+ const printRequest={...payload,action:'exam-print'};
+ const approve={...payload,action:'exam-reprint-authorize',reason:'Nova via autorizada'};
+ const rosterRequest={action:'exam-roster',id:'e',includePrintStatus:true};
+ const first=await dispatch(db,null,printRequest,secretaria);
+ const [key,binding]=[...db.data].find(([key])=>key.startsWith('se7ExamPrintBindings/'));
+ db.data.set(key,{versionId:binding.versionId,revision:binding.revision});
+ assert.equal((await dispatch(db,null,rosterRequest,secretaria)).students[0].issued,true);
+ await assert.rejects(dispatch(db,null,{...printRequest,newVersion:true},secretaria),{status:403});
+ await assert.rejects(dispatch(db,null,approve,secretaria),{status:403});
+ await dispatch(db,null,approve,master);
+ await dispatch(db,null,approve,master);
+ assert.equal([...db.data.keys()].filter(key=>key.includes('/reprintApprovals/')).length,1);
+ assert.equal((await dispatch(db,null,rosterRequest,secretaria)).students[0].reprintAllowed,true);
+ const reprint=await dispatch(db,null,printRequest,secretaria);
+ assert.equal(reprint.version.token,first.version.token);
+ assert.equal((await dispatch(db,null,rosterRequest,secretaria)).students[0].reprintAllowed,false);
+ await assert.rejects(dispatch(db,null,printRequest,secretaria),{status:403});
 });

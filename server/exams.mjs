@@ -52,10 +52,13 @@ export async function roster(db,b,u){
  const active=snapshot.docs.filter(doc=>activeExamStudent(exam,doc.data()));
  const classify=b.includeAttendance===true&&exam.kind==='simulation'&&exam.state==='final'
   ? await attendanceClassification(db,exam) : null;
- return {students:active.map(doc=>{
+ const students=await Promise.all(active.map(async doc=>{
   const {fullname:name,status}=doc.data();
-  return {id:doc.id,name,status,...(classify?classify(doc):{})};
- }),schedule:exam.eventDate?schedule(exam.eventDate,exam):null};
+  const binding=b.includePrintStatus===true?(await printBinding(db,exam.id,doc.id).get()).data():null;
+  return {id:doc.id,name,status,...(classify?classify(doc):{}),
+   ...(b.includePrintStatus===true?{issued:!!binding?.versionId,reprintAllowed:binding?.reprint?.available===true}:{})};
+ }));
+ return {students,schedule:exam.eventDate?schedule(exam.eventDate,exam):null};
 }
 const printBinding=(db,examId,studentId)=>db.collection('se7ExamPrintBindings').doc(hash([examId,studentId]));
 const authorizationRef=(db,examId,studentId)=>db.collection('se7ExamAttendanceAuthorizations').doc(hash([examId,studentId]));
@@ -161,12 +164,37 @@ async function checkCorrectionAttendance(read,db,version,student,calendars,messa
  if(version.questions.some(q=>!subjects.includes(q.subjectId)&&attendanceRule(student,q.subjectName,calendars,{semester:version.semester}).failed))fail(409,message);
 }
 
+export async function authorizeReprint(db,b,u){
+ admin(u);
+ const exam=await readExam(db,b.examId,u);
+ const studentId=validId(b.studentId);
+ const reason=typeof b.reason==='string'?b.reason.trim():'';
+ if(!reason||reason.length>300)fail(400,'Informe o motivo da reimpressão.');
+ const binding=printBinding(db,exam.id,studentId);
+ return db.runTransaction(async tx=>{
+  const [bound,student,live]=await Promise.all([
+   tx.get(binding),tx.get(db.collection('students').doc(studentId)),tx.get(db.collection('se7Exams').doc(exam.id))
+  ]);
+  if(!live.exists||live.data().revision!==exam.revision)fail(409,'Avaliação alterada. Atualize a lista.');
+  printAllowed(live.data(),u);
+  if(!activeExamStudent(exam,student.data()))fail(400,'Aluno não pertence à lista de matrículas ativas desta turma.');
+  if(!bound.data()?.versionId)fail(409,'Ainda não houve emissão para este aluno.');
+  if(bound.data().reprint?.available===true)return {reprintAllowed:true};
+  const approval=binding.collection('reprintApprovals').doc();
+  const reprint={available:true,id:approval.id,by:u.uid,at:stamp()};
+  tx.update(binding,{reprint});
+  tx.create(approval,{...reprint,reason});
+  return {reprintAllowed:true};
+ });
+}
+
 export async function printVersion(db,b,u){
  const e=await readExam(db,b.examId,u);
  printAllowed(e,u);
  if(!e.eventId)fail(409,'Vincule a avaliação ao calendário antes de imprimir.');
  const eventRef=db.collection('academicCalendars').doc(validId(e.eventId));
  const studentId=validId(b.studentId),sr=db.collection('students').doc(studentId),binding=printBinding(db,e.id,studentId);
+ const inst=(await db.collection('config').doc('institution').get()).data()||{};
  const v=await db.runTransaction(async tx=>{
   const [live,studentSnap,bound,calendar,eventSnap,authorization]=await Promise.all([
    tx.get(db.collection('se7Exams').doc(e.id)),tx.get(sr),tx.get(binding),
@@ -176,16 +204,27 @@ export async function printVersion(db,b,u){
   if(event?.classId!==e.classId||!event?.dates?.includes(e.eventDate))fail(409,'Data do calendário alterada. Atualize o vínculo da avaliação antes de imprimir.');
   printAllowed(e,u);
   const student=studentSnap.data();if(!e.poloId||!activeExamStudent(e,student))fail(400,'Aluno não pertence à lista de matrículas ativas desta turma.');if(live.data()?.revision!==e.revision||live.data()?.state!=='final')fail(409,'Prova alterada antes da impressão.');
+  const prior=bound.data();
+  if(u.role==='secretaria'&&prior?.versionId&&prior.reprint?.available!==true)
+   fail(403,'Prova e cartão já emitidos. Solicite ao Master uma nova liberação.');
+  const recordIssuance=version=>{
+   const at=stamp();
+   tx.set(binding,{versionId:version.id,revision:version.revision,lastIssuedAt:at,lastIssuedBy:u.uid,
+    ...(prior?.reprint?{reprint:{...prior.reprint,available:false}}:{})});
+   tx.create(db.collection('se7ExamPrintAudit').doc(),{versionId:version.id,examId:e.id,studentId,actor:u.uid,at,
+    masterOverride:u.role==='master',reprintApprovalId:prior?.reprint?.available===true?prior.reprint.id:null});
+   return version;
+  };
   const nominal=nominalQuestions(e,student,calendar.docs.map(d=>({id:d.id,...d.data()})),authorization.data());
   const attendanceAuthorizationIds=authorizedSubjects(e,authorization.data());
   const composition=hash(nominal.questions.map(q=>q.id).sort());
   const versionKey=[e.id,e.revision,studentSnap.id,composition];
   if(attendanceAuthorizationIds.some(id=>!nominal.questions.some(q=>q.subjectId===id)))versionKey.push(attendanceAuthorizationIds);
   const key=hash(versionKey),ref=db.collection('se7ExamVersions').doc(key),old=await tx.get(ref);
-  if(bound.exists&&!b.newVersion){const original=await tx.get(db.collection('se7ExamVersions').doc(bound.data().versionId));if(original.exists&&original.data().studentId===studentSnap.id&&original.data().poloId===e.poloId){if(hash(original.data().questions.map(q=>q.id).sort())!==composition||attendanceAuthorizationIds.some(id=>!original.data().attendanceAuthorizationIds?.includes(id)&&!original.data().questions.some(q=>q.subjectId===id)))fail(409,'A elegibilidade do aluno mudou. Marque gerar versão atual e substitua a prova e o cartão antigos.');return original.data();}}
-  if(old.exists){tx.set(binding,{versionId:key,revision:e.revision});return old.data();}
-  const token=randomBytes(24).toString('hex'),data={id:key,examId:e.id,revision:e.revision,poloId:e.poloId,poloName:e.poloName||'',studentId:studentSnap.id,studentName:student.fullname,studentCode:student.code||'',...Object.fromEntries(['teacherId','teacherName','courseId','courseName','classId','className','semester','title','kind','eventDate'].map(k=>[k,e[k]])),questions:variantQuestions(nominal.questions),eligibility:nominal.eligibility,attendanceAuthorizationIds,composition,token,createdAt:stamp()};tx.set(ref,data);tx.set(binding,{versionId:key,revision:e.revision});tx.set(db.collection('se7ExamTokens').doc(token),{versionId:key});return data;
- });await db.collection('se7ExamPrintAudit').add({versionId:v.id,actor:u.uid,at:stamp(),masterOverride:u.role==='master'});const inst=(await db.collection('config').doc('institution').get()).data()||{};return {version:{...v,questions:v.questions.map(({correct,sourceCorrect,...q})=>q)},institution:{logo:inst.examDocumentLogo||'/assets/se7-logo-document.png'}};
+  if(bound.exists&&!b.newVersion){const original=await tx.get(db.collection('se7ExamVersions').doc(bound.data().versionId));if(original.exists&&original.data().studentId===studentSnap.id&&original.data().poloId===e.poloId){if(hash(original.data().questions.map(q=>q.id).sort())!==composition||attendanceAuthorizationIds.some(id=>!original.data().attendanceAuthorizationIds?.includes(id)&&!original.data().questions.some(q=>q.subjectId===id)))fail(409,'A elegibilidade do aluno mudou. Marque gerar versão atual e substitua a prova e o cartão antigos.');return recordIssuance(original.data());}}
+  if(old.exists)return recordIssuance(old.data());
+  const token=randomBytes(24).toString('hex'),data={id:key,examId:e.id,revision:e.revision,poloId:e.poloId,poloName:e.poloName||'',studentId:studentSnap.id,studentName:student.fullname,studentCode:student.code||'',...Object.fromEntries(['teacherId','teacherName','courseId','courseName','classId','className','semester','title','kind','eventDate'].map(k=>[k,e[k]])),questions:variantQuestions(nominal.questions),eligibility:nominal.eligibility,attendanceAuthorizationIds,composition,token,createdAt:stamp()};tx.set(ref,data);tx.set(db.collection('se7ExamTokens').doc(token),{versionId:key});return recordIssuance(data);
+ });return {version:{...v,questions:v.questions.map(({correct,sourceCorrect,...q})=>q)},institution:{logo:inst.examDocumentLogo||'/assets/se7-logo-document.png'}};
 }
 export async function scanStart(db,b,u){scanner(u);const token=String(b.qr||'').match(/^SE7:EXAM:1:([a-f0-9]{48}):CARD$/)?.[1];if(!token)fail(400,'QR Code não corresponde a um cartão-resposta SE7.');const tr=await doc(db,'se7ExamTokens',token),v=await doc(db,'se7ExamVersions',tr.versionId);assertExam(u,v);const scanStudent=await doc(db,'students',v.studentId);if(!activeExamStudent(v,scanStudent))fail(403,'O aluno não pertence mais à lista de matrículas ativas desta turma.');const scanCal=await db.collection('academicCalendars').where('classId','==',v.classId).get();await checkCorrectionAttendance(ref=>ref.get(),db,v,scanStudent,scanCal.docs.map(d=>d.data()),'Cartão contém disciplina reprovada por falta. Gere uma nova versão da prova e do cartão.');if(Date.now()<Date.parse(v.eventDate+'T00:00:00-03:00'))fail(403,'Correção disponível a partir do dia da avaliação.');return {versionId:v.id,studentName:v.studentName,title:v.title,semester:v.semester,className:v.className||'',courseName:v.courseName||'',teacherName:v.teacherName||'',studentCode:v.studentCode||'',count:v.questions.length,subjects:v.questions.map(q=>q.subjectName)};}
 function imageOK(x){if(typeof x!=='string'||x.length>650000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(x))fail(400,'Envie uma foto JPEG de até 650 KB em texto.');return x;}
@@ -221,4 +260,4 @@ export async function resultDetail(db,b,u){const r=await doc(db,'se7ExamResults'
 export async function point(db,u,b){const t=await teacher(db,u,b.teacherId);if(!['professor','master'].includes(u.role))fail(403,'Acesso restrito.');const [logs,pays]=await Promise.all([db.collection('teacherManualLogs').where('professorId','==',t.id).get(),db.collection('teacherMonthlyPayments').where('professorId','==',t.id).get()]);return {teacher:t,logs:logs.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.data||a.date).localeCompare(String(b.data||b.date))),payments:pays.docs.map(d=>({id:d.id,...d.data()}))};}
 export async function verify(db,b,u){const m=String(b.qr||'').match(/^SE7:EXAM:1:([a-f0-9]{48}):(CARD|P[1-9][0-9]{0,2})$/);if(!m)fail(400,'QR de documento inválido.');const t=await doc(db,'se7ExamTokens',m[1]),v=await doc(db,'se7ExamVersions',t.versionId);if(u.role==='aluno'){if(v.studentId!==u.studentId)fail(403,'Documento de outro aluno.');}else{staff(u);assertExam(u,v);if(u.role==='professor'){const teacherData=await teacher(db,u);if(teacherData.id!==v.teacherId)fail(403,'Documento de outro professor.');}}return {valid:true,studentName:v.studentName,title:v.title,semester:v.semester,className:v.className,eventDate:v.eventDate,revision:v.revision,page:m[2],versionId:v.id};}
 export async function removeDraft(db,b,u){staff(u);const id=validId(b.id),ref=db.collection('se7Exams').doc(id);const e=await readExam(db,id,u);if(e.state!=='draft')fail(409,'Somente avaliações em rascunho podem ser excluídas.');if(e.revision!==b.revision)fail(409,'Esta avaliação foi alterada. Atualize a lista antes de excluir.');const versions=await db.collection('se7ExamVersions').where('examId','==',id).limit(1).get();if(!versions.empty)fail(409,'Esta avaliação já possui provas impressas e não pode ser excluída.');await db.runTransaction(async tx=>{const snap=await tx.get(ref);if(!snap.exists||snap.data().state!=='draft'||snap.data().revision!==b.revision)fail(409,'O rascunho foi alterado. Atualize a lista.');tx.delete(ref);});return {deleted:true,id};}
-export async function dispatch(db,auth,b,u){if(u.role==='aluno'&&u.student?.portalMustChangePassword)fail(403,'Defina sua nova senha antes de consultar avaliações.');switch(b.action){case 'exam-verify':return verify(db,b,u);case 'exam-bind':return bind(db,auth,b,u);case 'exam-catalog':return catalog(db,u);case 'exam-save':return save(db,b,u);case 'exam-delete':return removeDraft(db,b,u);case 'exam-get':return publicExam(await readExam(db,b.id,u),u);case 'exam-attendance-candidates':return attendanceCandidates(db,b,u);case 'exam-attendance-authorization':return attendanceAuthorization(db,b,u,false);case 'exam-attendance-authorize':return attendanceAuthorization(db,b,u,true);case 'exam-roster':return roster(db,b,u);case 'exam-print':return printVersion(db,b,u);case 'exam-scan-review':return reviewScan(db,b,u);case 'exam-scan-status':return scanStatus(db,b,u);case 'exam-scan-start':return scanStart(db,b,u);case 'exam-scan-preview':return stageScan(db,b,u);case 'exam-scan-commit':return commitScan(db,b,u);case 'exam-results':return results(db,u,b);case 'exam-result':return resultDetail(db,b,u);case 'exam-point':return point(db,u,b);default:fail(400,'Operação de avaliação desconhecida.');}}
+export async function dispatch(db,auth,b,u){if(u.role==='aluno'&&u.student?.portalMustChangePassword)fail(403,'Defina sua nova senha antes de consultar avaliações.');switch(b.action){case 'exam-verify':return verify(db,b,u);case 'exam-bind':return bind(db,auth,b,u);case 'exam-catalog':return catalog(db,u);case 'exam-save':return save(db,b,u);case 'exam-delete':return removeDraft(db,b,u);case 'exam-get':return publicExam(await readExam(db,b.id,u),u);case 'exam-attendance-candidates':return attendanceCandidates(db,b,u);case 'exam-attendance-authorization':return attendanceAuthorization(db,b,u,false);case 'exam-attendance-authorize':return attendanceAuthorization(db,b,u,true);case 'exam-roster':return roster(db,b,u);case 'exam-print':return printVersion(db,b,u);case 'exam-reprint-authorize':return authorizeReprint(db,b,u);case 'exam-scan-review':return reviewScan(db,b,u);case 'exam-scan-status':return scanStatus(db,b,u);case 'exam-scan-start':return scanStart(db,b,u);case 'exam-scan-preview':return stageScan(db,b,u);case 'exam-scan-commit':return commitScan(db,b,u);case 'exam-results':return results(db,u,b);case 'exam-result':return resultDetail(db,b,u);case 'exam-point':return point(db,u,b);default:fail(400,'Operação de avaliação desconhecida.');}}

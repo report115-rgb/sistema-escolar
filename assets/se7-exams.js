@@ -162,7 +162,7 @@ async function print(e){
   warning.append(E('p',status.message));
   return;
  }
- const {students}=await SE7.api('exam-roster',{id:e.id,includeAttendance:true});
+ const {students}=await SE7.api('exam-roster',{id:e.id,includeAttendance:true,includePrintStatus:true});
  const dialog=modal('Impressão nominal');
  dialog.classList.add('se7-print-dialog');
  const [title,close]=dialog.children;
@@ -176,7 +176,7 @@ async function print(e){
  content.className='se7-print-body';
  const period=E('p',status.message);
  period.className='se7-print-period';
- content.append(period);
+ content.append(period,E('p','Cada aluno tem uma emissão inicial. Uma nova emissão pela Secretaria exige liberação do Master.'));
  dialog.replaceChildren(header,content);
  if(!students.length){
   content.append(E('p','Nenhum aluno encontrado nesta turma e polo.'));
@@ -195,15 +195,16 @@ async function print(e){
  const roster=E('div');
  roster.className='se7-print-groups';
  content.append(roster);
+ const blocked=student=>catalog.role==='secretaria'&&student.issued&&!student.reprintAllowed;
  const chosen=students.map(student=>{
   const checkbox=input('checkbox');
-  checkbox.checked=/^ativ/i.test(student.status||'');
+  checkbox.checked=/^ativ/i.test(student.status||'')&&(!student.issued||student.reprintAllowed);
   return {...student,checkbox};
  });
  const footer=E('footer');
  const selectedCount=E('p');
  selectedCount.setAttribute('aria-live','polite');
- const updateCount=()=>{selectedCount.textContent=chosen.filter(item=>item.checkbox.checked).length+' de '+chosen.length+' selecionados';};
+ const updateCount=()=>{const count=chosen.filter(item=>item.checkbox.checked&&!blocked(item)).length;selectedCount.textContent=count+' de '+chosen.filter(item=>!blocked(item)).length+' disponíveis selecionados';};
  roster.addEventListener('change',updateCount);
  updateCount();
  footer.append(selectedCount);
@@ -233,6 +234,8 @@ async function print(e){
     const row=E('div');
     row.className='se7-print-row';
     const option=E('label');
+    student.checkbox.disabled=blocked(student);
+    if(student.checkbox.disabled)student.checkbox.checked=false;
     option.append(student.checkbox,E('span',student.name));
     row.append(option);
     if(state==='authorized'||state==='pending'&&student.authorizedCount){
@@ -244,11 +247,32 @@ async function print(e){
      if(catalog.role==='master')row.append(button('Autorizar',()=>authorize(student)));
      else row.append(E('span','Pendente'));
     }
+    if(student.issued){
+     const stateLabel=E('span',student.reprintAllowed?'Uma nova emissão liberada':'Já emitido');
+     stateLabel.className='se7-print-authorized';
+     row.append(stateLabel);
+     if(catalog.role==='master'&&!student.reprintAllowed)row.append(button('Liberar reimpressão',()=>releaseReprint(student)));
+     if(blocked(student))row.append(E('small','Nova emissão exige liberação do Master.'));
+    }
     list.append(row);
    }
    group.append(list);
    roster.append(group);
   }
+ }
+
+ function releaseReprint(student){
+  const review=modal('Liberar uma reimpressão');
+  const reason=E('textarea');reason.maxLength=300;reason.rows=3;
+  review.append(E('p',student.name),E('p','A Secretaria poderá gerar o PDF mais uma vez, dentro do período de impressão.'),
+   label('Motivo da liberação',reason),button('Liberar uma vez',async()=>{
+    if(!reason.value.trim())throw Error('Informe o motivo da reimpressão.');
+    await SE7.api('exam-reprint-authorize',{examId:e.id,studentId:student.id,reason:reason.value.trim()});
+    student.reprintAllowed=true;
+    renderGroups();
+    updateCount();
+    review.close();
+   }));
  }
 
  async function authorize(student){
@@ -290,7 +314,7 @@ async function print(e){
  failures.className='se7-print-failures';
  content.append(failures);
  footer.append(progress,button('Gerar PDF de provas e cartões',async()=>{
-  const selected=chosen.filter(student=>student.checkbox.checked);
+  const selected=chosen.filter(student=>student.checkbox.checked&&!blocked(student));
   if(!selected.length)throw Error('Selecione pelo menos um aluno.');
   if(selected.length>100)throw Error('Gere grupos de até 100 alunos.');
   const sets=[], regenerate=newVersion.checked;
@@ -305,6 +329,9 @@ async function print(e){
    progress.textContent='Preparando '+(index+1)+' de '+selected.length+'…';
    try{
     sets.push(await SE7.api('exam-print',{examId:e.id,studentId:student.id,newVersion:regenerate}));
+    student.issued=true;
+    student.reprintAllowed=false;
+    student.checkbox.checked=false;
    }catch(error){
     failures.append(E('li',student.name+' — '+error.message));
    }
@@ -313,6 +340,8 @@ async function print(e){
   progress.textContent=sets.length
    ? sets.length+' de '+selected.length+' aluno(s) incluídos no PDF.'
    : 'Nenhuma prova foi gerada. Confira os motivos abaixo.';
+  renderGroups();
+  updateCount();
   if(!sets.length)return;
   await SE7ExamPDF.show(sets);
   if(!failures.children.length)dialog.close();
