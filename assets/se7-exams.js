@@ -163,6 +163,43 @@ async function print(e){
   dialog.append(label(student.name+' • '+(student.status||''),checkbox));
   return {...student,checkbox};
  });
+ if(e.kind==='simulation'&&catalog.role==='master'){
+  const studentPicker=select([['','Selecione o aluno'],...students.map(student=>[student.id,student.name])]);
+  const section=E('details');
+  section.append(E('summary','Autorização da Direção'),label('Aluno',studentPicker),button('Conferir disciplinas bloqueadas',async()=>{
+   const student=chosen.find(item=>item.id===studentPicker.value);
+   if(!student)throw Error('Selecione um aluno.');
+   const payload={examId:e.id,studentId:student.id};
+   const {subjects}=await SE7.api('exam-attendance-authorization',payload);
+   if(!dialog.open)return;
+   const review=modal('Autorizar simulado completo');
+   review.append(E('p',student.name));
+   if(!subjects.length){
+    review.append(E('p','Nenhuma disciplina cursada está bloqueada por frequência.'));
+    return;
+   }
+   const list=E('ul');
+   for(const subject of subjects)list.append(E('li',subject.name+' — '+(subject.authorized?'Autorizada pela Direção':'Bloqueada por frequência')));
+   review.append(list);
+   const pending=subjects.filter(subject=>!subject.authorized);
+   if(!pending.length){
+    review.append(E('p','Avaliação autorizada pela Direção. Frequência em análise.'));
+    return;
+   }
+   const reason=E('textarea');
+   reason.maxLength=300;
+   reason.rows=3;
+   review.append(E('p','A autorização permite imprimir e corrigir as disciplinas listadas. Os registros de frequência são preservados.'),
+    label('Motivo da autorização',reason),button('Autorizar simulado completo',async()=>{
+     if(!reason.value.trim())throw Error('Informe o motivo da autorização.');
+     const result=await SE7.api('exam-attendance-authorize',{...payload,subjectIds:pending.map(subject=>subject.id),reason:reason.value.trim()});
+     if(result.subjects.some(subject=>!subject.authorized))throw Error('Confira novamente as disciplinas bloqueadas.');
+     review.close();
+     progress.textContent='Simulado autorizado para '+student.name+'. Se já houver uma prova parcial, marque “Gerar versão atual” e substitua a prova e o cartão.';
+    }));
+  }));
+  dialog.append(section);
+ }
  const progress=E('p');
  progress.setAttribute('role','status');
  const failures=E('ul');
