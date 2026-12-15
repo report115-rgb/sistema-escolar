@@ -25,6 +25,10 @@ test('Direção autoriza as disciplinas cursadas, substitui cartão parcial e co
  const attendance={'2026-08-08':{status:'Falta'},'2026-08-15':{status:'Falta',justified:true}};
  Object.assign(db.data.get('students/s'),{enrollmentDate:'2026-01-01',attendance});
  const payload={examId:'e',studentId:'s'},partial=await printVersion(db,payload,master);
+ db.data.set('students/sem-pendencia',{...student,fullname:'Aluno sem pendência'});
+ const candidates={action:'exam-attendance-candidates',examId:'e'};
+ await assert.rejects(dispatch(db,null,candidates,secretaria),/master/);
+ assert.deepEqual((await dispatch(db,null,candidates,master)).students,[{id:'s',name:student.fullname,pendingCount:1}]);
  const approve={...payload,action:'exam-attendance-authorize',subjectIds:['sus'],reason:'Avaliação autorizada pela Direção'};
  await assert.rejects(dispatch(db,null,approve,secretaria),/master/);
  const preview=await dispatch(db,null,{...payload,action:'exam-attendance-authorization'},master);
@@ -32,6 +36,7 @@ test('Direção autoriza as disciplinas cursadas, substitui cartão parcial e co
  await assert.rejects(dispatch(db,null,{...approve,subjectIds:['socorros']},master),/mudaram/);
  const approved=await dispatch(db,null,approve,master);
  assert(approved.subjects[0].authorized);
+ assert.deepEqual((await dispatch(db,null,candidates,master)).students,[]);
  await dispatch(db,null,approve,master);
  assert.equal([...db.data.keys()].filter(key=>key.includes('/decisions/')).length,1);
  await assert.rejects(scanStart(db,{qr:'SE7:EXAM:1:'+partial.version.token+':CARD'},master),/versão anterior/);

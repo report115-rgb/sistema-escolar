@@ -77,6 +77,32 @@ function examComposition(exam,student,calendars,authorization){
  const ids=new Set(included.map(s=>s.id)),questions=exam.questions.filter(q=>ids.has(q.subjectId));
  return {questions,eligibility:{policyVersion:2,enrollmentDate:date,included,excluded,calendarSnapshot:scoped,computedAt:stamp()}};
 }
+async function attendanceCandidates(db,b,u){
+ admin(u);
+ const exam=await readExam(db,b.examId,u);
+ if(exam.kind!=='simulation'||exam.state!=='final')fail(409,'Selecione um simulado finalizado.');
+ const [students,events,decisions]=await Promise.all([
+  db.collection('students').where('classId','==',exam.classId).where('poloId','==',exam.poloId).get(),
+  db.collection('academicCalendars').where('classId','==',exam.classId).get(),
+  db.collection('se7ExamAttendanceAuthorizations').where('examId','==',exam.id).get()
+ ]);
+ const calendar=events.docs.map(doc=>doc.data());
+ const authorized=new Map(decisions.docs.map(doc=>[doc.data().studentId,doc.data()]));
+ const candidates=[];
+ for(const doc of students.docs){
+  const student=doc.data();
+  if(!activeExamStudent(exam,student))continue;
+  try{
+   const {eligibility}=examComposition(exam,student,calendar,authorized.get(doc.id));
+   const pending=eligibility.excluded.filter(item=>item.reason==='Reprovado por falta');
+   if(pending.length)candidates.push({id:doc.id,name:student.fullname||'Aluno',pendingCount:pending.length});
+  }catch(error){
+   if(error.status!==409)throw error;
+  }
+ }
+ return {students:candidates.sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))};
+}
+
 async function attendanceAuthorization(db,b,u,save){
  admin(u);
  const e=await readExam(db,b.examId,u);
@@ -174,4 +200,4 @@ export async function resultDetail(db,b,u){const r=await doc(db,'se7ExamResults'
 export async function point(db,u,b){const t=await teacher(db,u,b.teacherId);if(!['professor','master'].includes(u.role))fail(403,'Acesso restrito.');const [logs,pays]=await Promise.all([db.collection('teacherManualLogs').where('professorId','==',t.id).get(),db.collection('teacherMonthlyPayments').where('professorId','==',t.id).get()]);return {teacher:t,logs:logs.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.data||a.date).localeCompare(String(b.data||b.date))),payments:pays.docs.map(d=>({id:d.id,...d.data()}))};}
 export async function verify(db,b,u){const m=String(b.qr||'').match(/^SE7:EXAM:1:([a-f0-9]{48}):(CARD|P[1-9][0-9]{0,2})$/);if(!m)fail(400,'QR de documento inválido.');const t=await doc(db,'se7ExamTokens',m[1]),v=await doc(db,'se7ExamVersions',t.versionId);if(u.role==='aluno'){if(v.studentId!==u.studentId)fail(403,'Documento de outro aluno.');}else{staff(u);assertExam(u,v);if(u.role==='professor'){const teacherData=await teacher(db,u);if(teacherData.id!==v.teacherId)fail(403,'Documento de outro professor.');}}return {valid:true,studentName:v.studentName,title:v.title,semester:v.semester,className:v.className,eventDate:v.eventDate,revision:v.revision,page:m[2],versionId:v.id};}
 export async function removeDraft(db,b,u){staff(u);const id=validId(b.id),ref=db.collection('se7Exams').doc(id);const e=await readExam(db,id,u);if(e.state!=='draft')fail(409,'Somente avaliações em rascunho podem ser excluídas.');if(e.revision!==b.revision)fail(409,'Esta avaliação foi alterada. Atualize a lista antes de excluir.');const versions=await db.collection('se7ExamVersions').where('examId','==',id).limit(1).get();if(!versions.empty)fail(409,'Esta avaliação já possui provas impressas e não pode ser excluída.');await db.runTransaction(async tx=>{const snap=await tx.get(ref);if(!snap.exists||snap.data().state!=='draft'||snap.data().revision!==b.revision)fail(409,'O rascunho foi alterado. Atualize a lista.');tx.delete(ref);});return {deleted:true,id};}
-export async function dispatch(db,auth,b,u){if(u.role==='aluno'&&u.student?.portalMustChangePassword)fail(403,'Defina sua nova senha antes de consultar avaliações.');switch(b.action){case 'exam-verify':return verify(db,b,u);case 'exam-bind':return bind(db,auth,b,u);case 'exam-catalog':return catalog(db,u);case 'exam-save':return save(db,b,u);case 'exam-delete':return removeDraft(db,b,u);case 'exam-get':return publicExam(await readExam(db,b.id,u),u);case 'exam-attendance-authorization':return attendanceAuthorization(db,b,u,false);case 'exam-attendance-authorize':return attendanceAuthorization(db,b,u,true);case 'exam-roster':return roster(db,b,u);case 'exam-print':return printVersion(db,b,u);case 'exam-scan-review':return reviewScan(db,b,u);case 'exam-scan-status':return scanStatus(db,b,u);case 'exam-scan-start':return scanStart(db,b,u);case 'exam-scan-preview':return stageScan(db,b,u);case 'exam-scan-commit':return commitScan(db,b,u);case 'exam-results':return results(db,u,b);case 'exam-result':return resultDetail(db,b,u);case 'exam-point':return point(db,u,b);default:fail(400,'Operação de avaliação desconhecida.');}}
+export async function dispatch(db,auth,b,u){if(u.role==='aluno'&&u.student?.portalMustChangePassword)fail(403,'Defina sua nova senha antes de consultar avaliações.');switch(b.action){case 'exam-verify':return verify(db,b,u);case 'exam-bind':return bind(db,auth,b,u);case 'exam-catalog':return catalog(db,u);case 'exam-save':return save(db,b,u);case 'exam-delete':return removeDraft(db,b,u);case 'exam-get':return publicExam(await readExam(db,b.id,u),u);case 'exam-attendance-candidates':return attendanceCandidates(db,b,u);case 'exam-attendance-authorization':return attendanceAuthorization(db,b,u,false);case 'exam-attendance-authorize':return attendanceAuthorization(db,b,u,true);case 'exam-roster':return roster(db,b,u);case 'exam-print':return printVersion(db,b,u);case 'exam-scan-review':return reviewScan(db,b,u);case 'exam-scan-status':return scanStatus(db,b,u);case 'exam-scan-start':return scanStart(db,b,u);case 'exam-scan-preview':return stageScan(db,b,u);case 'exam-scan-commit':return commitScan(db,b,u);case 'exam-results':return results(db,u,b);case 'exam-result':return resultDetail(db,b,u);case 'exam-point':return point(db,u,b);default:fail(400,'Operação de avaliação desconhecida.');}}

@@ -216,13 +216,18 @@ async function print(e){
  footer.append(selectedCount);
  dialog.append(footer);
  if(e.kind==='simulation'&&catalog.role==='master'){
-  const studentPicker=select([['','Selecione o aluno'],...students.map(student=>[student.id,student.name])]);
+  const studentPicker=select([['','Selecione o aluno']]);
+  const studentField=label('Aluno com pendência',studentPicker);
+  const candidateStatus=E('p');
+  candidateStatus.setAttribute('role','status');
+  let candidates=[];
+  let request=0;
   const section=E('details');
   section.className='se7-print-authorization';
   const authorizationStatus=E('p');
   authorizationStatus.setAttribute('role','status');
-  section.append(E('summary','Autorização da Direção'),label('Aluno',studentPicker),button('Conferir disciplinas bloqueadas',async()=>{
-   const student=chosen.find(item=>item.id===studentPicker.value);
+  const reviewButton=button('Conferir disciplinas bloqueadas',async()=>{
+   const student=candidates.find(item=>item.id===studentPicker.value);
    if(!student)throw Error('Selecione um aluno.');
    const payload={examId:e.id,studentId:student.id};
    const {subjects}=await SE7.api('exam-attendance-authorization',payload);
@@ -231,6 +236,7 @@ async function print(e){
    review.append(E('p',student.name));
    if(!subjects.length){
     review.append(E('p','Nenhuma disciplina cursada está bloqueada por frequência.'));
+    void loadCandidates();
     return;
    }
    const list=E('ul');
@@ -239,6 +245,7 @@ async function print(e){
    const pending=subjects.filter(subject=>!subject.authorized);
    if(!pending.length){
     review.append(E('p','Avaliação autorizada pela Direção. Frequência em análise.'));
+    void loadCandidates();
     return;
    }
    const reason=E('textarea');
@@ -251,9 +258,36 @@ async function print(e){
      if(result.subjects.some(subject=>!subject.authorized))throw Error('Confira novamente as disciplinas bloqueadas.');
      review.close();
      authorizationStatus.textContent='Simulado autorizado para '+student.name+'. Se já houver uma prova parcial, marque “Gerar versão atual” e substitua a prova e o cartão.';
+     void loadCandidates();
     }));
-  }));
-  section.append(authorizationStatus);
+  });
+  const updateControls=()=>{
+   studentField.hidden=!candidates.length;
+   reviewButton.hidden=!candidates.length;
+   reviewButton.disabled=!studentPicker.value;
+  };
+  async function loadCandidates(){
+   const current=++request;
+   candidates=[];
+   studentPicker.replaceChildren(new Option('Selecione o aluno',''));
+   updateControls();
+   candidateStatus.textContent='Consultando pendências de frequência…';
+   try{
+    const response=await SE7.api('exam-attendance-candidates',{examId:e.id});
+    if(current!==request||!dialog.open)return;
+    candidates=response.students;
+    studentPicker.append(...candidates.map(student=>new Option(student.name+' · '+student.pendingCount+' '+(student.pendingCount===1?'disciplina':'disciplinas'),student.id)));
+    if(candidates.length===1)studentPicker.value=candidates[0].id;
+    candidateStatus.textContent=candidates.length?'':'Nenhum aluno com pendência de frequência para liberar.';
+    updateControls();
+   }catch(error){
+    if(current===request)candidateStatus.textContent='Não foi possível consultar as pendências. '+error.message;
+   }
+  }
+  studentPicker.addEventListener('change',updateControls);
+  section.addEventListener('toggle',()=>{if(section.open)void loadCandidates();});
+  updateControls();
+  section.append(E('summary','Autorização da Direção'),candidateStatus,studentField,reviewButton,authorizationStatus);
   content.append(section);
  }
  const progress=E('p');
