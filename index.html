@@ -274,7 +274,7 @@
 <link rel="stylesheet" href="/assets/se7-consultants.css?v=lista-1">
 <script src="/assets/se7-consultant-artwork.js?v=envio-2" defer></script>
 <script src="/assets/se7-consultants.js?v=lista-1" defer></script>
-    <link rel="stylesheet" href="/assets/se7-matriz-mobile.css?v=menu-consultores">
+    <link rel="stylesheet" href="/assets/se7-matriz-mobile.css?v=modais-eja">
     <script src="/assets/se7-matriz-mobile.js?v=matriz-se7-1" defer></script>
     <script src="/assets/se7-matriz-push.js?v=consultor-1" defer></script>
 </head>
@@ -719,19 +719,21 @@
 #se7-eja-tabs > .subtab-eja-btn:nth-child(n+3) { display: none !important; }
 </style>
                 <div id="se7-eja-tabs" class="se7-eja-tabs flex gap-2" role="tablist" aria-label="Gestão EJA">
-<button class="subtab-eja-btn active px-5 py-3 rounded-xl text-sm font-semibold bg-emerald-600 text-white" role="tab" aria-controls="subeja-alunos" aria-selected="true" onclick="se7GestaoEjaGrupo('unica')">Prova Única</button>
+<button class="subtab-eja-btn active px-5 py-3 rounded-xl text-sm font-semibold bg-emerald-600 text-white" role="tab" aria-controls="se7-eja-unique-tabs" aria-selected="true" onclick="se7GestaoEjaGrupo('unica')">Prova Única</button>
 <button class="subtab-eja-btn px-5 py-3 rounded-xl text-sm font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" role="tab" aria-controls="subeja-modular" aria-selected="false" onclick="se7GestaoEjaGrupo('modular')">EJA Modular</button></div>
-<div id="se7-eja-unique-tabs" role="tablist" aria-label="Seções da Prova Única"></div>
+<div id="se7-eja-unique-tabs" role="group" aria-label="Seções da Prova Única"></div>
 
+                <dialog id="se7-eja-section-dialog" class="se7-exam-dialog" aria-labelledby="se7-eja-section-title">
+                    <header>
+                        <h3 id="se7-eja-section-title"></h3>
+                        <form method="dialog"><button type="submit">Fechar</button></form>
+                    </header>
+                    <div id="se7-eja-section-body"></div>
+                </dialog>
+                <section id="subeja-parceiros" class="subeja-content" style="display:none">
+                    <a class="se7-primary-button" href="/app-parceiro.html">Abrir aplicativo Parceiros EJA</a>
+                </section>
                 <section id="subeja-consultores" class="subeja-content consultant-panel" style="display:none">
-                    <button id="consultant-actions-open" type="button" class="se7-primary-button" aria-haspopup="dialog" aria-controls="consultant-actions-dialog">
-                        <i class="fa-solid fa-users" aria-hidden="true"></i> Opções de consultores
-                    </button>
-                    <dialog id="consultant-actions-dialog" class="se7-exam-dialog" aria-labelledby="consultant-actions-title">
-                        <header>
-                            <h3 id="consultant-actions-title">Consultores EJA</h3>
-                            <form method="dialog"><button type="submit">Fechar</button></form>
-                        </header>
                         <div class="se7-consultant-menu">
                             <button id="consultant-roster-open" type="button" data-se7-busy-skip aria-controls="consultant-roster" aria-expanded="false">
                                 <i class="fa-solid fa-users" aria-hidden="true"></i><span>Consultores cadastrados</span>
@@ -744,7 +746,6 @@
                                 <span class="se7-review-alert" data-payout-alert aria-hidden="true" hidden>!</span>
                             </button>
                         </div>
-                    </dialog>
                     <p role="status" data-consultant-status></p>
                     <div id="consultant-roster" data-roster hidden></div>
                     <dialog id="consultant-artwork-admin" class="consultant-artwork-dialog" aria-labelledby="consultant-artwork-title">
@@ -769,7 +770,7 @@
                         <div data-payouts class="consultant-scroll"></div>
                     </section>
                 </section>
-                <div id="subeja-alunos" class="subeja-content space-y-3">
+                <div id="subeja-alunos" class="subeja-content space-y-3" style="display:none">
                     <h4 class="font-bold text-sm text-gray-800 dark:text-white">Estudantes da Modalidade EJA</h4>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left text-xs">
@@ -5977,15 +5978,22 @@ function updateLogoPreview(src) {
             const nav=document.getElementById('se7-eja-unique-tabs');
             if(nav)nav.hidden=group!=='unica';
             if(group==='modular'){openSubTabEJA({currentTarget:main[1]},'subeja-modular');window.se7GestaoModularAtualizar?.();}
-            else{const first=nav?.querySelector('button');if(first)first.click();else openSubTabEJA({currentTarget:main[0]},'subeja-alunos');}
+            else document.querySelectorAll('.subeja-content').forEach(panel=>panel.style.display='none');
         }
         function se7GestaoEjaSubtabs(){
             const nav=document.getElementById('se7-eja-unique-tabs');if(!nav||nav.dataset.ready)return;
-            const consultantMenu=document.getElementById('consultant-actions-dialog');
-            document.getElementById('consultant-actions-open').onclick=()=>consultantMenu.showModal();
-            consultantMenu.addEventListener('click',event=>{
-                if(event.target.closest('.se7-consultant-menu button'))consultantMenu.close();
-            },true);
+            const dialog=document.getElementById('se7-eja-section-dialog');
+            const body=document.getElementById('se7-eja-section-body');
+            const heading=document.getElementById('se7-eja-section-title');
+            let activePanel=null;
+            dialog.addEventListener('close',()=>{
+                if(!activePanel)return;
+                const {panel,placeholder,button}=activePanel;
+                panel.style.display='none';
+                placeholder.replaceWith(panel);
+                button.setAttribute('aria-expanded','false');
+                activePanel=null;
+            });
             nav.dataset.ready='1';
             const sections=[
                 ['subeja-alunos','Alunos','users'],
@@ -6005,22 +6013,26 @@ function updateLogoPreview(src) {
                 const text=document.createElement('span');
                 text.textContent=label;
                 button.append(symbol,text);
-                if(id!=='subeja-parceiros'){
-                    button.setAttribute('role','tab');
-                    button.setAttribute('aria-controls',id);
-                    button.setAttribute('aria-selected',String(id==='subeja-alunos'));
-                }
+                button.setAttribute('aria-haspopup','dialog');
+                button.setAttribute('aria-controls',dialog.id);
+                button.setAttribute('aria-expanded','false');
                 button.onclick=()=>{
-                    if(id==='subeja-parceiros'){location.assign('/app-parceiro.html');return;}
+                    const panel=document.getElementById(id);
+                    if(!panel||activePanel)return;
                     const legacy=document.querySelector('#se7-eja-tabs .subtab-eja-btn[aria-controls="'+id+'"]');
                     if((id==='subeja-financeiro'||id==='subeja-monitor')&&legacy){
                         legacy.click(); // Carrega os dados pelo fluxo original, sem duplicar os formulários.
                     }else{
-                        const target=document.getElementById(id);
-                        if(!target)return;
                         openSubTabEJA({currentTarget:document.querySelector('#se7-eja-tabs .subtab-eja-btn')},id);
                     }
-                    nav.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',String(b===button)));
+                    const placeholder=document.createComment(id);
+                    panel.before(placeholder);
+                    activePanel={panel,placeholder,button};
+                    heading.textContent=label;
+                    body.replaceChildren(panel);
+                    body.scrollTop=0;
+                    button.setAttribute('aria-expanded','true');
+                    dialog.showModal();
                     document.querySelectorAll('#se7-eja-tabs .subtab-eja-btn').forEach((b,i)=>{
                         b.classList.toggle('active',i===0);
                         b.setAttribute('aria-selected',String(i===0));
@@ -6042,12 +6054,7 @@ function updateLogoPreview(src) {
             evt.currentTarget.setAttribute('aria-selected','true');
             window.SE7Motion?.enter(document.getElementById(subId));
             
-            if(subId === 'subeja-consultores'){
-                const panel=document.getElementById(subId);
-                void SE7Consultants.manage(panel,'master');
-                const menu=document.getElementById('consultant-actions-dialog');
-                if(!menu.open)menu.showModal();
-            }
+            if(subId === 'subeja-consultores')void SE7Consultants.manage(document.getElementById(subId),'master');
             if(subId === 'subeja-alunos') renderizarAlunosEJAAdmin();
             if(subId === 'subeja-prova') carregarConfiguracaoProvaEJAAdmin();
             if(subId === 'subeja-validar-docs') popularSelectAlunosEJAValidacao();
