@@ -243,13 +243,29 @@
     });
    };
    const columns=['Aluno','Matrícula','Pagamento','Situação','Disponível'];
-   const indications=table(columns);
+   const indications=element('ul');
+   indications.className='consultant-indication-list';
    const eligible=table(['Selecionar',...columns,'Solicitar']);
    for(const row of result.rows){
     const amount=balance(row);
     const values=[row.name,date(row.at),row.method,row.status,money(amount)];
-    const indication=indications.body.insertRow();
-    for(const value of values)indication.insertCell().textContent=value;
+    const indication=element('li');
+    indication.className='consultant-indication';
+    const header=element('div');
+    header.className='consultant-indication-header';
+    const paymentStatus=element('span',row.status);
+    paymentStatus.className='consultant-indication-status';
+    paymentStatus.dataset.state=row.status==='Pagamento confirmado'||row.status==='2 parcelas pagas'?'paid':
+     row.status==='Aguardando pagamento'?'pending':'partial';
+    header.append(element('h3',row.name),paymentStatus);
+    const details=element('dl');
+    for(const [label,value] of [['Matriculado em',values[1]],['Forma de pagamento',row.method],['Comissão disponível',values[4]]]){
+     const field=element('div');
+     field.append(element('dt',label),element('dd',value));
+     details.append(field);
+    }
+    indication.append(header,details);
+    indications.append(indication);
     if(!amount)continue;
 
     const tr=eligible.body.insertRow(),check=element('input');check.type='checkbox';
@@ -265,11 +281,10 @@
    }
    const all=action('Solicitar saldo total',request([],true));all.disabled=!available;
    const some=action('Solicitar selecionados',button=>request([...selected])(button));some.disabled=true;
-   mobileLabels(indications.table);
    mobileLabels(eligible.table);
    const empty=element('p','Nenhuma matrícula indicada ainda.');empty.className='consultant-empty';
    const noBalance=element('p',available?'Nenhuma comissão por aluno disponível para seleção.':'Nenhuma comissão disponível para solicitar.');noBalance.className='consultant-empty';
-   list.replaceChildren(result.rows.length?indications.table:empty);
+   list.replaceChildren(result.rows.length?indications:empty);
    $('consultant-payout-actions').replaceChildren(all,some);
    $('consultant-payout-referrals').replaceChildren(commission?eligible.table:noBalance);
    payments(history,result.requests);
