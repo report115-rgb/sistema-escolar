@@ -338,7 +338,8 @@ body.se7-legacy-portal #nav-notas,body.se7-legacy-portal #nav-frequencia,body.se
 body.se7-legacy-portal #tab-notas,body.se7-legacy-portal #tab-frequencia,body.se7-legacy-portal #tab-calendario,
 body.se7-legacy-portal #banner-padrao-home,body.se7-legacy-portal #container-btn-carteirinha,
 body.se7-legacy-portal #se7-student-internship-card{display:none!important}
-body.se7-modular-online-portal #se7-row-dias-aula,body.se7-modular-online-portal #se7-row-horario-aula{display:none!important}body.se7-modular-online-portal #se7-student-materials{display:none!important}
+body:is(.se7-modular-online-portal,.se7-single-exam-portal) :is(#se7-row-dias-aula,#se7-row-horario-aula),
+body.se7-modular-online-portal #se7-student-materials{display:none!important}
 </style>
 <script>
 (() => {
@@ -2381,7 +2382,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                     if(turmaDoc.exists) {
                         const turmaData = turmaDoc.data();
                         const schedule=SE7ClassFormat.classScheduleLabel(turmaData);
-                        if(schedule){
+                        if(schedule&&window.se7CalendarCourse?.ejaMode!=='prova-unica'){
                             calendarSchedule.textContent=[turmaData.name,schedule].filter(Boolean).join(' · ');
                             calendarSchedule.hidden=false;
                         }
@@ -2758,6 +2759,9 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
             window.cursoAtualEJA = isAlunoEJA;
             const navDiploma=document.getElementById('nav-diploma-eja');
             if(navDiploma)navDiploma.style.display=isAlunoEJA?'flex':'none';
+            const provaUnica=cursoObj?.ejaMode==='prova-unica';
+            document.body.classList.toggle('se7-single-exam-portal',provaUnica);
+            document.getElementById('info-polo').textContent=provaUnica?'Online':alunoLogado.poloName||'Não informado';
             const modular=cursoObj?.ejaMode==='modular',modularOnline=modular&&cursoObj.modularDelivery!=='presencial';document.body.classList.toggle('se7-modular-portal',!!modular);document.body.classList.toggle('se7-modular-online-portal',!!modularOnline);for(const id of ['nav-frequencia','nav-calendario','nav-ava']){const item=document.getElementById(id);if(item)item.style.display=modular?(id==='nav-ava'?'flex':'none'):(id==='nav-ava'?'none':'flex');}
             if(modular){
                 if(modularOnline)document.getElementById('se7-student-materials')?.remove();
