@@ -3,6 +3,13 @@
  const element=(tag,value)=>{const node=document.createElement(tag);if(value!==undefined)node.textContent=value;return node;};
  const money=cents=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(cents/100);
  const date=iso=>new Date(iso).toLocaleString('pt-BR',{timeZone:'America/Fortaleza'});
+ const compactDate=value=>{
+  if(!value)return '—';
+  if(/^\d{4}-\d{2}-\d{2}$/.test(value))return value.split('-').reverse().join('/');
+  return Number.isFinite(Date.parse(value))?new Intl.DateTimeFormat('pt-BR',{
+   timeZone:'America/Fortaleza',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'
+  }).format(new Date(value)):'—';
+ };
  const action=(label,handler)=>{
   const button=element('button',label);button.type='button';button.className='consultant-button';
   button.addEventListener('click',()=>void handler(button));return button;
@@ -259,7 +266,7 @@
      row.status==='Aguardando pagamento'?'pending':'partial';
     header.append(element('h3',row.name),paymentStatus);
     const details=element('dl');
-    for(const [label,value] of [['Matriculado em',values[1]],['Forma de pagamento',row.method],['Comissão disponível',values[4]]]){
+    for(const [label,value] of [['Matriculado em',compactDate(row.at)],['Pagamento em',compactDate(row.paymentAt)],['Forma de pagamento',row.method],['Valor pago',row.paidCents==null?'—':money(row.paidCents)]]){
      const field=element('div');
      field.append(element('dt',label),element('dd',value));
      details.append(field);

@@ -333,3 +333,18 @@ test('funcionário solicita com a mesma conta, recebe perfil separado só após 
  await call(db,masterUser,'state',{id:requestId,active:false});
  assert.equal(await approvedLinkedConsultant(db,employee),null);
 });
+
+test('indicações mostram somente data e valor efetivamente registrados nas parcelas pagas',async()=>{
+ const db=await setup();
+ await payment(db,1,true);
+ await payment(db,2,true);
+ db.data.set('financeLogs/eja_student-a_1',{studentId:'student-a',ejaPaymentConfirmed:true,dataPagamento:'2026-12-04',asaasPaidValueCents:60000,amount:700});
+ db.data.set('financeLogs/eja_student-a_2',{studentId:'student-a',ejaPaymentConfirmed:true,dataPagamento:'2026-12-10T15:40:00Z',asaasPaidValueCents:70100,amount:700});
+ const row=(await call(db,consultant,'dashboard')).rows[0];
+ assert.equal(row.paidCents,130100);
+ assert.equal(row.paymentAt,'2026-12-10T15:40:00Z');
+ await payment(db,2,false);
+ const remaining=(await call(db,consultant,'dashboard')).rows[0];
+ assert.equal(remaining.paidCents,60000);
+ assert.equal(remaining.paymentAt,'2026-12-04');
+});

@@ -148,6 +148,23 @@ function referralView(doc){
  return {id:doc.id,name:row.name,at:row.at,method:labels[row.mode==='cash'&&first?.method?first.method:row.mode]||'Não informado',status,earnings:earnings(row)};
 }
 
+async function referralDashboardView(db,doc){
+ const view=referralView(doc);
+ const row=doc.data();
+ const prefix='eja_'+doc.id;
+ const invoiceIds=[];
+ if(row.payments?.[1]?.paid)invoiceIds.push(prefix+'_1');
+ if(row.mode==='boleto'&&row.payments?.[2]?.paid)invoiceIds.push(prefix+'_2');
+ if(row.mode==='card'&&row.payments?.[1]?.paid)invoiceIds.push(prefix+'_1_card_2');
+ const invoices=await Promise.all(invoiceIds.map(id=>db.collection('financeLogs').doc(id).get()));
+ const confirmed=invoices.map(invoice=>invoice.data()).filter(invoice=>
+  invoice?.studentId===doc.id&&(invoice.ejaPaymentConfirmed??(invoice.status==='PAGO'&&!invoice.asaasReview)));
+ const amounts=confirmed.map(invoice=>invoice.asaasPaidValueCents);
+ const dates=confirmed.map(invoice=>invoice.dataPagamento).filter(value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}/.test(value)).sort();
+ return {...view,paymentAt:dates.at(-1)||null,
+  paidCents:amounts.length&&amounts.every(Number.isSafeInteger)?amounts.reduce((sum,value)=>sum+value,0):null};
+}
+
 const pixTypes=new Set(['cpf','cnpj','email','phone','random']);
 
 function personalProfile(profile){
@@ -247,7 +264,7 @@ export async function consultantAction(db,b,u){
   }
   if(action==='eja-consultant-dashboard'){
    const [rows,payouts]=await Promise.all([ownRows.get(),ownRequests.get()]);
-   return {pix:u.profile.pix||'',bonus:await referralBonus(db,rows,payouts),rows:rows.docs.map(referralView).sort((a,b)=>b.at.localeCompare(a.at)),requests:payouts.docs.map(doc=>{
+   return {pix:u.profile.pix||'',bonus:await referralBonus(db,rows,payouts),rows:(await Promise.all(rows.docs.map(doc=>referralDashboardView(db,doc)))).sort((a,b)=>b.at.localeCompare(a.at)),requests:payouts.docs.map(doc=>{
     const {at,state,cents,paidAt,bonusGroups,bonusCents}=doc.data();return {id:doc.id,at,state,cents,paidAt:paidAt||null,...(bonusGroups?{bonusGroups,bonusCents}: {})};
    }).sort((a,b)=>b.at.localeCompare(a.at))};
   }
