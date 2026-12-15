@@ -274,7 +274,7 @@
 <link rel="stylesheet" href="/assets/se7-consultants.css?v=lista-1">
 <script src="/assets/se7-consultant-artwork.js?v=envio-2" defer></script>
 <script src="/assets/se7-consultants.js?v=lista-1" defer></script>
-    <link rel="stylesheet" href="/assets/se7-matriz-mobile.css?v=ponto-2">
+    <link rel="stylesheet" href="/assets/se7-matriz-mobile.css?v=semestre-atividade">
     <script src="/assets/se7-matriz-mobile.js?v=matriz-se7-1" defer></script>
     <script src="/assets/se7-matriz-push.js?v=consultor-1" defer></script>
 </head>
@@ -1410,39 +1410,19 @@ atualizarSituacaoDiplomaEJA();
         </div>
 
         <!-- NOTAS -->
-        <div id="tab-grades" class="tab-content space-y-4" style="display: none;">
-            <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-md p-6 border border-gray-200 dark:border-slate-700">
-                <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4 pb-2 border-b border-gray-100 dark:border-slate-700">Lançamento de Notas</h2>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                    <div>
-                        <label class="block text-xs font-semibold mb-1">Curso</label>
-                        <select id="grade-course-select" onchange="filterTurmasByGradeCourse()" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900"></select>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold mb-1">Turma</label>
-                        <select id="grade-class-select" onchange="renderGradeSubjects()" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900"></select>
-                    </div>
+        <div id="tab-grades" class="tab-content" style="display:none">
+            <div class="se7-activity-form">
+                <div class="se7-activity-context">
+                    <label>Curso<select id="grade-course-select" onchange="filterTurmasByGradeCourse()"></select></label>
+                    <label>Turma<select id="grade-class-select" onchange="renderGradeSemesters()"></select></label>
                 </div>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                    <div>
-                        <label class="block text-xs font-semibold mb-1">Disciplina</label>
-                        <select id="grade-subject-select" onchange="renderGradeList()" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900"></select>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold mb-1">Professor Responsável</label>
-                        <select id="grade-teacher-select" required onchange="renderGradeList()" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900"></select>
-                    </div>
+                <div class="se7-activity-filters">
+                    <label>Semestre<select id="grade-semester-select" onchange="renderGradeSubjects()"></select></label>
+                    <label>Disciplina<select id="grade-subject-select" onchange="renderGradeList()"></select></label>
+                    <label>Professor responsável<select id="grade-teacher-select" required onchange="renderGradeList()"></select></label>
                 </div>
-                <h3 id="grade-section-title" class="font-bold text-sm text-gray-700 dark:text-gray-300 mb-2">Notas e Avaliações por Aluno</h3>
-<!-- Cabeçalho descritivo das caixinhas -->
-<div class="grid grid-cols-12 gap-2 px-3 py-2 bg-gray-50 dark:bg-slate-900 rounded-lg text-xs font-bold text-gray-600 dark:text-gray-300 mb-2">
-    <div class="col-span-4">Aluno</div>
-    <div class="col-span-2 text-center">Atividade Pedagógica</div>
-    <div class="col-span-2 text-center">Avaliação</div>
-    <div class="col-span-2 text-center">Nota Final</div>
-    <div class="col-span-2 text-right">Ações</div>
-</div>
-<ul class="attendance-list divide-y divide-gray-200 dark:divide-slate-700 mb-4 space-y-2" id="student-grade-list"></ul>
+                <p id="grade-list-status" role="status"></p>
+                <ul id="student-grade-list" class="se7-activity-list"></ul>
             </div>
         </div>
 
@@ -4854,22 +4834,36 @@ async function addSubjectToCourse() {
 function atualizarSemestresFrequencia(){const classId=document.getElementById('class-select').value,select=document.getElementById('attendance-semester-select');select.replaceChildren(new Option('Selecione o semestre...',''));const semesters=[...new Set(academicCalendars.filter(c=>c.classId===classId).map(c=>String(c.semestre||'').replace('.','/')).filter(Boolean))].sort();for(const semester of semesters)select.add(new Option(semester,semester));document.getElementById('attendance-teacher-select').value='';carregarDatasCalendarioParaFrequencia();}
 function carregarDatasCalendarioParaFrequencia(){const classId=document.getElementById('class-select').value,semester=document.getElementById('attendance-semester-select').value,teacher=document.getElementById('attendance-teacher-select').value,select=document.getElementById('attendance-calendar-date-select');select.replaceChildren(new Option('Selecione a data da aula...',''));select.disabled=!classId||!semester||!teacher;if(select.disabled){void renderAttendanceList();return;}const all=academicCalendars.filter(c=>c.classId===classId),holidays=new Set(all.filter(c=>c.eventType==='holiday').flatMap(c=>c.dates||[]));const rows=all.filter(c=>String(c.semestre||'').replace('.','/')===semester&&c.countsForAttendance!==false&&!['holiday','exam','simulation','inaugural'].includes(c.eventType)).flatMap(c=>(c.dates||[]).filter(d=>!holidays.has(d)).map(date=>({date,calendarId:c.id,subject:c.subject||'Disciplina',description:c.description||'Aula'}))).sort((a,b)=>a.date.localeCompare(b.date)||a.subject.localeCompare(b.subject,'pt-BR'));const seen=new Set();for(const row of rows){const key=row.date+'|'+row.subject;if(seen.has(key))continue;seen.add(key);const option=new Option(row.date.split('-').reverse().join('/')+' — '+row.subject+' ('+row.description+')',row.date);option.dataset.subject=row.subject;option.dataset.calendarId=row.calendarId;select.add(option);}if(!rows.length)select.options[0].textContent='Nenhuma aula neste semestre.';void renderAttendanceList();}
 
+        let gradeCalendar = new Map();
+
         function filterTurmasByGradeCourse() {
             const courseId = document.getElementById('grade-course-select').value;
             const select = document.getElementById('grade-class-select');
             if(!select) return;
-            select.innerHTML = '';
-            classes.filter(c => c.courseId == courseId).forEach(c => select.insertAdjacentHTML('beforeend', `<option value="${c.id}">${c.name} — ${window.SE7Polos?.name(c.poloId)||'Polo não definido'}</option>`));
+            select.replaceChildren(...classes.filter(group=>group.courseId===courseId).map(group=>
+                new Option(group.name+' — '+(window.SE7Polos?.name(group.poloId)||'Polo não definido'),group.id)));
+            renderGradeSemesters();
+        }
+
+        function renderGradeSemesters() {
+            const group=classes.find(item=>item.id===document.getElementById('grade-class-select').value);
+            const course=courses.find(item=>item.id===group?.courseId);
+            gradeCalendar=group&&course&&window.SE7ExamCalendar
+                ? window.SE7ExamCalendar.activityCalendar(academicCalendars,group,course) : new Map();
+            const semester=document.getElementById('grade-semester-select');
+            semester.replaceChildren(new Option('Selecione o semestre',''),
+                ...[...gradeCalendar.keys()].map(value=>new Option(value,value)));
+            semester.disabled=gradeCalendar.size===0;
             renderGradeSubjects();
         }
 
         function renderGradeSubjects() {
-            const courseId = document.getElementById('grade-course-select').value;
-            const subSelect = document.getElementById('grade-subject-select');
-            if(!subSelect) return;
-            subSelect.innerHTML = '';
-            const curso = courses.find(c => c.id == courseId);
-            if(curso && curso.subjects) curso.subjects.forEach(s => subSelect.insertAdjacentHTML('beforeend', `<option value="${s.id}">${s.name}</option>`));
+            const semester=document.getElementById('grade-semester-select').value;
+            const subjects=gradeCalendar.get(semester);
+            const select=document.getElementById('grade-subject-select');
+            select.replaceChildren(new Option('Selecione a disciplina',''),
+                ...[...(subjects?.values()||[])].map(subject=>new Option(subject.name,String(subject.id))));
+            select.disabled=!subjects?.size;
             renderGradeList();
         }
 
@@ -5450,43 +5444,63 @@ async function saveAttendance() {
 }
 
         function renderGradeList() {
-            const classId = document.getElementById('grade-class-select').value;
-            const subjectSelect = document.getElementById('grade-subject-select').value;
-            const list = document.getElementById('student-grade-list');
-            if(!list) return;
-            list.innerHTML = '';
-            if(!document.getElementById('grade-teacher-select').value){list.textContent='Selecione o professor responsável para lançar ou editar notas.';return;}
-            students
-        .filter(s => s.classId == classId && ['Ativo','Ativa'].includes(s.status) && s.legacyStudent !== true)
-        .sort((a, b) => a.fullname.localeCompare(b.fullname))
-        .forEach(s => {
-                const notasAluno = (s.grades && s.grades[subjectSelect]) ? s.grades[subjectSelect] : { atividade: '', avaliacao: '', final: '', salvo: false };
-                const readonlyAttr = notasAluno.salvo ? 'readonly disabled' : '';
-                const bgClass = notasAluno.salvo ? 'bg-gray-100 dark:bg-slate-900 text-gray-500' : 'bg-white dark:bg-slate-900';
-
-                list.innerHTML += `
-                    <li class="py-2.5 text-xs grid grid-cols-12 gap-2 items-center border-b border-gray-100 dark:border-slate-700" id="row_grade_${s.id}">
-                        <div class="col-span-4 font-semibold truncate">
-                            ${s.fullname} <br><span class="text-[10px] text-gray-400">(${s.code})</span>
-                        </div>
-                        <div class="col-span-2 text-center">
-                            <input type="number" placeholder="0 a 5" min="0" max="5" step="0.01" value="${notasAluno.atividade}" ${readonlyAttr} oninput="calcularNotaFinalAluno('${s.id}')" id="grade_ativ_${s.id}" class="w-full px-2 py-1.5 text-center rounded border text-xs ${bgClass} dark:border-slate-700">
-                        </div>
-                        <div class="col-span-2 text-center">
-                            <input type="number" placeholder="—" value="${notasAluno.avaliacao??''}" readonly id="grade_aval_${s.id}" class="w-full px-2 py-1.5 text-center rounded border text-xs ${bgClass} dark:border-slate-700">
-                        </div>
-                        <div class="col-span-2 text-center">
-                            <input type="text" readonly placeholder="0 a 10" value="${notasAluno.final}" id="grade_final_${s.id}" class="w-full px-2 py-1.5 text-center rounded border text-xs font-bold bg-gray-100 dark:bg-slate-900 text-blue-600 dark:text-blue-400 dark:border-slate-700">
-                        </div>
-                        <div class="col-span-2 text-right space-x-1" id="action_btn_container_${s.id}">
-                            ${notasAluno.salvo ? `
-                                <button type="button" onclick="habilitarEdicaoNota('${s.id}')" class="px-2 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded font-semibold text-xs">Editar atividade</button>
-                            ` : `
-                                <button type="button" onclick="salvarNotaIndividualAluno('${s.id}')" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-semibold shadow text-[10px]">Salvar</button>
-                            `}
-                        </div>
-                    </li>`;
-            });
+            const classId=document.getElementById('grade-class-select').value;
+            const semester=document.getElementById('grade-semester-select').value;
+            const subject=document.getElementById('grade-subject-select').value;
+            const list=document.getElementById('student-grade-list');
+            const status=document.getElementById('grade-list-status');
+            list.replaceChildren();
+            if(!gradeCalendar.size){status.textContent='Nenhuma disciplina encontrada no calendário da turma.';return;}
+            if(!semester){status.textContent='Selecione o semestre.';return;}
+            if(!gradeCalendar.get(semester)?.has(subject)){status.textContent='Selecione a disciplina do semestre.';return;}
+            if(!document.getElementById('grade-teacher-select').value){status.textContent='Selecione o professor responsável.';return;}
+            const active=students.filter(student=>student.classId===classId&&['Ativo','Ativa'].includes(student.status)&&student.legacyStudent!==true)
+                .sort((a,b)=>a.fullname.localeCompare(b.fullname,'pt-BR'));
+            status.textContent=active.length?'':'Nenhum aluno ativo encontrado nesta turma.';
+            for(const student of active){
+                const grades=student.grades?.[subject]||{};
+                const saved=grades.atividade!=null&&grades.atividade!=='';
+                const row=document.createElement('li');
+                const studentName=document.createElement('div');
+                studentName.className='se7-activity-student';
+                const name=document.createElement('strong');
+                name.textContent=student.fullname;
+                const code=document.createElement('small');
+                code.textContent=student.code||'';
+                studentName.append(name,code);
+                const fields=document.createElement('div');
+                fields.className='se7-activity-values';
+                for(const [key,label,value] of [['ativ','Atividade',grades.atividade],['aval','Prova',grades.avaliacao],['final','Nota final',grades.final]]){
+                    const field=document.createElement('label');
+                    const caption=document.createElement('span');
+                    caption.textContent=label;
+                    const input=document.createElement('input');
+                    input.type=key==='ativ'?'number':'text';
+                    input.id='grade_'+key+'_'+student.id;
+                    input.value=value==null?'':String(value).replace(',','.');
+                    input.placeholder=key==='ativ'?'0 a 5':'—';
+                    input.readOnly=key!=='ativ'||saved;
+                    if(key==='ativ'){
+                        input.min='0';
+                        input.max='5';
+                        input.step='0.01';
+                        input.inputMode='decimal';
+                        input.oninput=()=>calcularNotaFinalAluno(student.id);
+                    }
+                    field.append(caption,input);
+                    fields.append(field);
+                }
+                const actions=document.createElement('div');
+                actions.className='se7-activity-actions';
+                actions.id='action_btn_container_'+student.id;
+                const action=document.createElement('button');
+                action.type='button';
+                action.textContent=saved?'Editar atividade':'Salvar atividade';
+                action.onclick=()=>saved?habilitarEdicaoNota(student.id):salvarNotaIndividualAluno(student.id);
+                actions.append(action);
+                row.append(studentName,fields,actions);
+                list.append(row);
+            }
         }
 
         function calcularNotaFinalAluno(studentId) {
@@ -5503,7 +5517,7 @@ async function saveAttendance() {
             field.classList.remove('bg-gray-100','dark:bg-slate-900','text-gray-500');
             const save=document.createElement('button');
             save.type='button';
-            save.className='px-2 py-1 bg-emerald-600 text-white rounded font-semibold text-xs';
+            save.className='se7-activity-save';
             save.textContent='Salvar atividade';
             save.onclick=()=>salvarNotaIndividualAluno(studentId);
             document.getElementById('action_btn_container_'+studentId).replaceChildren(save);
@@ -6842,9 +6856,9 @@ function escutarRegistrosPontoManual() {
 <script src="/assets/se7-enrollment-contract.js?v=20261019-2"></script>
 <script src="/assets/se7-academic-documents.js?v=documentos-20261020-7"></script><script src="/assets/se7-template-editor.js?v=filtro-alunos-20261021-1"></script><script src="/assets/se7-diploma.js?v=inscricoes-organizadas-20261022"></script>
 <link rel="stylesheet" href="/assets/se7-exams.css?v=painel-correcao">
-<script src="/assets/vendor/pdf-lib.min.js"></script><script src="/assets/vendor/fontkit.umd.min.js"></script><script src="/assets/vendor/jsQR.js"></script><script src="/assets/vendor/qrcode.js"></script><script src="/assets/se7-exam-omr.js"></script><script src="/assets/se7-exam-pdf.js?v=paginacao-2"></script><script src="/assets/se7-exam-calendar.js?v=impressao-20261215" type="module"></script><script src="/assets/se7-material-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-materials.js?v=nav-selection-6"></script><script src="/assets/se7-exams.js?v=prova-preservada"></script>
+<script src="/assets/vendor/pdf-lib.min.js"></script><script src="/assets/vendor/fontkit.umd.min.js"></script><script src="/assets/vendor/jsQR.js"></script><script src="/assets/vendor/qrcode.js"></script><script src="/assets/se7-exam-omr.js"></script><script src="/assets/se7-exam-pdf.js?v=paginacao-2"></script><script src="/assets/se7-exam-calendar.js?v=semestre-atividade" type="module"></script><script src="/assets/se7-material-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-materials.js?v=nav-selection-6"></script><script src="/assets/se7-exams.js?v=prova-preservada"></script>
 <link rel="stylesheet" href="/assets/se7-student-sheet.css?v=senha-laranja-2"><script src="/assets/se7-student-sheet.js?v=frequencia-regra-4"></script>
-<script src="/assets/se7-academic-entry.js?v=editar-atividade"></script>
+<script src="/assets/se7-academic-entry.js?v=semestre-atividade"></script>
 <script src="/assets/se7-academic-register.js?v=editar-atividade"></script>
 <script src="/assets/se7-enrollment-auto.js"></script>
 <script type="module" src="/assets/se7-ingress-policy.js"></script><script src="/assets/se7-ingress.js"></script>

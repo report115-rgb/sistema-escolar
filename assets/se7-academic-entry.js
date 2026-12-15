@@ -21,11 +21,12 @@
    filterTurmasByGradeCourse();
    gradeClass.value=group.id;
    if(gradeClass.value!==group.id)return;
-   renderGradeSubjects();
+   renderGradeSemesters();
    fields.push([course,course.disabled],[gradeClass,gradeClass.disabled]);
    course.disabled=true;
    gradeClass.disabled=true;
   }
+  d.classList.toggle('se7-activity-dialog',grades);
   active={panel,parent,next:panel.nextSibling,fields};
   title.textContent=grades?'Notas de atividades em sala':'Lançamento de frequência';
   body.replaceChildren(panel);

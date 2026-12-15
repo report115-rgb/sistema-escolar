@@ -65,4 +65,18 @@ export function examPrintWindow(exam) {
   end:Date.parse(eventDate+'T09:00:00-03:00')
  };
 }
-if(typeof window!=='undefined')window.SE7ExamCalendar={calendarSemester,matchesSubject,assessmentEvents,semesterOptions,semesterSubjects,assessmentDate,completeQuestion,simulationReadiness,examPrintWindow};
+export function activityCalendar(events,group,course){
+ const lessons=events.filter(event=>event.classId===group.id&&
+  (!event.courseId||event.courseId===course.id)&&(!event.poloId||event.poloId===group.poloId)&&
+  (!event.eventType||event.eventType==='lesson')&&calendarSemester(event.semestre||event.semester));
+ const bySemester=new Map();
+ for(const lesson of lessons){
+  const subject=(course.subjects||[]).find(item=>matchesSubject(lesson,item));
+  if(!subject)continue;
+  const semester=calendarSemester(lesson.semestre||lesson.semester);
+  if(!bySemester.has(semester))bySemester.set(semester,new Map());
+  bySemester.get(semester).set(String(subject.id),subject);
+ }
+ return new Map([...bySemester].sort(([a],[b])=>b.localeCompare(a)));
+}
+if(typeof window!=='undefined')window.SE7ExamCalendar={calendarSemester,matchesSubject,assessmentEvents,semesterOptions,semesterSubjects,assessmentDate,completeQuestion,simulationReadiness,examPrintWindow,activityCalendar};

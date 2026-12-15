@@ -18,3 +18,22 @@ test('detalha enunciado, alternativa e gabarito mesmo com cinco questões cadast
  questions[2]=questions[0];
  assert.equal(simulationReadiness({...context,questions},[subject],events).ready,true);
 });
+
+test('atividades listam apenas disciplinas do semestre e da turma presentes no calendário',async()=>{
+ const {activityCalendar}=await import('../assets/se7-exam-calendar.js');
+ const course={id:'enf',subjects:[{id:'bio',name:'Biossegurança'},{id:'sus',name:'Legislação do SUS'},{id:'etica',name:'Ética'}]};
+ const group={id:'enf-001',poloId:'colares'};
+ const base={classId:group.id,courseId:course.id,poloId:group.poloId,eventType:'lesson'};
+ const result=activityCalendar([
+  {...base,semestre:'2026.1',subject:'Biosseguranca'},
+  {...base,semester:'2026/2',subjectId:'sus'},
+  {...base,eventType:'simulation',semester:'2026/2',subjectId:'bio'},
+  {...base,classId:'outra',semester:'2026/2',subjectId:'etica'},
+  {...base,poloId:'outro',semester:'2026/2',subjectId:'etica'},
+  {...base,semester:'2026/2',subjectId:'sus'}
+ ],group,course);
+ assert.deepEqual([...result.keys()],['2026/2','2026/1']);
+ assert.deepEqual([...result.get('2026/2').keys()],['sus']);
+ assert.deepEqual([...result.get('2026/1').keys()],['bio']);
+ assert.equal(activityCalendar([],group,course).size,0);
+});
