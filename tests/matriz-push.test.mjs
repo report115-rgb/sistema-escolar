@@ -134,7 +134,9 @@ test('repasse pendente aparece na central e o push para o Master é único',asyn
   state:'requested',consultantName:'Consultora de Teste',at:'2026-12-15T12:00:00.000Z',pix:'chave-privada'
  });
  const feed=()=>matrizPushAction(db,{action:'matriz-push-feed'},{role:'master',uid});
- const initial=(await feed()).rows;
+ const initialFeed=await feed();
+ assert.equal(initialFeed.hasPendingPayouts,true);
+ const initial=initialFeed.rows;
  assert.equal(initial.length,1);
  assert.equal(initial[0].title,'Novo repasse Pix solicitado · Consultora de Teste');
  const delivered=[];
@@ -148,4 +150,6 @@ test('repasse pendente aparece na central e o push para o Master é único',asyn
  assert.equal(delivered[0].category,'consultant-payout');
  assert.equal(delivered[0].detail,initial[0].title);
  assert.ok(!JSON.stringify({current,delivered}).includes('chave-privada'));
+ rows.get('se7EjaCommissionRequests/repasse').state='paid';
+ assert.equal((await feed()).hasPendingPayouts,false);
 });

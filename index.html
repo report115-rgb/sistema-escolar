@@ -271,9 +271,9 @@
 }
 </style>
 <style>.se7-status-unico::before,.se7-status-unico::after{content:none!important;display:none!important}.se7-status-unico>span[aria-hidden="true"]{flex-shrink:0}</style>
-<link rel="stylesheet" href="/assets/se7-consultants.css?v=repasses-1">
+<link rel="stylesheet" href="/assets/se7-consultants.css?v=repasses-2">
 <script src="/assets/se7-consultant-artwork.js?v=envio-2" defer></script>
-<script src="/assets/se7-consultants.js?v=repasses-1" defer></script>
+<script src="/assets/se7-consultants.js?v=repasses-2" defer></script>
     <link rel="stylesheet" href="/assets/se7-matriz-mobile.css?v=modais-eja-2">
     <script src="/assets/se7-matriz-mobile.js?v=matriz-se7-1" defer></script>
     <script src="/assets/se7-matriz-push.js?v=consultor-1" defer></script>
@@ -539,7 +539,7 @@
         <nav class="tabs-nav bg-gray-200 dark:bg-slate-700 px-4 py-2 flex md:justify-center space-x-2 overflow-x-auto border-b border-gray-300 dark:border-slate-600" id="main-tabs-nav" aria-label="Módulos do Matriz">
 <button class="tab-button active px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap bg-blue-600 text-white shadow" onclick="openTab(event, 'tab-gestion-students')"><i class="fa-solid fa-users-gear mr-1.5"></i><span class="se7-nav-label">Gestão de Alunos</span></button>
 <button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" onclick="openTab(event, 'tab-students')"><i class="fa-solid fa-user-graduate mr-1.5"></i><span class="se7-nav-label">Matrículas</span></button>
-<button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" onclick="openTab(event, 'tab-gestao-eja')"><i class="fa-solid fa-graduation-cap mr-1.5"></i><span class="se7-nav-label">Gestão EJA</span></button>
+<button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" data-eja-payout-indicator onclick="openTab(event, 'tab-gestao-eja')"><i class="fa-solid fa-graduation-cap mr-1.5"></i><span class="se7-nav-label">Gestão EJA</span><span class="se7-review-alert se7-payout-indicator" role="img" aria-label="Repasses Pix pendentes">!</span></button>
 <button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" onclick="openTab(event, 'tab-attendance')"><i class="fa-solid fa-clipboard-user mr-1.5"></i><span class="se7-nav-label">Notas e Frequências</span></button>
 <button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" onclick="openTab(event, 'tab-student-finance')"><i class="fa-solid fa-wallet mr-1.5"></i><span class="se7-nav-label">Financeiro</span></button>
 <button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" onclick="openTab(event, 'tab-history')"><i class="fa-solid fa-file-pdf mr-1.5"></i><span class="se7-nav-label" style="white-space:nowrap">Emitir Documentos</span></button>
@@ -2304,6 +2304,7 @@ atualizarSituacaoDiplomaEJA();
   }
   stateUnsubscribe?.();stateUnsubscribe=null;
   paymentsUnsubscribe?.();paymentsUnsubscribe=null;paymentsDay='';payments=[];
+  document.body.classList.remove('se7-has-pending-payouts');
   uid=current;pushRows=[];pushFeedChecked=0;cleared={};loaded=false;stateRef=null;
   if(!uid)return;
   watchPayments();
@@ -2364,11 +2365,16 @@ atualizarSituacaoDiplomaEJA();
   panel.hidden=false;button.setAttribute('aria-expanded','true');update();
  }
  window.addEventListener('se7:matriz-push-open',event=>openPush(event.detail.category));
+ function showPayoutPending(pending){
+  document.body.classList.toggle('se7-has-pending-payouts',accessible()&&pending);
+ }
+ window.addEventListener('se7:payout-pending',event=>showPayoutPending(event.detail.pending));
  function refreshPushFeed(){
   if(!uid||pushFeedBusy||Date.now()-pushFeedChecked<60000)return;
   const owner=uid;pushFeedBusy=true;pushFeedChecked=Date.now();
-  SE7.api('matriz-push-feed').then(({rows})=>{
+  SE7.api('matriz-push-feed').then(({rows,hasPendingPayouts})=>{
    if(uid!==owner)return;
+   if(typeof hasPendingPayouts==='boolean')showPayoutPending(hasPendingPayouts);
    pushRows=rows;update();
   }).catch(()=>{}).finally(()=>{pushFeedBusy=false;});
  }

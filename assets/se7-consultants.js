@@ -100,6 +100,7 @@
     if(payoutToggle){
      const pending=requests.some(row=>row.state==='requested');
      payoutToggle.querySelector('[data-payout-alert]').hidden=!pending;
+     window.dispatchEvent(new CustomEvent('se7:payout-pending',{detail:{pending}}));
      if(pending)payoutToggle.setAttribute('aria-label','Repasse consultor, solicitações pendentes');
      else payoutToggle.removeAttribute('aria-label');
     }

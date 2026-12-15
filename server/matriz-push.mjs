@@ -69,7 +69,7 @@ export async function matrizPushAction(db, b, user) {
     rows.set(id,{id,at:request.at,category:payoutCategory,title:payoutTitle(request)});
    }
   }
-  return {rows:[...rows.values()].sort((a,b)=>b.at.localeCompare(a.at)).slice(0,40)
+  return {hasPendingPayouts:pending.docs.length>0,rows:[...rows.values()].sort((a,b)=>b.at.localeCompare(a.at)).slice(0,40)
    .map(({id,at,category,title}) => ({id,at,category,title}))};
  }
  if (b.action === 'matriz-push-key') return {publicKey:(await keys(db, await loadWebPush())).publicKey};
