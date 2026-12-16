@@ -108,7 +108,10 @@
     history.onclick = () => window.SE7MyPoint.history(employee.id, employee.name);
     const actions = el('div');
     actions.className = 'flex flex-wrap gap-2';
-    actions.append(button, history);
+    const specialButton=el('button','Escalas especiais e recessos');
+    specialButton.type='button';specialButton.className='se7-point-edit';
+    specialButton.onclick=()=>openSpecial(schedule,employee.name);
+    actions.append(button, history,specialButton);
     header.append(identity, actions);
     const date = el('p', 'Vínculo desde ' + schedule.effectiveFrom.split('-').reverse().join('/'));
     date.className = 'se7-point-effective';
@@ -127,6 +130,61 @@
    }
   }
  }
+ const special = key => get('employee-point-special-'+key);
+ const formatDate = date => date.split('-').reverse().join('/');
+ let specialLink, specialId;
+ function editSpecial(period) {
+  specialId=period?.id;
+  special('form').reset();
+  special('kind').value=period?.kind || 'special';
+  special('from').value=period?.from || '';
+  special('to').value=period?.to || '';
+  special('start').value=period?.periods[0]?.start || '';
+  special('end').value=period?.periods[0]?.end || '';
+  special('new').hidden=!period;
+  special('save').textContent=period?'Salvar alterações':'Salvar período';
+  special('status').textContent='';
+  special('kind').onchange();
+ }
+ function openSpecial(link, name) {
+  specialLink=link;
+  special('name').textContent=name;
+  special('list').replaceChildren();
+  for(const period of link.exceptions || []){
+   const row=el('li');
+   const label=period.kind==='recess'?'Recesso':'Horário especial · '+period.periods.map(time=>time.start+'–'+time.end).join(' e ');
+   const button=el('button','Editar');
+   button.type='button';button.className='se7-point-edit';
+   button.onclick=()=>editSpecial(period);
+   row.append(el('strong',label),el('span',formatDate(period.from)+' a '+formatDate(period.to)),button);
+   special('list').append(row);
+  }
+  editSpecial(null);
+  if(!special('dialog').open)special('dialog').showModal();
+ }
+ special('kind').onchange=()=>{
+  const recess=special('kind').value==='recess';
+  special('hours').classList.toggle('hidden',recess);
+  special('hours').classList.toggle('grid',!recess);
+  special('start').disabled=special('end').disabled=recess;
+ };
+ special('new').onclick=()=>editSpecial(null);
+ special('form').onsubmit=async event=>{
+  event.preventDefault();
+  const save=special('save');
+  if(save.disabled)return;
+  save.disabled=true;
+  try{
+   const {employeeId,revision}=specialLink;
+   const exception=Object.fromEntries(['kind','from','to','start','end'].map(key=>[key,special(key).value]));
+   await SE7.api('employee-point-special-save',{employeeId,revision,exception:{...exception,id:specialId}});
+   await load();
+   const current=data.schedules.find(link=>link.employeeId===employeeId);
+   if(current&&special('dialog').open)openSpecial(current,special('name').textContent);
+   special('status').textContent='Período salvo.';
+  }catch(error){special('status').textContent=error.message;}
+  finally{save.disabled=false;}
+ };
  let locationVersion = 0;
  const locationFields = ['latitude', 'longitude', 'radius'];
  const mapToggle = get('employee-point-map-open');

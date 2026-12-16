@@ -42,7 +42,8 @@
    const data = targetUid ? await SE7.api('employee-point-preview', {targetUid}) : await SE7.api('employee-point-mine', {});
    if (version !== viewVersion) return;
    schedule.textContent = [data.poloName,
-    data.periods.length ? data.periods.map(p => p.start + '–' + p.end).join(' e ') : 'Sem horário previsto para hoje'
+    data.scheduleKind === 'recess' ? 'Recesso · sem marcação prevista' :
+     [data.scheduleKind === 'special' ? 'Escala especial' : '',data.periods.length ? data.periods.map(p => p.start + '–' + p.end).join(' e ') : 'Sem horário previsto para hoje'].filter(Boolean).join(' · ')
    ].filter(Boolean).join(' · ');
    render(get('my-point-history'), data.marks);
    button.disabled = !data.ready;

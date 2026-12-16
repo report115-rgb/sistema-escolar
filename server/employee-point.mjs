@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {normalizeWeeklySchedule} from '../assets/se7-work-schedule-policy.js';
 
 const fail = (status, message) => { throw Object.assign(new Error(message), {status}); };
@@ -29,9 +30,43 @@ export function locationStatus(area, reading, now) {
  return 'uncertain';
 }
 
+const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+ Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value;
+
+export function specialScheduleForDate(exceptions, date) {
+ return (exceptions || []).find(period => period.from <= date && date <= period.to);
+}
+
+async function saveSpecialSchedule(db, links, body, user) {
+ const {employeeId, revision, exception} = body;
+ if (!validId(employeeId) || !Number.isInteger(revision) || !exception) fail(400, 'Confira o vínculo e o período.');
+ const {id, kind, from, to, start, end} = exception;
+ if ((id && !validId(id)) || !['special','recess'].includes(kind) || !validDate(from) || !validDate(to) || from > to)
+  fail(400, 'Informe um período válido, com início e fim.');
+ const periods = kind === 'special' ? normalizeWeeklySchedule([{day:1,periods:[{start,end}]}])[0].periods : [];
+ const replacement = {id:id || randomUUID(),kind,from,to,periods};
+ const ref = links.doc(employeeId);
+ return db.runTransaction(async tx => {
+  const snapshot = await tx.get(ref);
+  const prior = snapshot.data();
+  if (!prior || prior.revision !== revision) fail(409, 'O vínculo mudou. Atualize a lista de colaboradores antes de salvar.');
+  const exceptions = prior.exceptions || [];
+  if (id && !exceptions.some(period => period.id === id)) fail(404, 'Período não encontrado.');
+  const others = exceptions.filter(period => period.id !== id);
+  if (others.some(period => period.from <= to && from <= period.to))
+   fail(409, 'Já existe uma escala especial ou recesso nessas datas. Ajuste o período existente.');
+  if (others.length >= 250) fail(409, 'Limite de períodos atingido para este vínculo.');
+  tx.set(ref.collection('history').doc(String(revision)), prior);
+  tx.update(ref,{exceptions:[...others,replacement].sort((a,b)=>a.from.localeCompare(b.from)),
+   revision:revision+1,updatedBy:user.uid,updatedAt:new Date().toISOString()});
+  return {ok:true};
+ });
+}
+
 export async function employeePoint(db, body, user) {
  if (user.role !== 'master') fail(403, 'Configuração de ponto exclusiva do Master.');
  const links = db.collection('se7EmployeePoint');
+ if (body.action === 'employee-point-special-save') return saveSpecialSchedule(db,links,body,user);
  if (['employee-point-location-get','employee-point-location-save'].includes(body.action)) {
   if (!validId(body.poloId)) fail(400, 'Selecione um polo válido.');
   const polo = await db.collection('polos').doc(body.poloId).get();
@@ -61,8 +96,8 @@ export async function employeePoint(db, body, user) {
   }).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   const activeIds = new Set(collaborators.map(row => row.id));
   return {collaborators, locations, schedules: schedules.docs.filter(snap => activeIds.has(snap.id)).map(snap => {
-   const {employeeId, poloId, effectiveFrom, revision} = snap.data();
-   return {employeeId, poloId, effectiveFrom, revision};
+   const {employeeId, poloId, effectiveFrom, revision, exceptions=[]} = snap.data();
+   return {employeeId, poloId, effectiveFrom, revision, exceptions};
   })};
  }
 
@@ -82,7 +117,7 @@ export async function employeePoint(db, body, user) {
   if (!poloIds(employee.data()).includes(poloId)) fail(409, 'Confira os polos cadastrados na ficha do colaborador.');
   const prior = old.data();
   if ((prior?.revision || 0) !== revision) fail(409, 'A escala mudou. Feche esta janela e abra novamente.');
-  const schedule = {employeeId, poloId, effectiveFrom, revision: revision + 1, updatedBy: user.uid, updatedAt: new Date().toISOString()};
+  const schedule = {...(prior?.exceptions?{exceptions:prior.exceptions}:{}),employeeId, poloId, effectiveFrom, revision: revision + 1, updatedBy: user.uid, updatedAt: new Date().toISOString()};
   if (prior) tx.set(ref.collection('history').doc(String(prior.revision)), prior);
   tx.set(ref, schedule);
   return {ok: true};
@@ -123,9 +158,11 @@ export async function employeePunch(db, body, user) {
   const ready = enrollment.effectiveFrom <= date && active(polo.data()) &&
    poloIds(row).includes(enrollment.poloId) && weeklySchedule(row).length > 0;
   const weekday = new Date(date + 'T12:00:00Z').getUTCDay();
+  const exception=specialScheduleForDate(enrollment.exceptions,date);
   return {ready, date, name:row.fullname || 'Colaborador', poloId:enrollment.poloId,
    poloName:polo.data()?.name || '', effectiveFrom:enrollment.effectiveFrom,
-   periods:weeklySchedule(row).find(day => day.day === weekday)?.periods || []};
+   scheduleKind:exception?.kind || 'regular',
+   periods:exception?.periods || weeklySchedule(row).find(day => day.day === weekday)?.periods || []};
  }
 
  if (body.action === 'employee-point-punch') {
