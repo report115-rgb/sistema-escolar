@@ -1,4 +1,4 @@
-import {randomUUID} from 'node:crypto';
+import {createHash, randomUUID} from 'node:crypto';
 import {normalizeWeeklySchedule} from '../assets/se7-work-schedule-policy.js';
 
 const fail = (status, message) => { throw Object.assign(new Error(message), {status}); };
@@ -15,7 +15,7 @@ const minRadius = 10, maxRadius = 500;
 const gpsNumber = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
 const gpsCoordinates = value => gpsNumber(value?.latitude, -90, 90) && gpsNumber(value?.longitude, -180, 180);
 
-export function locationStatus(area, reading, now) {
+export function locationStatus(area, reading, now, allowImprecision = false) {
  if (!gpsCoordinates(area) || !gpsNumber(area.radius, minRadius, maxRadius)) return 'unconfigured';
  if (!gpsCoordinates(reading) || !gpsNumber(reading.accuracy, 1, 100) ||
      !gpsNumber(reading.capturedAt, now - 30000, now + 5000)) return 'unavailable';
@@ -25,7 +25,7 @@ export function locationStatus(area, reading, now) {
  const h = Math.sin(latitude / 2) ** 2 + Math.cos(area.latitude * rad) *
   Math.cos(reading.latitude * rad) * Math.sin(longitude / 2) ** 2;
  const distance = 12742000 * Math.asin(Math.sqrt(Math.min(1, h)));
- if (distance + reading.accuracy <= area.radius) return 'inside';
+ if (distance + (allowImprecision ? 0 : reading.accuracy) <= area.radius) return 'inside';
  if (distance - reading.accuracy > area.radius) return 'outside';
  return 'uncertain';
 }
@@ -139,6 +139,10 @@ const pointLocationErrors = {
  unavailable:'Seu registro não foi efetivado. Ative a localização precisa e permita o acesso ao GPS para tentar novamente.',
  unconfigured:'Seu registro não foi efetivado. A localização deste polo ainda precisa ser configurada pelo Master.'
 };
+const validRequestId = id => typeof id === 'string' && /^[a-f\d-]{36}$/.test(id);
+const readingKey = (area, reading) => createHash('sha256').update(JSON.stringify([
+ area.latitude, area.longitude, area.radius, reading.latitude, reading.longitude, reading.accuracy, reading.capturedAt
+])).digest('hex');
 const localDate = instant => instant.toLocaleDateString('en-CA', {timeZone:'America/Fortaleza'});
 const staffRoles = ['secretaria', 'financeiro', 'professor'];
 
@@ -179,18 +183,39 @@ export async function employeePunch(db, body, user) {
    periods:exception?.periods || weeklySchedule(row).find(day => day.day === weekday)?.periods || []};
  }
 
+ const checkRef = punches.collection('gpsChecks').doc('latest');
  if (body.action === 'employee-point-location-check') {
-  const current = await context(ref => ref.get());
-  if (!current.ready) fail(409, 'Confira o vínculo, o polo e a jornada com o Master.');
-  const area = (await db.collection('se7PointLocations').doc(current.poloId).get()).data();
-  const status = locationStatus(area, body.location, now.getTime());
-  return {status, radius:status === 'uncertain' ? area.radius : null,
-   message:pointLocationErrors[status] || ''};
+  if (!validRequestId(body.requestId)) fail(400, 'Reabra a janela de registro de ponto.');
+  return db.runTransaction(async tx => {
+   const current = await context(ref => tx.get(ref));
+   if (!current.ready) fail(409, 'Confira o vínculo, o polo e a jornada com o Master.');
+   const [areaSnap, checkSnap] = await Promise.all([
+    tx.get(db.collection('se7PointLocations').doc(current.poloId)), tx.get(checkRef)
+   ]);
+   const area = areaSnap.data(), reading = body.location, instant = now.getTime();
+   const status = locationStatus(area, reading, instant);
+   const eligible = status === 'uncertain' && reading.accuracy <= area.radius && locationStatus(area, reading, instant, true) === 'inside';
+   if (!eligible) {
+    if (checkSnap.exists) tx.delete(checkRef);
+    return {status, radius:status === 'uncertain' ? area.radius : null, message:pointLocationErrors[status] || ''};
+   }
+   const previous = checkSnap.data();
+   const sameSession = previous?.requestId === body.requestId && previous.poloId === current.poloId &&
+    previous.areaRevision === (area.updatedAt || '') && instant - previous.checkedAt < 120000;
+   const key = readingKey(area, reading);
+   const released = sameSession && (
+    reading.capturedAt > previous.capturedAt || (previous.released && previous.key === key)
+   );
+   if (!sameSession || reading.capturedAt > previous.capturedAt) {
+    tx.set(checkRef, {requestId:body.requestId, poloId:current.poloId, areaRevision:area.updatedAt || '',
+     capturedAt:reading.capturedAt, checkedAt:instant, key, released});
+   }
+   return {status:released ? 'inside' : status, radius:area.radius, released, eligible};
+  });
  }
 
  if (body.action === 'employee-point-punch') {
-  if (typeof body.requestId !== 'string' ||
-      !/^[a-f\d-]{36}$/.test(body.requestId)) fail(400, 'Confira o tipo de marcação.');
+  if (!validRequestId(body.requestId)) fail(400, 'Confira o tipo de marcação.');
   const ref = entries.doc(body.requestId);
   return db.runTransaction(async tx => {
    const [previous, state] = await Promise.all([tx.get(ref), tx.get(punches)]);
@@ -206,8 +231,17 @@ export async function employeePunch(db, body, user) {
     fail(409, 'Uma marcação acabou de ser registrada. Aguarde um minuto antes da próxima.');
    const area = await tx.get(db.collection('se7PointLocations').doc(current.poloId));
    const location = locationStatus(area.data(), body.location, now.getTime());
-   if (location !== 'inside') fail(403, pointLocationErrors[location]);
-   const mark = {kind, at:now.toISOString(), date, poloId:current.poloId, poloName:current.poloName, location};
+   let gpsException = false;
+   if (location === 'uncertain') {
+    const check = (await tx.get(checkRef)).data();
+    gpsException = !!check?.released && check.requestId === body.requestId && check.poloId === current.poloId &&
+     check.key === readingKey(area.data(), body.location) &&
+     locationStatus(area.data(), body.location, now.getTime(), true) === 'inside';
+   }
+   if (location !== 'inside' && !gpsException) fail(403, pointLocationErrors[location]);
+   const mark = {kind, at:now.toISOString(), date, poloId:current.poloId, poloName:current.poloName, location,
+    ...(gpsException ? {gpsException:'repeat-imprecise-reading'} : {})};
+   if (gpsException) tx.delete(checkRef);
    tx.create(ref, mark);
    tx.set(punches, {last:mark});
    return {mark};

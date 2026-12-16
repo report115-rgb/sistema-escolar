@@ -110,7 +110,7 @@
     const badge = document.createElement('span');
     badge.className = 'se7-point-badge';
     badge.dataset.location = mark.location;
-    badge.textContent = locationLabels[mark.location];
+    badge.textContent = mark.gpsException ? 'GPS impreciso · liberação automática' : locationLabels[mark.location];
     context.append(badge);
    }
    row.append(event,context);
@@ -185,7 +185,7 @@
     throw Error('Localização indisponível ou imprecisa.');
    let validation;
    try {
-    validation = await SE7.api('employee-point-location-check', {location:reading});
+    validation = await SE7.api('employee-point-location-check', {location:reading,requestId:currentRequest});
    } catch (error) {
     if (currentRequest === requestId && dialog.open) confirmStatus.textContent = error.message;
     return;
@@ -194,7 +194,7 @@
    if (validation.status === 'uncertain') {
     confirmStatus.textContent = 'GPS ativo, mas a posição ainda é imprecisa para validar o polo. Precisão do celular: ' +
      Math.ceil(reading.accuracy) + ' m. Raio do polo: ' + validation.radius +
-     ' m. Dentro do local de trabalho, aproxime-se do ponto de referência do polo ou de uma janela e tente novamente.';
+     ' m. ' + (validation.eligible ? 'Toque em Ativar GPS novamente para confirmar sua posição no polo.' : 'Aproxime-se do ponto de referência do polo e tente novamente.');
     return;
    }
    if (validation.status !== 'inside') {
@@ -208,7 +208,7 @@
    }
    location = reading;
    submit.disabled = false;
-   confirmStatus.textContent = 'Localização validada no polo. Confirme a marcação.';
+   confirmStatus.textContent = validation.released ? 'Marcação liberada após a segunda leitura dentro do raio. Confirme para registrar.' : 'Localização validada no polo. Confirme a marcação.';
    expirationTimer = setTimeout(()=>{
     clearLocation();
     confirmStatus.textContent = 'A localização expirou. Toque em Ativar GPS para obter uma nova posição.';
