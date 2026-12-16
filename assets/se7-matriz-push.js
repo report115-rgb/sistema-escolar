@@ -10,12 +10,11 @@
  const registration=()=>workers.register('/matriz-sw.js',{scope:location.pathname});
  let enabled=false;
  let busy=false;
- const blocked='Notificações bloqueadas neste navegador. No Chrome, toque no ícone à esquerda do endereço, abra Permissões e permita Notificações. Depois volte ao sininho para ativar.';
-
+ const permissionMessage='O navegador retornou permissão negada para os avisos do dispositivo. Você pode tentar novamente. Os avisos no sininho continuam disponíveis.';
 
  function render(message=''){
   button.textContent=enabled?'Desativar notificações neste dispositivo':'Ativar notificações neste dispositivo';
-  button.disabled=busy||!supported||(Notification.permission==='denied'&&!enabled);
+  button.disabled=busy||!supported;
   status.textContent=message;
  }
 
@@ -23,7 +22,7 @@
   if(!allowed()||!supported||busy)return;
   if(Notification.permission!=='granted'){
    enabled=false;
-   render(Notification.permission==='denied'?blocked:'');
+   render(Notification.permission==='denied'?permissionMessage:'');
    return;
   }
   try{
@@ -47,26 +46,33 @@
   if(!allowed()||busy||!supported)return;
   busy=true;
   render();
+  let stage='desativar os avisos neste dispositivo';
   try{
    if(enabled){
     await disable();
     render('Notificações desativadas neste dispositivo.');
    }else{
-    const permission=Notification.permission==='default'?await Notification.requestPermission():Notification.permission;
+    stage='solicitar a permissão do navegador';
+    const permission=Notification.permission==='granted'?'granted':await Notification.requestPermission();
     if(permission!=='granted'){
-     render(permission==='denied'?blocked:'Permissão pendente. Toque em Ativar e escolha Permitir quando o navegador perguntar.');
+     render(permission==='denied'?permissionMessage:'O navegador não confirmou a permissão. Toque em Ativar novamente.');
      return;
     }
+    stage='obter a chave de notificações do Matriz';
     const {publicKey}=await SE7.api('matriz-push-key');
+    stage='preparar o serviço de avisos neste navegador';
     const reg=await registration();
+    stage='inscrever este dispositivo no serviço de avisos';
     const subscription=await reg.pushManager.getSubscription()||
      await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:publicKey});
-    await SE7.api('matriz-push-subscribe',{path:location.pathname,subscription:subscription.toJSON()});
+    stage='salvar a inscrição no Matriz';
+    const result=await SE7.api('matriz-push-subscribe',{path:location.pathname,subscription:subscription.toJSON()});
+    if(result?.enabled!==true)throw new Error('Inscrição sem confirmação.');
     enabled=true;
     render('Notificações ativadas neste dispositivo.');
    }
-  }catch{render('Não foi possível alterar as notificações. Tente novamente.');}
-  finally{busy=false;button.disabled=!supported||(Notification.permission==='denied'&&!enabled);}
+  }catch{render('Falha ao '+stage+'. Tente novamente.');}
+  finally{busy=false;button.disabled=!supported;}
  });
 
  if(!supported){render('Neste aparelho, use um navegador compatível. No iPhone, abra o sistema pelo ícone da tela inicial.');return;}
