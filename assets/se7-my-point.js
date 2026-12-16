@@ -24,8 +24,25 @@
    title.textContent = labels[mark.kind];
    const time = document.createElement('time');
    time.dateTime = mark.at;
-   time.textContent = [format.format(new Date(mark.at)), mark.poloName, locationLabels[mark.location]].filter(Boolean).join(' · ');
-   row.append(title, time);
+   time.textContent = format.format(new Date(mark.at));
+   const event = document.createElement('div');
+   event.className = 'se7-point-mark-event';
+   event.append(title,time);
+   const context = document.createElement('div');
+   context.className = 'se7-point-mark-context';
+   if (mark.poloName) {
+    const polo = document.createElement('small');
+    polo.textContent = mark.poloName;
+    context.append(polo);
+   }
+   if (locationLabels[mark.location]) {
+    const badge = document.createElement('span');
+    badge.className = 'se7-point-badge';
+    badge.dataset.location = mark.location;
+    badge.textContent = locationLabels[mark.location];
+    context.append(badge);
+   }
+   row.append(event,context);
    list.append(row);
   }
  }
@@ -34,22 +51,32 @@
   previewUid = targetUid;
   const status = get('my-point-status');
   const schedule = get('my-point-schedule');
+  const mode = get('my-point-mode');
+  const next = get('my-point-next');
+  const polo = get('my-point-polo');
+  get('my-point-preview').hidden = !targetUid;
+  button.hidden = !!targetUid;
+  mode.hidden = true;
+  polo.textContent = '';
+  next.textContent = '—';
   button.disabled = true;
   status.textContent = 'Carregando marcações…';
-  schedule.textContent = '';
+  schedule.textContent = '—';
   get('my-point-history').replaceChildren();
   try {
    const data = targetUid ? await SE7.api('employee-point-preview', {targetUid}) : await SE7.api('employee-point-mine', {});
    if (version !== viewVersion) return;
-   schedule.textContent = [data.poloName,
-    data.scheduleKind === 'recess' ? 'Recesso · sem marcação prevista' :
-     [data.scheduleKind === 'special' ? 'Escala especial' : '',data.periods.length ? data.periods.map(p => p.start + '–' + p.end).join(' e ') : 'Sem horário previsto para hoje'].filter(Boolean).join(' · ')
-   ].filter(Boolean).join(' · ');
+   polo.textContent = data.poloName;
+   mode.textContent = {special:'Escala especial',recess:'Recesso'}[data.scheduleKind] || '';
+   mode.hidden = !mode.textContent;
+   schedule.textContent = data.periods.length
+    ? data.periods.map(period=>period.start+'–'+period.end).join(' / ')
+    : 'Sem horário previsto';
    render(get('my-point-history'), data.marks);
    nextKind = data.nextKind;
-   button.disabled = !data.ready || (!nextKind && !targetUid);
-   const message = data.ready ? [confirmation,!nextKind?'Todas as marcações de hoje já foram registradas.':''].filter(Boolean).join(' ') : 'O vínculo ainda não está pronto. Confira a data de início, o polo e a jornada.';
-   status.textContent = targetUid ? ['Visualizando como Master. As marcações ficam desativadas nesta prévia.', message].filter(Boolean).join(' ') : message;
+   next.textContent = data.ready ? labels[nextKind] || 'Jornada encerrada' : 'Indisponível';
+   button.disabled = !data.ready || !nextKind || !!targetUid;
+   status.textContent = data.ready ? confirmation : 'O vínculo ainda não está pronto. Confira a data de início, o polo e a jornada.';
   } catch (error) { if (version === viewVersion) status.textContent = error.message; }
  }
  button.onclick = () => {

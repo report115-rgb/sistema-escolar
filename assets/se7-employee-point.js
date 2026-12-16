@@ -107,12 +107,12 @@
     history.className = 'se7-point-edit';
     history.onclick = () => window.SE7MyPoint.history(employee.id, employee.name);
     const actions = el('div');
-    actions.className = 'flex flex-wrap gap-2';
+    actions.className = 'se7-point-card-actions';
     const specialButton=el('button','Escalas especiais e recessos');
     specialButton.type='button';specialButton.className='se7-point-edit';
     specialButton.onclick=()=>openSpecial(schedule,employee.name);
     actions.append(button, history,specialButton);
-    header.append(identity, actions);
+    header.append(identity);
     const date = el('p', 'Vínculo desde ' + schedule.effectiveFrom.split('-').reverse().join('/'));
     date.className = 'se7-point-effective';
     card.append(header, date);
@@ -121,6 +121,7 @@
     if (!location || !employee.poloIds.includes(schedule.poloId)) {
      card.append(el('p', 'O polo do vínculo diverge da ficha. Confira o cadastro em Colaboradores e atualize o vínculo.'));
     }
+    card.append(actions);
     list.append(card);
    }
   } catch (error) {
