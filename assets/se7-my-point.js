@@ -3,6 +3,8 @@
  const labels = {entrada:'Entrada', saida_intervalo:'Saída para intervalo', retorno:'Retorno do intervalo', saida:'Saída'};
  const locationLabels = {inside:'Dentro da área informada', outside:'Fora da área informada', uncertain:'Localização imprecisa', unavailable:'GPS indisponível', unconfigured:'Área do polo sem configuração'};
  const format = new Intl.DateTimeFormat('pt-BR', {dateStyle:'short', timeStyle:'medium', timeZone:'America/Fortaleza'});
+ const dateKey = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Fortaleza'});
+ const clock = new Intl.DateTimeFormat('pt-BR',{timeStyle:'medium',timeZone:'America/Fortaleza'});
  const dialog = get('my-point-dialog');
  if (!dialog) return;
  const button = get('my-point-open');
@@ -21,13 +23,58 @@
    list.append(empty);
    return;
   }
+  for (const [day,dayMarks] of groupMarks(marks)) {
+   const entry = document.createElement('li');
+   entry.className = 'se7-point-day';
+   const date = document.createElement('time');
+   date.className = 'se7-point-day-date';
+   date.dateTime = day;
+   date.textContent = displayDay(day);
+   const events = document.createElement('ol');
+   events.className = 'se7-point-day-events';
+   for (const mark of dayMarks) {
+    events.append(renderMark(mark));
+   }
+   entry.append(date,events);
+   list.append(entry);
+  }
+ }
+ const displayDay = day => day.split('-').reverse().join('/');
+ function groupMarks(marks) {
+  const days = new Map();
   for (const mark of marks) {
+   const day = mark.date || dateKey.format(new Date(mark.at));
+   if (!days.has(day)) days.set(day,[]);
+   days.get(day).push(mark);
+  }
+  return [...days.entries()].sort(([a],[b])=>b.localeCompare(a))
+   .map(([day,entries])=>[day,entries.sort((a,b)=>Date.parse(a.at)-Date.parse(b.at))]);
+ }
+
+ async function downloadHistory(data,name) {
+  const {createWriter}=await import('/assets/se7-document-design.js');
+  const writer=await createWriter(globalInstitutionData,{label:'REGISTRO DE PONTO'});
+  writer.heading('Histórico de marcações');
+  writer.fields([['Colaborador',name],['Polo do vínculo',data.poloName]]);
+  const kinds=Object.keys(labels);
+  const headings=['Data','Entrada','Saída para intervalo','Retorno do intervalo','Saída'];
+  const values=groupMarks(data.marks).map(([day,marks])=>[displayDay(day),
+   ...kinds.map(kind=>marks.filter(mark=>mark.kind===kind).map(mark=>clock.format(new Date(mark.at))).join(' / ')||'—')
+  ]);
+  writer.table(headings,values,[84,78,124,146,91]);
+  const url=URL.createObjectURL(await writer.finish());
+  const link=document.createElement('a');
+  link.href=url;link.download='historico-ponto-SE7.pdf';link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+ }
+
+ function renderMark(mark) {
    const row = document.createElement('li');
    const title = document.createElement('strong');
    title.textContent = labels[mark.kind];
    const time = document.createElement('time');
    time.dateTime = mark.at;
-   time.textContent = format.format(new Date(mark.at));
+   time.textContent = clock.format(new Date(mark.at));
    const event = document.createElement('div');
    event.className = 'se7-point-mark-event';
    event.append(title,time);
@@ -46,8 +93,7 @@
     context.append(badge);
    }
    row.append(event,context);
-   list.append(row);
-  }
+   return row;
  }
  async function open({targetUid, confirmation = ''} = {}) {
   const version = ++viewVersion;
@@ -160,6 +206,9 @@
   const version = ++historyVersion;
   const status = get('employee-point-history-status');
   const list = get('employee-point-history-list');
+  const pdf = get('employee-point-history-pdf');
+  pdf.disabled=true;
+  pdf.onclick=null;
   get('employee-point-history-title').textContent = 'Marcações de ' + name;
   status.textContent = 'Carregando marcações…';
   list.replaceChildren();
@@ -169,6 +218,14 @@
    if (version !== historyVersion) return;
    render(list, data.marks);
    status.textContent = '';
+   pdf.disabled=!data.marks.length;
+   pdf.onclick=async()=>{
+    pdf.disabled=true;
+    status.textContent='Gerando PDF…';
+    try{await downloadHistory(data,name);if(version===historyVersion)status.textContent='';}
+    catch(error){if(version===historyVersion)status.textContent=error.message;}
+    finally{if(version===historyVersion)pdf.disabled=false;}
+   };
   } catch (error) { if (version === historyVersion) status.textContent = error.message; }
  }
  window.SE7MyPoint = {open, history};
