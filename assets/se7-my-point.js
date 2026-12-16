@@ -8,6 +8,9 @@
  const button = get('my-point-open');
  const submit = get('my-point-submit');
  const kindDisplay = get('my-point-kind');
+ const gpsButton = get('my-point-gps');
+ const confirmStatus = get('my-point-confirm-status');
+ let location, expirationTimer, saving = false;
  let requestId, nextKind, historyVersion = 0, viewVersion = 0, previewUid;
 
  function render(list, marks) {
@@ -79,44 +82,77 @@
    status.textContent = data.ready ? confirmation : 'O vínculo ainda não está pronto. Confira a data de início, o polo e a jornada.';
   } catch (error) { if (version === viewVersion) status.textContent = error.message; }
  }
+ function clearLocation() {
+  clearTimeout(expirationTimer);
+  location = null;
+  submit.disabled = true;
+ }
  button.onclick = () => {
   kindDisplay.textContent = labels[nextKind] || 'Jornada encerrada';
   requestId = crypto.randomUUID();
-  submit.disabled = Boolean(previewUid) || !nextKind;
-  get('my-point-confirm-status').textContent = previewUid ? 'Prévia do Master. Entre com o login do colaborador para registrar uma marcação.' : '';
+  clearLocation();
+  gpsButton.disabled = !!previewUid;
+  confirmStatus.textContent = 'Ative o GPS e permita a localização precisa para registrar o ponto.';
   dialog.showModal();
  };
- get('my-point-cancel').onclick = () => {
-  if (submit.disabled && !previewUid) return;
-  dialog.close();
-  if (!previewUid) void open();
- };
- dialog.addEventListener('cancel',event=>{
-  if (submit.disabled && !previewUid) event.preventDefault();
-  else if (!previewUid) void open();
- });
- get('my-point-form').onsubmit = async event => {
-  event.preventDefault();
-  if (submit.disabled || previewUid) return;
-  submit.disabled = true;
-  const status = get('my-point-confirm-status');
-  status.textContent = 'Registrando…';
+ gpsButton.onclick = async () => {
+  clearLocation();
+  const currentRequest = requestId;
+  gpsButton.disabled = true;
+  confirmStatus.textContent = 'Consultando a localização do celular…';
   try {
-   let location;
+   let reading;
    if (/\bSE7MeuPonto\/1\b/.test(navigator.userAgent)) {
-    try { location = JSON.parse(window.prompt('SE7_POINT_GPS_V1') || 'null'); }
-    catch { location = null; }
+    reading = JSON.parse(window.prompt('SE7_POINT_GPS_V1') || 'null');
    } else if (navigator.geolocation) {
-    location = await new Promise(resolve => navigator.geolocation.getCurrentPosition(
+    reading = await new Promise((resolve,reject) => navigator.geolocation.getCurrentPosition(
      ({coords,timestamp}) => resolve({latitude:coords.latitude,longitude:coords.longitude,accuracy:coords.accuracy,capturedAt:timestamp}),
-     () => resolve(null),{enableHighAccuracy:true,maximumAge:0,timeout:12000}
+     reject,{enableHighAccuracy:true,maximumAge:0,timeout:12000}
     ));
    }
-   const {mark} = await SE7.api('employee-point-punch', {kind:nextKind,requestId,location});
+   if (currentRequest !== requestId || !dialog.open) return;
+   const age = Date.now() - reading?.capturedAt;
+   if (!Number.isFinite(reading?.latitude) || !Number.isFinite(reading?.longitude) ||
+       !Number.isFinite(reading?.accuracy) || reading.accuracy <= 0 || reading.accuracy > 100 ||
+       !Number.isFinite(age) || age < -5000 || age >= 20000)
+    throw Error('Localização indisponível ou imprecisa.');
+   location = reading;
+   submit.disabled = false;
+   confirmStatus.textContent = 'Localização recebida. Confirme a marcação.';
+   expirationTimer = setTimeout(()=>{
+    clearLocation();
+    confirmStatus.textContent = 'A localização expirou. Toque em Ativar GPS para obter uma nova posição.';
+   },20000-age);
+  } catch {
+   if (currentRequest === requestId && dialog.open) {
+    confirmStatus.textContent = 'O ponto continua bloqueado. Ative o GPS nas configurações do celular, permita a localização precisa para este site ou app e tente novamente.';
+   }
+  } finally {
+   if (currentRequest === requestId && dialog.open) gpsButton.disabled = false;
+  }
+ };
+ get('my-point-cancel').onclick = () => { if (!saving) dialog.close(); };
+ dialog.addEventListener('cancel',event=>{if(saving)event.preventDefault();});
+ dialog.addEventListener('close',clearLocation);
+ get('my-point-form').onsubmit = async event => {
+  event.preventDefault();
+  if (submit.disabled || previewUid || saving || !location) return;
+  if (Date.now()-location.capturedAt >= 20000) {
+   clearLocation();
+   confirmStatus.textContent = 'A localização expirou. Toque em Ativar GPS para obter uma nova posição.';
+   return;
+  }
+  const reading=location;
+  clearLocation();
+  saving=true;
+  gpsButton.disabled=true;
+  confirmStatus.textContent = 'Validando a área do polo e registrando…';
+  try {
+   const {mark} = await SE7.api('employee-point-punch', {kind:nextKind,requestId,location:reading});
    dialog.close();
    await open({confirmation:labels[mark.kind] + ' registrada em ' + format.format(new Date(mark.at)) + '.'});
-  } catch (error) { status.textContent = error.message; }
-  finally { submit.disabled = false; }
+  } catch (error) { confirmStatus.textContent = error.message; }
+  finally { saving=false;gpsButton.disabled=false; }
  };
  const manager = get('employee-point-history-dialog');
  get('employee-point-history-close').onclick = () => manager.close();
