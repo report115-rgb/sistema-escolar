@@ -543,7 +543,7 @@
 <button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" onclick="openTab(event, 'tab-attendance')"><i class="fa-solid fa-clipboard-user mr-1.5"></i><span class="se7-nav-label">Notas e Frequências</span></button>
 <button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" onclick="openTab(event, 'tab-student-finance')"><i class="fa-solid fa-wallet mr-1.5"></i><span class="se7-nav-label">Financeiro</span></button>
 <button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" onclick="openTab(event, 'tab-history')"><i class="fa-solid fa-file-pdf mr-1.5"></i><span class="se7-nav-label" style="white-space:nowrap">Emitir Documentos</span></button>
-<button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" onclick="openTab(event, 'tab-controle-ponto-manual')"><i class="fa-solid fa-business-time mr-1.5"></i><span class="se7-nav-label">Ponto Manual</span></button>
+<button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" onclick="openTab(event, 'tab-controle-ponto-manual')"><i class="fa-solid fa-business-time mr-1.5"></i><span class="se7-nav-label">Ponto dos professores</span></button>
 <button id="nav-btn-employee-point" style="display:none" class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" onclick="openTab(event, 'tab-employee-point')"><i class="fa-solid fa-clock mr-1.5" aria-hidden="true"></i><span class="se7-nav-label">Ponto do colaborador</span></button>
 <button id="nav-btn-my-point" style="display:none" class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap" onclick="openTab(event, 'tab-my-point')"><i class="fa-solid fa-clock mr-1.5" aria-hidden="true"></i><span class="se7-nav-label">Registrar ponto</span></button>
 <button id="nav-btn-portal-admin" style="display:none" class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap" onclick="openTab(event,'tab-portal-admin')"><i class="fa-solid fa-mobile-screen-button mr-1.5" aria-hidden="true"></i><span class="se7-nav-label">Portal do Aluno</span></button>
@@ -1224,7 +1224,7 @@ atualizarSituacaoDiplomaEJA();
 <div id="tab-controle-ponto-manual" class="tab-content space-y-4" style="display: none;">
     <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-md p-6 border border-gray-200 dark:border-slate-700 space-y-6">
 
-        <div id="se7-point-actions" role="group" aria-label="Opções de ponto manual">
+        <div id="se7-point-actions" role="group" aria-label="Opções de ponto dos professores">
             <button type="button" class="se7-primary-button" aria-haspopup="dialog" aria-controls="manual-ponto-registro-modal" onclick="abrirRegistroPontoManual()"><i class="fa-solid fa-clock" aria-hidden="true"></i> Registrar horário</button>
             <button type="button" class="se7-primary-button" aria-haspopup="dialog" aria-controls="manual-ponto-historico-modal" onclick="abrirHistoricoPontoManual()"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Consultar registros</button>
         </div>
@@ -2587,6 +2587,9 @@ async function renderizarLogsAuditoria(mais=false){
                     await firebase.auth().signOut();
                     throw new Error('Conta sem acesso ao Matriz.');
                 }
+                sessaoRealMatriz = u;
+                perfilVisualizadoMatriz = null;
+                sessionStorage.removeItem('se7_matriz_perfil_visualizado');
                 sessionStorage.setItem('usuario_logado', JSON.stringify(u));
                 const boasVindas = mostrarBoasVindasMatriz(u);
                 document.getElementById('login-modal').style.display = 'none';
@@ -6803,7 +6806,7 @@ async function excluirPontoManualProfessor(id) {
     try {
         await db.collection("teacherManualLogs").doc(id).delete();
         if (pontoManualEmEdicao === id) cancelarEdicaoPontoManual();
-        await registrarLogAuditoria(`Excluiu o ponto manual de ${registro.professorNome} em ${registro.data} (ID ${id})`, "Ponto Manual");
+        await registrarLogAuditoria(`Excluiu o ponto manual de ${registro.professorNome} em ${registro.data} (ID ${id})`, "Ponto dos professores");
         alert("Registro de ponto excluído com sucesso!");
     } catch (e) {
         alert("Erro ao excluir ponto: " + e.message);
@@ -6847,7 +6850,7 @@ async function salvarPontoManualProfessor() {
             await db.collection("teacherManualLogs").doc(idEdicao).update({
                 ...registroData, updatedAt: new Date().toISOString(), atualizadoPor: usuario
             });
-            await registrarLogAuditoria(`Editou o ponto manual ID ${idEdicao}: ${JSON.stringify(anterior)} → ${JSON.stringify(registroData)}`, "Ponto Manual");
+            await registrarLogAuditoria(`Editou o ponto manual ID ${idEdicao}: ${JSON.stringify(anterior)} → ${JSON.stringify(registroData)}`, "Ponto dos professores");
         } else {
             await db.collection("teacherManualLogs").add({
                 ...registroData, registradoPor: usuario, createdAt: new Date().toISOString()
@@ -6926,7 +6929,7 @@ function escutarRegistrosPontoManual() {
 }
 
 	</script>
-<script src="/assets/se7-matriz.js?v=my-point-1"></script>
+<script src="/assets/se7-matriz.js?v=ponto-professores-1"></script>
 
     <style>
         #confirmar-saida-matriz { width: min(420px, calc(100vw - 40px)); margin: auto; padding: 28px; border: 1px solid #25455f; border-radius: 18px; background: #0b213a; color: #e8f1fa; box-shadow: 0 24px 80px #0008; }

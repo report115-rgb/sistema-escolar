@@ -9,7 +9,7 @@ const se7ModulosMatriz={
  'tab-grades':['Notas','Organize avaliações e acompanhe o desempenho acadêmico.'],
  'tab-student-finance':['Financeiro','Acompanhe cobranças e informações financeiras dos alunos.'],
  'tab-history':['Emissão de Documentos','Emita declarações, contratos e históricos acadêmicos.'],
- 'tab-controle-ponto-manual':['Ponto Manual','Registre e consulte os horários dos professores.'],
+ 'tab-controle-ponto-manual':['Ponto dos professores','Registre e consulte os horários dos professores.'],
  'tab-my-point':['Registrar ponto','Confira sua jornada e consulte suas marcações.'],
  'tab-employee-point':['Ponto do colaborador','Vincule colaboradores e configure as escalas individuais.'],
  'tab-internships':['Gestão de Estágio','Organize as fases de estágio, os preceptores e os relatórios dos alunos.'],
@@ -24,7 +24,7 @@ window.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('#main
 /* Auditoria de ações explícitas e gravações realizadas pelo Matriz. */
 (()=>{
  let installed=false;
- const modules={students:'Gestão de Alunos',courses:'Cursos / Disciplinas',classes:'Turmas',academicCalendars:'Calendário Acadêmico',teachers:'Colaboradores',teacherManualLogs:'Ponto Manual',teacherMonthlyPayments:'Pagamentos de Colaboradores',config:'Configurações',financeLogs:'Financeiro',attendanceRecords:'Frequência',attendance:'Frequência',attendanceLocks:'Frequência',employeeLogs:'Ponto de Colaboradores',teacherPaymentRates:'Valores de Hora-aula',pendingUsers:'Acessos',systemUsers:'Acessos'};
+ const modules={students:'Gestão de Alunos',courses:'Cursos / Disciplinas',classes:'Turmas',academicCalendars:'Calendário Acadêmico',teachers:'Colaboradores',teacherManualLogs:'Ponto dos professores',teacherMonthlyPayments:'Pagamentos de Colaboradores',config:'Configurações',financeLogs:'Financeiro',attendanceRecords:'Frequência',attendance:'Frequência',attendanceLocks:'Frequência',employeeLogs:'Ponto de Colaboradores',teacherPaymentRates:'Valores de Hora-aula',pendingUsers:'Acessos',systemUsers:'Acessos'};
  const tracked=path=>Boolean(modules[String(path||'').split('/')[0]]);
  const log=(operation,path)=>{if(!tracked(path)||typeof registrarLogAuditoria!=='function')return;void registrarLogAuditoria(operation+' — registro '+path,modules[path.split('/')[0]]);};
  window.iniciarAuditoriaMovimentacoes=()=>{
