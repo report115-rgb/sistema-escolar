@@ -35,7 +35,10 @@
    for (const mark of dayMarks) {
     events.append(renderMark(mark));
    }
-   entry.append(date,events);
+   const total = document.createElement('p');
+   total.className = 'se7-point-day-total';
+   total.textContent = 'Carga horária do dia · ' + workedTime(dayMarks);
+   entry.append(date,events,total);
    list.append(entry);
   }
  }
@@ -51,17 +54,35 @@
    .map(([day,entries])=>[day,entries.sort((a,b)=>Date.parse(a.at)-Date.parse(b.at))]);
  }
 
+ function workedTime(marks) {
+  let startedAt = null, expected = 'entrada', elapsed = 0;
+  for (const {kind,at} of marks) {
+   const instant = Date.parse(at);
+   if (!Number.isFinite(instant)) return 'Pendente';
+   if (kind === expected && (kind === 'entrada' || kind === 'retorno')) {
+    startedAt = instant;
+    expected = 'encerrar';
+   } else if (expected === 'encerrar' && (kind === 'saida_intervalo' || kind === 'saida') && instant >= startedAt) {
+    elapsed += instant - startedAt;
+    expected = kind === 'saida' ? 'concluído' : 'retorno';
+   } else return 'Pendente';
+  }
+  if (expected !== 'concluído') return 'Pendente';
+  const minutes = Math.floor(elapsed / 60000);
+  return Math.floor(minutes / 60)+'h '+String(minutes % 60).padStart(2,'0')+'min';
+ }
+
  async function downloadHistory(data,name) {
   const {createWriter}=await import('/assets/se7-document-design.js');
   const writer=await createWriter(globalInstitutionData,{label:'REGISTRO DE PONTO'});
   writer.heading('Histórico de marcações');
   writer.fields([['Colaborador',name],['Polo do vínculo',data.poloName]]);
   const kinds=Object.keys(labels);
-  const headings=['Data','Entrada','Saída para intervalo','Retorno do intervalo','Saída'];
+  const headings=['Data','Entrada','Saída para intervalo','Retorno do intervalo','Saída','Carga horária'];
   const values=groupMarks(data.marks).map(([day,marks])=>[displayDay(day),
-   ...kinds.map(kind=>marks.filter(mark=>mark.kind===kind).map(mark=>clock.format(new Date(mark.at))).join(' / ')||'—')
+   ...kinds.map(kind=>marks.filter(mark=>mark.kind===kind).map(mark=>clock.format(new Date(mark.at))).join(' / ')||'—'),workedTime(marks)
   ]);
-  writer.table(headings,values,[84,78,124,146,91]);
+  writer.table(headings,values,[76,66,108,110,65,98]);
   const url=URL.createObjectURL(await writer.finish());
   const link=document.createElement('a');
   link.href=url;link.download='historico-ponto-SE7.pdf';link.click();
