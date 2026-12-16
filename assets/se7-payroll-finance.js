@@ -4,5 +4,84 @@ function payment(p,id,month){clearTimeout(lockTimer);let box=document.getElement
 function view(p,key){const d=E('dialog');d.className='se7-eja-dialog';const h=E('header'),close=E('button','Fechar');close.type='button';close.className='se7-eja-button';close.onclick=()=>d.close();h.append(E('h2','Registro do pagamento'),close);d.append(h);for(const [name,value]of [['Colaborador',p.professorNome],['Competência',p.competencia?.split('-').reverse().join('/')],['Situação',p.status==='pago'?'Pago':'Estornado'],['Valor',(p.valorPagoCentavos/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})],['Método',p.metodo],['Data do pagamento',p.dataPagamento?.split('-').reverse().join('/')],['Registro inicial',p.createdAt?new Date(p.createdAt).toLocaleString('pt-BR',{timeZone:'America/Fortaleza'}):'Não informado']])d.append(E('p',name+': '+(value||'Não informado')));d.append(E('p','Registro disponível somente para consulta após o prazo de 12 horas.'));if(p.comprovante){const b=E('button','Ver comprovante');b.type='button';b.className='se7-eja-button';b.onclick=()=>SE7PayrollReceipt.open(key);d.append(b);}d.onclose=()=>d.remove();document.body.append(d);d.showModal();}
 
 function text(p){const [y,m]=String(p.competencia).split('-').map(Number),month=new Date(Date.UTC(y,m-1,15)).toLocaleDateString('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}),date=String(p.dataPagamento||'').split('-').reverse().join('/'),amount=(p.valorPagoCentavos/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});return `Olá, ${p.professorNome}!\n\nInformamos que o pagamento referente à competência de ${month} foi registrado.\n\nValor: ${amount}\nForma de pagamento: ${p.metodo}\nData do pagamento: ${date}\n\n${p.comprovante?'O comprovante está disponível em “Meus pagamentos” no seu ambiente do professor.\n\n':''}Em caso de dúvidas, entre em contato com o setor financeiro da instituição.`;}
-function message(p,key,warning=''){if(!payrollEditable(p))return view(p,key);const d=E('dialog');d.className='se7-eja-dialog';const h=E('header'),close=E('button','Fechar');close.type='button';close.className='se7-eja-button';close.onclick=()=>d.close();h.append(E('h2','Pagamento registrado com sucesso'),close);const area=E('textarea');area.value=text(p);area.readOnly=true;area.rows=12;area.style.cssText='width:100%;padding:12px;border:1px solid #71859a;border-radius:10px;background:transparent;color:inherit';const status=E('p',warning);status.setAttribute('role','status');const copy=E('button','Copiar mensagem');copy.type='button';copy.className='se7-eja-button';copy.onclick=async()=>{try{await navigator.clipboard.writeText(area.value);status.textContent='Mensagem copiada.';}catch{area.focus();area.select();status.textContent='Selecionei o texto. Use Copiar ou Ctrl+C.';}};const report=E('button','Abrir relatório da competência');report.type='button';report.className='se7-eja-button';report.onclick=()=>{d.close();document.getElementById('freq-colab-professor').value=p.professorId;document.getElementById('freq-colab-mes').value=p.competencia;renderizarFrequenciaColaboradores();gerarRelatorioFrequenciaColaboradores();};d.append(h,status,area,copy,report);if(p.comprovante){const view=E('button','Abrir comprovante');view.type='button';view.className='se7-eja-button';view.onclick=()=>SE7PayrollReceipt.open(key);d.append(view);}d.onclose=()=>d.remove();document.body.append(d);d.showModal();}
+function message(payment,key,warning=''){
+ if(!payrollEditable(payment))return view(payment,key);
+ const dialog=E('dialog');
+ dialog.className='se7-eja-dialog se7-payroll-confirmation';
+ dialog.setAttribute('aria-labelledby','se7-payroll-confirmation-title');
+ const header=E('header'),identity=E('div');
+ const title=E('h2','Pagamento registrado');
+ title.id='se7-payroll-confirmation-title';
+ const emblem=E('i');
+ emblem.className='fa-solid fa-circle-check se7-payroll-confirmation-icon';
+ emblem.setAttribute('aria-hidden','true');
+ identity.append(emblem,title, E('p',payment.professorNome));
+ const close=E('button','Fechar');
+ close.type='button';
+ close.className='se7-eja-button se7-payroll-secondary';
+ close.onclick=()=>dialog.close();
+ header.append(identity,close);
+
+ const amount=E('div');
+ amount.className='se7-payroll-confirmation-amount';
+ amount.append(E('span','Valor pago'),E('strong',(payment.valorPagoCentavos/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})));
+ const details=E('dl');
+ const [year,month]=payment.competencia.split('-').map(Number);
+ const reference=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(Date.UTC(year,month-1,15)));
+ for(const [label,value] of [
+  ['Competência',reference],['Data do pagamento',payment.dataPagamento?.split('-').reverse().join('/')],
+  ['Forma de pagamento',payment.metodo],['Comprovante',payment.comprovante?'Anexado':'Sem anexo']
+ ]){
+  const field=E('div');
+  field.append(E('dt',label),E('dd',value||'Não informado'));
+  details.append(field);
+ }
+
+ const preview=E('details');
+ preview.className='se7-payroll-message-preview';
+ const area=E('textarea');
+ area.value=text(payment);
+ area.readOnly=true;area.rows=8;
+ area.setAttribute('aria-label','Mensagem para o professor');
+ preview.append(E('summary','Ver mensagem para o professor'),area);
+ const status=E('p');
+ status.className='se7-payroll-confirmation-feedback';
+ status.setAttribute('role','status');
+ const actions=E('div');
+ actions.className='se7-payroll-confirmation-actions';
+ const copy=E('button','Copiar mensagem');
+ copy.type='button';copy.className='se7-eja-button';
+ copy.onclick=async()=>{
+  try{await navigator.clipboard.writeText(area.value);status.textContent='Mensagem copiada.';}
+  catch{preview.open=true;area.focus();area.select();status.textContent='Texto selecionado. Use a opção Copiar do aparelho.';}
+ };
+ const report=E('button','Abrir relatório');
+ report.type='button';report.className='se7-eja-button se7-payroll-secondary';
+ report.onclick=()=>{
+  dialog.close();
+  document.getElementById('freq-colab-professor').value=payment.professorId;
+  document.getElementById('freq-colab-mes').value=payment.competencia;
+  renderizarFrequenciaColaboradores();
+  gerarRelatorioFrequenciaColaboradores();
+ };
+ actions.append(copy,report);
+ if(payment.comprovante){
+  const receipt=E('button','Ver comprovante');
+  receipt.type='button';receipt.className='se7-eja-button se7-payroll-secondary';
+  receipt.onclick=()=>SE7PayrollReceipt.open(key);
+  actions.append(receipt);
+ }
+ dialog.append(header,amount,details);
+ if(warning){
+  const notice=E('p',warning);
+  notice.className='se7-payroll-confirmation-warning';
+  notice.setAttribute('role','status');
+  dialog.append(notice);
+ }
+ dialog.append(preview,actions,status);
+ dialog.onclose=()=>dialog.remove();
+ document.body.append(dialog);
+ dialog.showModal();
+}
+
 window.SE7PayrollFinance={selection,payment,message,text,view,isEditable:payrollEditable};for(const event of ['focus','pageshow'])window.addEventListener(event,()=>window.renderizarPagamentoColaborador?.());document.addEventListener('visibilitychange',()=>{if(!document.hidden)window.renderizarPagamentoColaborador?.();});selection();})();
