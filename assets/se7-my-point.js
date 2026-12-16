@@ -180,16 +180,39 @@
    if (currentRequest !== requestId || !dialog.open) return;
    const age = Date.now() - reading?.capturedAt;
    if (!Number.isFinite(reading?.latitude) || !Number.isFinite(reading?.longitude) ||
-       !Number.isFinite(reading?.accuracy) || reading.accuracy <= 0 || reading.accuracy > 100 ||
+       !Number.isFinite(reading?.accuracy) || reading.accuracy < 1 || reading.accuracy > 100 ||
        !Number.isFinite(age) || age < -5000 || age >= 20000)
     throw Error('Localização indisponível ou imprecisa.');
+   let validation;
+   try {
+    validation = await SE7.api('employee-point-location-check', {location:reading});
+   } catch (error) {
+    if (currentRequest === requestId && dialog.open) confirmStatus.textContent = error.message;
+    return;
+   }
+   if (currentRequest !== requestId || !dialog.open) return;
+   if (validation.status === 'uncertain') {
+    confirmStatus.textContent = 'GPS ativo, mas a posição ainda é imprecisa para validar o polo. Precisão do celular: ' +
+     Math.ceil(reading.accuracy) + ' m. Raio do polo: ' + validation.radius +
+     ' m. Dentro do local de trabalho, aproxime-se do ponto de referência do polo ou de uma janela e tente novamente.';
+    return;
+   }
+   if (validation.status !== 'inside') {
+    confirmStatus.textContent = validation.message;
+    return;
+   }
+   const remaining = 20000 - (Date.now() - reading.capturedAt);
+   if (remaining <= 0) {
+    confirmStatus.textContent = 'A localização expirou. Toque em Ativar GPS para obter uma nova posição.';
+    return;
+   }
    location = reading;
    submit.disabled = false;
-   confirmStatus.textContent = 'Localização recebida. Confirme a marcação.';
+   confirmStatus.textContent = 'Localização validada no polo. Confirme a marcação.';
    expirationTimer = setTimeout(()=>{
     clearLocation();
     confirmStatus.textContent = 'A localização expirou. Toque em Ativar GPS para obter uma nova posição.';
-   },20000-age);
+   },remaining);
   } catch {
    if (currentRequest === requestId && dialog.open) {
     confirmStatus.textContent = 'O ponto continua bloqueado. Ative o GPS nas configurações do celular, permita a localização precisa para este site ou app e tente novamente.';

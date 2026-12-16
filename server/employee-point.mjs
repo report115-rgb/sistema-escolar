@@ -179,6 +179,15 @@ export async function employeePunch(db, body, user) {
    periods:exception?.periods || weeklySchedule(row).find(day => day.day === weekday)?.periods || []};
  }
 
+ if (body.action === 'employee-point-location-check') {
+  const current = await context(ref => ref.get());
+  if (!current.ready) fail(409, 'Confira o vínculo, o polo e a jornada com o Master.');
+  const area = (await db.collection('se7PointLocations').doc(current.poloId).get()).data();
+  const status = locationStatus(area, body.location, now.getTime());
+  return {status, radius:status === 'uncertain' ? area.radius : null,
+   message:pointLocationErrors[status] || ''};
+ }
+
  if (body.action === 'employee-point-punch') {
   if (typeof body.requestId !== 'string' ||
       !/^[a-f\d-]{36}$/.test(body.requestId)) fail(400, 'Confira o tipo de marcação.');
