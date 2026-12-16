@@ -124,7 +124,21 @@ export async function employeePoint(db, body, user) {
  });
 }
 
-const markKinds = ['entrada', 'saida_intervalo', 'retorno', 'saida'];
+export function nextPointKind(periods, marks) {
+ const last = marks.reduce((latest, mark) => !latest || mark.at > latest.at ? mark : latest, null);
+ if (!last) return 'entrada';
+ if (last.kind === 'saida') return null;
+ if (last.kind === 'saida_intervalo') return 'retorno';
+ const completedBreaks = marks.filter(mark => mark.kind === 'retorno').length;
+ return completedBreaks < periods.length - 1 ? 'saida_intervalo' : 'saida';
+}
+
+const pointLocationErrors = {
+ outside:'Seu registro não será efetivado pois você não está no local de trabalho.',
+ uncertain:'Seu registro não foi efetivado. A localização está imprecisa para confirmar que você está no local de trabalho. Aguarde e tente novamente.',
+ unavailable:'Seu registro não foi efetivado. Ative a localização precisa e permita o acesso ao GPS para tentar novamente.',
+ unconfigured:'Seu registro não foi efetivado. A localização deste polo ainda precisa ser configurada pelo Master.'
+};
 const localDate = instant => instant.toLocaleDateString('en-CA', {timeZone:'America/Fortaleza'});
 const staffRoles = ['secretaria', 'financeiro', 'professor'];
 
@@ -166,7 +180,7 @@ export async function employeePunch(db, body, user) {
  }
 
  if (body.action === 'employee-point-punch') {
-  if (!markKinds.includes(body.kind) || typeof body.requestId !== 'string' ||
+  if (typeof body.requestId !== 'string' ||
       !/^[a-f\d-]{36}$/.test(body.requestId)) fail(400, 'Confira o tipo de marcação.');
   const ref = entries.doc(body.requestId);
   return db.runTransaction(async tx => {
@@ -175,12 +189,16 @@ export async function employeePunch(db, body, user) {
    const current = await context(ref => tx.get(ref));
    if (!current.ready) fail(409, 'O vínculo ainda não está pronto para marcações. Confira a data, o polo e a jornada com o Master.');
    const last = state.data()?.last;
-   if (last && last.kind === body.kind && now.getTime() - Date.parse(last.at) < 60000) {
-    return {mark:last};
-   }
+   const today = await tx.get(entries.where('date','==',date));
+   const kind = nextPointKind(current.periods,today.docs.map(doc=>doc.data()));
+   if (!kind) fail(409, 'Todas as marcações de hoje já foram registradas.');
+   if (body.kind !== kind) fail(409, 'A próxima marcação mudou. Feche a janela e abra Registrar ponto novamente.');
+   if (last?.date === date && now.getTime() - Date.parse(last.at) < 60000)
+    fail(409, 'Uma marcação acabou de ser registrada. Aguarde um minuto antes da próxima.');
    const area = await tx.get(db.collection('se7PointLocations').doc(current.poloId));
    const location = locationStatus(area.data(), body.location, now.getTime());
-   const mark = {kind:body.kind, at:now.toISOString(), date, poloId:current.poloId, poloName:current.poloName, location};
+   if (location !== 'inside') fail(403, pointLocationErrors[location]);
+   const mark = {kind, at:now.toISOString(), date, poloId:current.poloId, poloName:current.poloName, location};
    tx.create(ref, mark);
    tx.set(punches, {last:mark});
    return {mark};
@@ -189,5 +207,6 @@ export async function employeePunch(db, body, user) {
  const [current, history] = await Promise.all([
   context(ref => ref.get()), entries.orderBy('at', 'desc').limit(80).get()
  ]);
- return {...current, marks:history.docs.map(doc => doc.data())};
+ const marks=history.docs.map(doc=>doc.data());
+ return {...current, marks, nextKind:nextPointKind(current.periods,marks.filter(mark=>mark.date===date))};
 }
