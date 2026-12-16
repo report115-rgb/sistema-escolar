@@ -10,6 +10,8 @@
  const registration=()=>workers.register('/matriz-sw.js',{scope:location.pathname});
  let enabled=false;
  let busy=false;
+ const blocked='Notificações bloqueadas neste navegador. No Chrome, toque no ícone à esquerda do endereço, abra Permissões e permita Notificações. Depois volte ao sininho para ativar.';
+
 
  function render(message=''){
   button.textContent=enabled?'Desativar notificações neste dispositivo':'Ativar notificações neste dispositivo';
@@ -19,11 +21,16 @@
 
  async function refresh(){
   if(!allowed()||!supported||busy)return;
+  if(Notification.permission!=='granted'){
+   enabled=false;
+   render(Notification.permission==='denied'?blocked:'');
+   return;
+  }
   try{
    const reg=await workers.getRegistration(location.pathname);
    const subscription=await reg?.pushManager.getSubscription();
    enabled=!!subscription&&(await SE7.api('matriz-push-status',{endpoint:subscription.endpoint})).enabled;
-   render(Notification.permission==='denied'?'Permita notificações deste site nas configurações do navegador.':'');
+   render();
   }catch{render('Não foi possível consultar as notificações do dispositivo.');}
  }
 
@@ -37,7 +44,7 @@
  }
 
  button.addEventListener('click',async()=>{
-  if(!allowed()||busy)return;
+  if(!allowed()||busy||!supported)return;
   busy=true;
   render();
   try{
@@ -45,8 +52,11 @@
     await disable();
     render('Notificações desativadas neste dispositivo.');
    }else{
-    const permission=await Notification.requestPermission();
-    if(permission!=='granted'){render('Permissão para notificações não concedida.');return;}
+    const permission=Notification.permission==='default'?await Notification.requestPermission():Notification.permission;
+    if(permission!=='granted'){
+     render(permission==='denied'?blocked:'Permissão pendente. Toque em Ativar e escolha Permitir quando o navegador perguntar.');
+     return;
+    }
     const {publicKey}=await SE7.api('matriz-push-key');
     const reg=await registration();
     const subscription=await reg.pushManager.getSubscription()||
@@ -62,6 +72,13 @@
  if(!supported){render('Neste aparelho, use um navegador compatível. No iPhone, abra o sistema pelo ícone da tela inicial.');return;}
  window.SE7MatrizPush={disable};
  bell.addEventListener('click',refresh);
+ document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&bell.getAttribute('aria-expanded')==='true')refresh();
+ });
+ navigator.permissions?.query({name:'notifications'}).then(permission=>{
+  permission.addEventListener('change',refresh);
+ }).catch(()=>{});
+
 
  let pending=new URLSearchParams(location.hash.slice(1)).get('aviso');
  function openPending(){
