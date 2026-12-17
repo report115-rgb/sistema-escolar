@@ -71,9 +71,11 @@ function cashPromotionFields(cfg,today){
  fields.append(amountLabel,durationLabel,endLabel);
  const update=()=>{
   fields.hidden=!enabled.checked;
+  fields.style.display=fields.hidden?'none':'';
   amount.disabled=!enabled.checked;
   amount.required=enabled.checked;
   endLabel.hidden=duration.value!=='date';
+  endLabel.style.display=endLabel.hidden?'none':'';
   end.disabled=!enabled.checked||endLabel.hidden;
   end.required=!end.disabled;
  };
