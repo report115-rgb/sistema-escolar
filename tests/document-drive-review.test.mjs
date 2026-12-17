@@ -10,3 +10,19 @@ test('reprovação guarda motivo e remove links ativos',async()=>{const db=fixtu
 test('falha do Drive mantém pendente e bloqueia substituição até repetir a decisão',async()=>{const db=fixture(),b=body(db);await assert.rejects(reviewDocument(db,b,master,{secret,request:async()=>{throw Error('timeout')}}),e=>e.status===503);assert.equal(db.data.get('students/s').documentos.rg_cnh.status,'Pendente');await assert.rejects(submitDocument(db,{studentId:'s',type:'rg_cnh',fileName:'novo.pdf',url:'https://drive.google.com/file/d/other/view'},master),e=>e.status===409);await assert.rejects(reviewDocument(db,{...b,status:'Reprovado',reason:'Outro'},master,{secret,request:remote([])}),e=>e.status===409);await reviewDocument(db,b,master,{secret,request:remote([])});assert.equal(db.data.get('students/s').documentos.rg_cnh.status,'Aprovado');});
 test('restrições de perfil, polo, versão e chave impedem operação no Drive',async()=>{for(const u of [{role:'aluno'},{role:'professor'},{role:'secretaria',profile:{poloId:'outro'}}]){const db=fixture();await assert.rejects(reviewDocument(db,body(db),u,{secret,request:remote([])}),e=>e.status===403);}const db=fixture();await assert.rejects(reviewDocument(db,{...body(db),expected:'alterado'},master,{secret,request:remote([])}),e=>e.status===409);await assert.rejects(reviewDocument(db,body(db),master,{secret:'',request:remote([])}),e=>e.status===503);await assert.rejects(reviewDocument(db,{...body(db),status:'Reprovado'},master,{secret,request:remote([])}),e=>e.status===400);});
 test('novo envio após reprovação preserva histórico e fica pendente',async()=>{const db=fixture();await reviewDocument(db,{...body(db),status:'Reprovado',reason:'Ilegível'},master,{secret,request:remote([])});const r=await submitDocument(db,{type:'rg_cnh',fileName:'novo.pdf',url:'https://drive.google.com/file/d/newfile/view'},{role:'aluno',studentId:'s'});assert.equal(r.document.status,'Pendente');assert.equal(r.document.reviewHistory.length,1);assert.equal(r.document.reviewHistory[0].motivo,'Ilegível');});
+
+test('distingue chave recusada pelo Apps Script de falha genérica sem liberar a análise',async()=>{
+ const db=fixture(),b=body(db);
+ const response=async()=>({ok:true,status:200,json:async()=>({status:'erro',mensagem:'Assinatura inválida.'})});
+ await assert.rejects(reviewDocument(db,b,master,{secret,request:response}),
+  error=>error.status===503&&error.message.includes('chaves de análise do Matriz e do Apps Script'));
+ assert.equal(db.data.get('students/s').documentos.rg_cnh.status,'Pendente');
+ assert.equal(db.data.get('students/s').documentos.rg_cnh.analysisPending.status,'Aprovado');
+});
+
+test('não confirma uma resposta do Drive referente a outra operação',async()=>{
+ const db=fixture(),b=body(db);
+ const response=async()=>({ok:true,status:200,json:async()=>({status:'sucesso',operationId:'outra',fileId:'file1',decision:'Aprovado'})});
+ await assert.rejects(reviewDocument(db,b,master,{secret,request:response}),{status:503});
+ assert.equal(db.data.get('students/s').documentos.rg_cnh.status,'Pendente');
+});

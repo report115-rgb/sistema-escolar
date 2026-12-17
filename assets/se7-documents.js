@@ -10,7 +10,33 @@ estiloAlertaDocumentos.textContent = `
 @keyframes se7-docs-alerta{0%,100%{background:#dc2626;box-shadow:0 0 5px #ef4444;opacity:1;}50%{background:#0875ff;box-shadow:0 0 12px #2995ff;opacity:.75;}}
 @media(prefers-reduced-motion:reduce){.se7-docs-badge{animation:none;background:#dc2626;}}
 `;
+estiloAlertaDocumentos.textContent += `
+.se7-document-result{width:min(420px,calc(100% - 28px));padding:20px}
+.se7-document-result i{font-size:1.55rem;color:#fbbf24}
+.se7-document-result i[data-success=true]{color:#34d399}
+.se7-document-result h2{margin:8px 0;font-size:1.15rem;font-weight:750}
+.se7-document-result p{margin:0 0 16px;line-height:1.5;overflow-wrap:anywhere}
+.se7-document-result button{width:100%;min-height:44px}
+`;
 document.head.append(estiloAlertaDocumentos);
+function mostrarAvisoDocumentos(titulo,mensagem,success=false){
+ const make=(tag,text)=>{const el=document.createElement(tag);if(text)el.textContent=text;return el;};
+ const dialog=make('dialog');dialog.className='se7-exam-dialog se7-document-result';
+ dialog.setAttribute('aria-labelledby','se7-document-result-title');
+ dialog.setAttribute('aria-describedby','se7-document-result-message');
+ const icon=make('i');icon.className=success?'fa-solid fa-circle-check':'fa-solid fa-circle-exclamation';
+ icon.dataset.success=String(success);
+ icon.setAttribute('aria-hidden','true');
+ const heading=make('h2',titulo);heading.id='se7-document-result-title';
+ const description=make('p',mensagem);description.id='se7-document-result-message';
+ const close=make('button','Entendi');close.type='button';close.autofocus=true;
+ close.className='px-4 py-2 rounded-lg bg-blue-700 text-white font-semibold';
+ close.onclick=()=>dialog.close();
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ dialog.append(icon,heading,description,close);
+ document.body.append(dialog);
+ dialog.showModal();
+}
 function podeRevisarDocumentos(){const u=JSON.parse(sessionStorage.getItem('usuario_logado')||'{}');return ['master','secretaria'].includes(u.perfil);}
 function assinaturaEnvioDocumento(info){return JSON.stringify([info?.submissionId||'',info?.submittedAt||'',info?.driveUrl||'',info?.fileUrl||'',info?.fileName||'']);}
 function documentoFoiEnviado(info){return !!(info&&(info.submissionId||info.fileName||info.driveUrl||info.fileUrl));}
@@ -57,9 +83,9 @@ async function gravarAnaliseDocumento(alunoId,tipoId,status,motivo=''){
 }
 async function atualizarStatusDocumento(alunoId,tipoId,status,motivo=''){
  const key=alunoId+'/'+tipoId;if(analisesDocumentosEmCurso.has(key))return;analisesDocumentosEmCurso.add(key);
- const controls=[...document.querySelectorAll('#container-validacao-docs button,#container-validacao-docs-eja button')],labels=controls.map(b=>b.textContent);controls.forEach(b=>{b.disabled=true;b.textContent='Aguarde…';});
- try{const info=await gravarAnaliseDocumento(alunoId,tipoId,status,motivo);const aluno=students.find(s=>s.id===alunoId);if(aluno){aluno.documentos=aluno.documentos||{};aluno.documentos[tipoId]=info;}atualizarFilaDocumentos();renderizarDocumentosAlunoGestao(alunoId);if(typeof registrarLogAuditoria==='function')void registrarLogAuditoria(status+' documento '+tipoId+' de '+(aluno?.fullname||alunoId),'Validação de Documentos');alert('Documento '+status.toLowerCase()+' com sucesso.');}
- catch(e){alert(e.message||'Não foi possível salvar a análise.');}finally{analisesDocumentosEmCurso.delete(key);controls.forEach((b,i)=>{b.disabled=false;b.textContent=labels[i];});}
+ const controls=[...document.querySelectorAll('#container-validacao-docs button,#container-validacao-docs-eja button')],buttonStates=controls.map(b=>({disabled:b.disabled,label:b.textContent}));controls.forEach(b=>{b.disabled=true;b.textContent='Aguarde…';});
+ try{const info=await gravarAnaliseDocumento(alunoId,tipoId,status,motivo);const aluno=students.find(s=>s.id===alunoId);if(aluno){aluno.documentos=aluno.documentos||{};aluno.documentos[tipoId]=info;}atualizarFilaDocumentos();renderizarDocumentosAlunoGestao(alunoId);if(typeof registrarLogAuditoria==='function')void registrarLogAuditoria(status+' documento '+tipoId+' de '+(aluno?.fullname||alunoId),'Validação de Documentos');mostrarAvisoDocumentos('Documento '+status.toLowerCase(),'A decisão foi registrada na ficha do aluno.',true);return true;}
+ catch(e){mostrarAvisoDocumentos('Não foi possível concluir a análise',e.message||'Tente novamente.');}finally{analisesDocumentosEmCurso.delete(key);controls.forEach((b,i)=>{b.disabled=buttonStates[i].disabled;b.textContent=buttonStates[i].label;});}
 }
 async function aprovarEEnviarParaGoogleDrive(alunoId,tipoId){await atualizarStatusDocumento(alunoId,tipoId,'Aprovado');}
-async function salvarReprovacaoDocumento(alunoId,tipoId){const motivo=document.getElementById('motivo_'+tipoId)?.value.trim()||'';if(!motivo)return alert('Informe o motivo da reprovação.');await atualizarStatusDocumento(alunoId,tipoId,'Reprovado',motivo);}
+async function salvarReprovacaoDocumento(alunoId,tipoId){const motivo=document.getElementById('motivo_'+tipoId)?.value.trim()||'';if(!motivo)return mostrarAvisoDocumentos('Motivo obrigatório','Informe o motivo da reprovação.');await atualizarStatusDocumento(alunoId,tipoId,'Reprovado',motivo);}

@@ -6,6 +6,36 @@ export const submissionSignature=d=>JSON.stringify([d?.submissionId||'',d?.submi
 const fileId=url=>{try{const u=new URL(url);if(u.protocol!=='https:'||!['drive.google.com','docs.google.com'].includes(u.hostname))return '';return u.pathname.match(/\/d\/([A-Za-z0-9_-]+)/)?.[1]||u.searchParams.get('id')||'';}catch{return '';}};
 function access(u,s){if(!['master','secretaria'].includes(u.role))fail(403,'Análise restrita ao Master e à secretaria.');assertStudent(u,s);}
 function config(url,secret){if(!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(url||'')||!secret||secret.length<32)fail(503,'Configure a integração segura de análise do Drive antes de aprovar ou reprovar documentos.');}
+const driveReviewErrors = new Map([
+ ['Configure a chave de análise nas propriedades do script.', ['KEY_MISSING','A chave de análise precisa ser configurada no Apps Script.']],
+ ['Assinatura inválida.', ['KEY_MISMATCH','As chaves de análise do Matriz e do Apps Script precisam coincidir.']],
+ ['Este serviço recebe somente documentos.', ['SCRIPT_VERSION','A implantação do Apps Script precisa aceitar a análise de documentos.']],
+ ['Envie os dados do documento.', ['SCRIPT_VERSION','A implantação do Apps Script precisa aceitar a análise de documentos.']],
+ ['Documento de outro cadastro.', ['FILE_OWNERSHIP','O arquivo está vinculado a outro cadastro ou tipo de documento no Drive.']],
+ ['Arquivo fora da pasta de documentos da instituição.', ['FILE_LOCATION','O arquivo está fora da pasta institucional configurada no Drive.']],
+ ['Não foi possível confirmar a matrícula da pasta antiga.', ['LEGACY_FOLDER','O Drive não reconheceu a matrícula na pasta antiga do arquivo.']],
+ ['Documento já analisado em outra operação.', ['FILE_REVIEWED','O Drive já tem outra análise para este arquivo. Solicite uma conferência.']],
+ ['Cadastre o curso antes de aprovar.', ['COURSE_MISSING','Confira o curso cadastrado para o aluno antes de aprovar.']]
+]);
+async function confirmDriveReview({request,url,secret,payload,job}) {
+ let response;
+ let result;
+ let issue;
+ try {
+  response=await request(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+   body:JSON.stringify({action:'document-review',payload,signature:createHmac('sha256',secret).update(payload).digest('base64url')}),
+   signal:AbortSignal.timeout(45000)});
+  if(response.ok)result=await response.json();
+ } catch (error) {
+  issue=error?.name==='TimeoutError'?['TIMEOUT','O Drive demorou para responder.']:['RESPONSE','A integração do Drive não retornou uma resposta válida.'];
+ }
+ if(response?.ok&&result?.status==='sucesso'&&result.operationId===job.id&&result.fileId===job.fileId&&result.decision===job.status)return;
+ const [code,message]=issue||driveReviewErrors.get(result?.mensagem)||
+  (!response?.ok?['HTTP','O serviço do Drive está indisponível ou recusou a conexão.']:
+   ['UNCONFIRMED','O Drive não confirmou a operação. Confira a implantação do Apps Script e o acesso ao arquivo.']);
+ console.warn('SE7 Drive: análise pendente',code,response?.status||0);
+ fail(503,message+' A análise continua pendente. Depois de conferir, repita a mesma decisão.');
+}
 export async function submitDocument(db,b,u){
  const id=validId(u.role==='aluno'?u.studentId:b.studentId),type=b.type;
  if(!docTypes.includes(type)||typeof b.fileName!=='string'||!b.fileName.trim()||b.fileName.length>180||/[<>\x00-\x1f]/.test(b.fileName)||!fileId(b.url))fail(400,'Documento ou link do Drive inválido.');
@@ -23,6 +53,6 @@ export async function reviewDocument(db,b,u,{request=fetch,secret=process.env.SE
  if(job.state==='done')return {ok:true,document:job.result};
  const student=(await ref.get()).data();access(u,student);const course=student.courseId?(await db.collection('courses').doc(student.courseId).get()).data():null,group=student.classId?(await db.collection('classes').doc(student.classId).get()).data():null;
  const payload=JSON.stringify({operationId:job.id,issuedAt:Date.now(),status:job.status,studentId:id,type,fileId:job.fileId,nomeAluno:student.fullname,matriculaAluno:student.code,courseId:student.courseId||'',nomeCurso:course?.name||'',classId:student.classId||'',nomeTurma:group?.name||'Sem turma definida',poloId:group?.poloId||student.poloId||'',nomePolo:student.poloName||group?.poloId||student.poloId||''});
- let result;try{if(!job.fileId){result={status:'sucesso',operationId:job.id,fileId:'',decision:job.status};}else{const response=await request(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'document-review',payload,signature:createHmac('sha256',secret).update(payload).digest('base64url')}),signal:AbortSignal.timeout(45000)});result=await response.json();if(!response.ok||result.status!=='sucesso'||result.operationId!==job.id||result.fileId!==job.fileId||result.decision!==job.status)throw Error();}}catch{fail(503,'Não foi possível confirmar a análise no Drive. O registro continua pendente de conclusão; repita a mesma decisão para concluir com segurança.');}
+ if(job.fileId)await confirmDriveReview({request,url,secret,payload,job});
  return db.runTransaction(async tx=>{const [s,j]=await Promise.all([tx.get(ref),tx.get(jobRef)]);if(j.data()?.state==='done')return {ok:true,document:j.data().result};const current=s.data()?.documentos?.[type];if(submissionSignature(current)!==job.expected)fail(409,'O documento mudou. Solicite a conferência do Master.');const review={status:job.status,motivo:job.reason,reviewedAt:new Date().toISOString(),reviewedBy:job.actor,submissionId:current.submissionId||'',fileName:current.fileName||'',url:job.status==='Aprovado'?current.driveUrl||current.fileUrl||'':''};const document={...current,status:job.status,motivoReprovacao:job.reason,reviewedAt:review.reviewedAt,reviewedBy:job.actor,analysisPending:null,driveState:!job.fileId?'not_stored':job.status==='Aprovado'?'approved':'trashed',driveUrl:job.status==='Aprovado'?current.driveUrl||current.fileUrl||'':'',fileUrl:'',reviewHistory:[...(current.reviewHistory||[]),review]};const locks={...(s.data().documentReviewLocks||{})};delete locks[type];tx.update(ref,{['documentos.'+type]:document,documentReviewLocks:locks});tx.set(jobRef,{...job,state:'done',result:document,completedAt:review.reviewedAt});return {ok:true,document};});
 }
