@@ -80,40 +80,55 @@ function openPaymentDialog(course,cfg,opener,summary){
  const dialog=E('dialog');dialog.id='eja-payment-dialog';dialog.className='se7-eja-panel se7-enrollment-payment-dialog';
  dialog.setAttribute('aria-labelledby','eja-payment-title');
  const form=E('form');
- const title=E('h3','Pagamento da EJA Prova Única');title.id='eja-payment-title';
- const close=E('button','×');close.type='button';close.className='se7-eja-button';
+ const title=E('h3','Forma de pagamento');title.id='eja-payment-title';
+ const heading=E('div');
+ heading.append(E('p','EJA Prova Única'),title);
+ const close=E('button','×');close.type='button';close.className='se7-enrollment-payment-close';
  close.setAttribute('aria-label','Fechar opções de pagamento');close.onclick=()=>dialog.close();
- const header=E('div');header.className='se7-enrollment-payment-header';header.append(title,close);
+ const header=E('div');header.className='se7-enrollment-payment-header';header.append(heading,close);
  form.append(header);
  const modes=[
-  ['pix','Pix à vista com desconto — '+money(cfg.cashCents)],
-  ['cash','Boleto à vista com desconto — '+money(cfg.cashCents)],
-  ['boleto','Boleto — 2 parcelas de '+money(cfg.installmentCents/2)+' (total '+money(cfg.installmentCents)+')'],
-  ['card','Cartão — até 2 vezes (total '+money(cfg.installmentCents)+')']
+  ['pix','Pix à vista',cfg.cashCents,'Pagamento único'],
+  ['cash','Boleto à vista',cfg.cashCents,'Pagamento único'],
+  ['boleto','Boleto parcelado',cfg.installmentCents,'2 parcelas de '+money(cfg.installmentCents/2)],
+  ['card','Cartão de crédito',cfg.installmentCents,'Em até 2 vezes']
  ];
- for(const [mode,text] of modes){
-  const label=E('label'),radio=E('input');
+ const options=E('fieldset');
+ options.className='se7-enrollment-payment-options';
+ options.setAttribute('aria-label','Opções de pagamento');
+ for(const [mode,name,cents,detail] of modes){
+  const label=E('label'),radio=E('input'),description=E('span'),price=E('strong',money(cents));
   radio.type='radio';radio.name='eja-payment-mode';radio.value=mode;radio.required=true;
   radio.checked=paymentSelection?.mode===mode;
-  label.className='se7-eja-payment-option';label.append(radio,E('span',text));form.append(label);
+  description.append(E('strong',name),E('small',detail));
+  label.className='se7-enrollment-payment-card';
+  price.className='se7-enrollment-payment-price';
+  label.append(radio,description,price);options.append(label);
  }
+ form.append(options);
  const parts=E('select');parts.name='eja-card-parts';parts.setAttribute('aria-label','Parcelas no cartão');
  parts.add(new Option('2 vezes no cartão',2));parts.add(new Option('1 vez no cartão',1));
  parts.value=String(paymentSelection?.installments||2);
  parts.hidden=paymentSelection?.mode!=='card';
  form.onchange=()=>{parts.hidden=form.elements['eja-payment-mode'].value!=='card';};
  const terms=E('p','O primeiro boleto vence dois dias após a matrícula. No parcelamento por boleto, a segunda parcela vence dois dias após a conclusão da primeira tentativa da prova.');
+ const conditions=E('details');
+ conditions.className='se7-enrollment-payment-conditions';
+ conditions.append(E('summary','Prazos de vencimento do boleto'),terms);
  const label=E('label'),accept=E('input');
  accept.type='checkbox';accept.required=true;accept.checked=Boolean(paymentSelection);
- label.className='se7-eja-payment-option';label.append(accept,E('span','Li e concordo com os valores e condições apresentados.'));
+ label.className='se7-enrollment-payment-accept';label.append(accept,E('span','Li e concordo com os valores e condições apresentados.'));
  const confirm=E('button','Confirmar forma de pagamento');confirm.type='submit';confirm.className='se7-eja-button';
- form.append(parts,terms,label,confirm);
+ form.append(parts,conditions,label,confirm);
  form.onsubmit=event=>{
   event.preventDefault();
   if(!form.reportValidity())return;
   if(selectedSingleExam()?.id!==course.id||catalog.ejaConditions?.revision!==cfg.revision){dialog.close();drawChoice();return;}
   const mode=form.elements['eja-payment-mode'].value;
-  paymentSelection={courseId:course.id,revision:cfg.revision,mode,installments:Number(parts.value),label:modes.find(item=>item[0]===mode)[1]};
+  const [,name,cents,detail]=modes.find(item=>item[0]===mode);
+  const installments=Number(parts.value);
+  const paymentDetail=mode==='card'?(installments===1?'1 vez no cartão':'2 vezes no cartão'):mode==='boleto'?detail:'';
+  paymentSelection={courseId:course.id,revision:cfg.revision,mode,installments,label:name+' · '+money(cents)+(paymentDetail?' · '+paymentDetail:'')};
   summary.textContent=paymentSelection.label;
   opener.textContent='Alterar forma de pagamento';
   dialog.close();
