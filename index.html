@@ -2115,7 +2115,32 @@ atualizarSituacaoDiplomaEJA();
         }
         :is(#new-student-modal, #se7-eja-finance-review-modal)[open] { display: flex; }
         :is(#new-student-modal, #se7-eja-finance-review-modal)::backdrop { background: rgb(0 0 0 / 55%); }
+        #student-save-confirmation { width: min(400px, calc(100% - 32px)); padding: 24px; text-align: center; }
+        #student-save-confirmation .student-save-check {
+            display: grid;
+            place-items: center;
+            width: 48px;
+            height: 48px;
+            margin: 0 auto 14px;
+            border: 1px solid #34d39955;
+            border-radius: 50%;
+            background: #10b98122;
+            color: #047857;
+        }
+        .dark #student-save-confirmation .student-save-check { color: #6ee7b7; }
+        #student-save-confirmation h2 { font-size: 1.25rem; font-weight: 700; }
+        #student-save-confirmation p { margin: 8px 0 20px; color: var(--se7-muted, #475569); overflow-wrap: anywhere; }
+        #student-save-confirmation button { width: 100%; min-height: 44px; }
     </style>
+    <dialog id="student-save-confirmation" class="se7-exam-dialog" aria-labelledby="student-save-title" aria-describedby="student-save-description">
+        <span class="student-save-check" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
+        <h2 id="student-save-title">Dados atualizados</h2>
+        <p id="student-save-description"></p>
+        <form method="dialog">
+            <button type="submit" class="rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white" autofocus>Concluir</button>
+        </form>
+    </dialog>
+
     <!-- MODAL DE NOVA MATRÍCULA / EDIÇÃO DE ALUNO -->
     <dialog id="new-student-modal" class="fixed inset-0 items-center justify-center p-4" aria-labelledby="modal-student-title">
         <div class="se7-modal-panel bg-white dark:bg-slate-800 rounded-2xl max-w-2xl w-full p-6 max-h-[90vh] overflow-y-auto border border-gray-200 dark:border-slate-700 relative shadow-2xl">
@@ -5090,7 +5115,12 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
         const alunoLocal = students.find(a => a.id === editId);
         if (alunoLocal) Object.assign(alunoLocal, studentData);
         studentDialog.close();
-        if(changeFinancialMode){await se7AbrirRevisaoFinanceiraEja(editId);}else alert("Dados do aluno atualizados com sucesso!");
+        if (changeFinancialMode) {
+            await se7AbrirRevisaoFinanceiraEja(editId);
+        } else {
+            document.getElementById('student-save-description').textContent = 'As alterações no cadastro de ' + fullname + ' foram salvas.';
+            document.getElementById('student-save-confirmation').showModal();
+        }
         return;
     } else {
         const code = `MAT-${new Date().getFullYear()}-${Date.now().toString().slice(-5)}`;
