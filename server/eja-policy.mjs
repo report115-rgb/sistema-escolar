@@ -4,10 +4,28 @@ export const isEja=c=>/^(eja|supletivo)$/i.test(String(c?.nivel||'').trim())||/^
 export const localDate=(now=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Fortaleza',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
 export function addDays(date,n){if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||new Date(date+'T12:00:00Z').toISOString().slice(0,10)!==date)fail(400,'Data inválida.');const d=new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
 export const defaultSettings=()=>({active:false,cashCents:140000,installmentCents:150000,revision:0});
-export function settings(input){const s={active:input?.active===true,cashCents:input?.cashCents??140000,installmentCents:input?.installmentCents??150000,revision:input?.revision??0};if(!Number.isInteger(s.revision)||s.revision<0)fail(400,'Versão das condições inválida.');if(!Number.isInteger(s.cashCents)||s.cashCents<100||s.cashCents>10000000||!Number.isInteger(s.installmentCents)||s.installmentCents<s.cashCents||s.installmentCents>10000000||s.installmentCents%2)fail(400,'Confira os valores; o parcelado deve permitir duas parcelas iguais em centavos.');return s;}
+export function settings(input){const s={active:input?.active===true,cashCents:input?.cashCents??140000,installmentCents:input?.installmentCents??150000,revision:input?.revision??0};if(!Number.isInteger(s.revision)||s.revision<0)fail(400,'Versão das condições inválida.');if(!Number.isInteger(s.cashCents)||s.cashCents<100||s.cashCents>10000000||!Number.isInteger(s.installmentCents)||s.installmentCents<s.cashCents||s.installmentCents>10000000||s.installmentCents%2)fail(400,'Confira os valores; o parcelado deve permitir duas parcelas iguais em centavos.');const promo=input?.cashPromotion;
+ if(promo!==undefined&&promo!==null){
+  if(!Number.isInteger(promo.cashCents)||promo.cashCents<100||promo.cashCents>=s.cashCents)
+   fail(400,'Informe um valor promocional menor que o valor à vista normal.');
+  const endsOn=promo.endsOn;
+  if(endsOn!==null&&!(typeof endsOn==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(endsOn)&&
+     Number.isFinite(Date.parse(endsOn))&&new Date(endsOn).toISOString().slice(0,10)===endsOn))
+   fail(400,'Informe uma data de término válida ou escolha prazo indeterminado.');
+  s.cashPromotion={cashCents:promo.cashCents,endsOn};
+ }
+ return s;}
+export function currentCashTerms(cfg,now=new Date()){
+ const promo=cfg.cashPromotion;
+ if(!promo||(promo.endsOn&&localDate(now)>promo.endsOn))return {cashCents:cfg.cashCents,revision:cfg.revision};
+ return {cashCents:promo.cashCents,revision:'promo-'+cfg.revision};
+}
 export function contractFor(input,cfg,now=new Date()){
- if(!cfg.active)fail(409,'As condições da EJA ainda não foram ativadas.');if(!['cash','boleto','card'].includes(input.paymentMode))fail(400,'Escolha a forma de pagamento da EJA.');if(input.pricingRevision!==cfg.revision)fail(409,'As condições da EJA foram atualizadas. Confira novamente antes de concluir.');
- const date=localDate(now),parts=input.paymentMode==='card'?Number(input.cardInstallments||2):input.paymentMode==='boleto'?2:1;if(![1,2].includes(parts))fail(400,'Escolha uma ou duas parcelas no cartão.');return {version:1,paymentMode:input.paymentMode,...(input.paymentMode==='cash'&&input.cashPaymentType==='PIX'?{cashPaymentType:'PIX'}:{}),cardInstallments:input.paymentMode==='card'?parts:0,totalCents:input.paymentMode==='cash'?cfg.cashCents:cfg.installmentCents,firstCents:input.paymentMode==='boleto'?cfg.installmentCents/2:input.paymentMode==='cash'?cfg.cashCents:cfg.installmentCents,secondCents:input.paymentMode==='boleto'?cfg.installmentCents/2:0,enrollmentDate:date,enrollmentConfirmedAt:now.toISOString(),earliestExamDate:addDays(date,30),firstDueDate:addDays(date,2),paymentState:'pending',firstPaymentConfirmedAt:null,pricingRevision:cfg.revision};
+ if(!cfg.active)fail(409,'As condições da EJA ainda não foram ativadas.');if(!['cash','boleto','card'].includes(input.paymentMode))fail(400,'Escolha a forma de pagamento da EJA.');const cash=currentCashTerms(cfg,now);
+ const matchesCashQuote=input.pricingRevision===cash.revision;
+ const matchesStandardQuote=input.paymentMode!=='cash'&&input.pricingRevision===cfg.revision;
+ if(!matchesCashQuote&&!matchesStandardQuote)fail(409,'As condições da EJA foram atualizadas. Confira novamente antes de concluir.');
+ const date=localDate(now),parts=input.paymentMode==='card'?Number(input.cardInstallments||2):input.paymentMode==='boleto'?2:1;if(![1,2].includes(parts))fail(400,'Escolha uma ou duas parcelas no cartão.');return {version:1,paymentMode:input.paymentMode,...(input.paymentMode==='cash'&&input.cashPaymentType==='PIX'?{cashPaymentType:'PIX'}:{}),cardInstallments:input.paymentMode==='card'?parts:0,totalCents:input.paymentMode==='cash'?cash.cashCents:cfg.installmentCents,firstCents:input.paymentMode==='boleto'?cfg.installmentCents/2:input.paymentMode==='cash'?cash.cashCents:cfg.installmentCents,secondCents:input.paymentMode==='boleto'?cfg.installmentCents/2:0,enrollmentDate:date,enrollmentConfirmedAt:now.toISOString(),earliestExamDate:addDays(date,30),firstDueDate:addDays(date,2),paymentState:'pending',firstPaymentConfirmedAt:null,pricingRevision:cfg.revision};
 }
 export function windowFor(date){addDays(date,0);return {startAt:date+'T08:00:00-03:00',cutoffAt:date+'T20:00:00-03:00',deadlineAt:date+'T20:20:00-03:00'};}
 export function questionsFor(config){

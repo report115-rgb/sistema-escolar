@@ -37,8 +37,53 @@ if(['master','secretaria'].includes(profile()?.perfil)&&exam?.date&&!r.attempt&&
 try{await draw();}catch(e){body.replaceChildren(E('p',e.message));}}
 
 function choiceForm(cfg,done){const f=E('form');f.className='se7-eja-panel';f.append(E('h3','Condição de pagamento — nova matrícula EJA'));const select=E('select');select.add(new Option('Selecione a condição',''));select.add(new Option('Pix à vista — '+money(cfg.cashCents),'pix'));select.add(new Option('Boleto à vista — '+money(cfg.cashCents),'cash'));select.add(new Option('Boleto — 2 parcelas de '+money(cfg.installmentCents/2),'boleto'));select.add(new Option('Cartão — '+money(cfg.installmentCents)+' em até duas vezes','card'));select.required=true;const parts=E('select');parts.hidden=true;select.onchange=()=>{parts.hidden=select.value!=='card';};parts.add(new Option('Cartão em 2 vezes',2));parts.add(new Option('Cartão em 1 vez',1));const save=E('button','Confirmar condição');save.type='submit';save.className='se7-eja-button';f.append(select,parts,E('p','Primeiro boleto: dois dias após a matrícula. Segunda parcela do boleto: dois dias após a conclusão da primeira tentativa, independentemente do resultado.'),save);f.onsubmit=e=>{e.preventDefault();done({paymentMode:select.value==='pix'?'cash':select.value,...(select.value==='pix'?{cashPaymentType:'PIX'}:{}),cardInstallments:Number(parts.value),pricingRevision:cfg.revision});};return f;}
-async function newEnrollmentChoice(course){if(course?.ejaMode==='modular')return null;if(!/eja|supletivo/i.test((course?.name||'')+' '+(course?.nivel||'')+' '+(course?.sigla||'')))return null;const cfg=(await SE7.api('eja-settings-get')).settings;if(!cfg.active)return null;return new Promise((resolve,reject)=>{const d=modal('Pagamento da nova matrícula EJA');let selected=false;d.append(choiceForm(cfg,data=>{selected=true;d.close();resolve(data);}));d.addEventListener('close',()=>{if(!selected)reject(Error('Matrícula cancelada antes da gravação. Selecione uma condição de pagamento para continuar.'));});});}
-async function drawSettings(target){target.replaceChildren(E('p','Carregando condições…'));try{const r=await SE7.api('eja-settings-get'),cfg=r.settings,f=E('form');f.className='se7-eja-panel se7-eja-settings-form';const grid=E('div');grid.className='se7-eja-staff-grid';const fields={};for(const [key,label]of [['cashCents','Valor à vista com desconto'],['installmentCents','Valor total parcelado']]){const l=E('label',label),i=E('input');i.type='number';i.min='1';i.step='.01';i.required=true;i.value=(cfg[key]/100).toFixed(2);i.className='w-full px-3 py-2 rounded text-slate-900';fields[key]=i;l.append(i);grid.append(l);}const active=E('input');active.type='checkbox';active.checked=cfg.active;const l=E('label');l.className='se7-eja-payment-option';l.append(active,E('span','Ativar estas condições para novas matrículas EJA'));const save=E('button','Salvar condições da EJA');save.type='submit';save.className='se7-eja-button';save.disabled=profile()?.perfil!=='master';const message=E('p');message.setAttribute('role','status');const rules=E('details');
+async function newEnrollmentChoice(course){if(course?.ejaMode==='modular')return null;if(!/eja|supletivo/i.test((course?.name||'')+' '+(course?.nivel||'')+' '+(course?.sigla||'')))return null;const {settings,offer}=await SE7.api('eja-settings-get');const cfg=offer||settings;if(!cfg.active)return null;return new Promise((resolve,reject)=>{const d=modal('Pagamento da nova matrícula EJA');let selected=false;d.append(choiceForm(cfg,data=>{selected=true;d.close();resolve(data);}));d.addEventListener('close',()=>{if(!selected)reject(Error('Matrícula cancelada antes da gravação. Selecione uma condição de pagamento para continuar.'));});});}
+function cashPromotionFields(cfg,today){
+ const box=E('fieldset');
+ box.className='se7-eja-panel';
+ box.append(E('legend','Promoção à vista'));
+ const enabled=E('input');
+ enabled.type='checkbox';
+ enabled.checked=Boolean(cfg.cashPromotion);
+ const toggle=E('label');
+ toggle.className='se7-eja-payment-option';
+ toggle.append(enabled,E('span','Ativar valor promocional'));
+ const fields=E('div');
+ fields.className='se7-eja-staff-grid';
+ const amount=E('input');
+ amount.type='number';
+ amount.min='1';
+ amount.step='.01';
+ if(cfg.cashPromotion)amount.value=(cfg.cashPromotion.cashCents/100).toFixed(2);
+ const duration=E('select');
+ duration.add(new Option('Prazo indeterminado','open'));
+ duration.add(new Option('Com data de término','date'));
+ duration.value=cfg.cashPromotion?.endsOn?'date':'open';
+ const end=E('input');
+ end.type='date';
+ end.value=cfg.cashPromotion?.endsOn||'';
+ const endLabel=E('label','Data de término');
+ endLabel.append(end);
+ const amountLabel=E('label','Valor promocional à vista');
+ amountLabel.append(amount);
+ const durationLabel=E('label','Prazo da promoção');
+ durationLabel.append(duration);
+ fields.append(amountLabel,durationLabel,endLabel);
+ const update=()=>{
+  fields.hidden=!enabled.checked;
+  amount.disabled=!enabled.checked;
+  amount.required=enabled.checked;
+  endLabel.hidden=duration.value!=='date';
+  end.disabled=!enabled.checked||endLabel.hidden;
+  end.required=!end.disabled;
+ };
+ enabled.onchange=duration.onchange=update;
+ update();
+ box.append(toggle,fields,E('p','Válida até o fim da data escolhida, no horário de Brasília. Depois, novas matrículas voltam ao valor à vista normal.'));
+ if(cfg.cashPromotion?.endsOn&&cfg.cashPromotion.endsOn<today)box.append(E('p','Promoção encerrada. O valor à vista normal está em vigor.'));
+ return {box,value:()=>enabled.checked?{cashCents:Math.round(Number(amount.value)*100),endsOn:duration.value==='date'?end.value:null}:null};
+}
+async function drawSettings(target){target.replaceChildren(E('p','Carregando condições…'));try{const r=await SE7.api('eja-settings-get'),cfg=r.settings,f=E('form');f.className='se7-eja-panel se7-eja-settings-form';const grid=E('div');grid.className='se7-eja-staff-grid';const fields={};for(const [key,label]of [['cashCents','Valor à vista normal'],['installmentCents','Valor total parcelado']]){const l=E('label',label),i=E('input');i.type='number';i.min='1';i.step='.01';i.required=true;i.value=(cfg[key]/100).toFixed(2);i.className='w-full px-3 py-2 rounded text-slate-900';fields[key]=i;l.append(i);grid.append(l);}const active=E('input');active.type='checkbox';active.checked=cfg.active;const l=E('label');l.className='se7-eja-payment-option';l.append(active,E('span','Ativar estas condições para novas matrículas EJA'));const save=E('button','Salvar condições da EJA');save.type='submit';save.className='se7-eja-button';save.disabled=profile()?.perfil!=='master';const message=E('p');message.setAttribute('role','status');const rules=E('details');
 rules.className='se7-eja-settings-rules';
 rules.append(E('summary','Regras de pagamento e agendamento'));
 const ruleList=E('ul');
@@ -48,7 +93,7 @@ for(const text of [
  'Confira a integração Asaas antes de ativar. Matrículas e faturas anteriores não são recalculadas.'
 ])ruleList.append(E('li',text));
 rules.append(ruleList);
-f.append(grid,l,rules,message,save);f.onsubmit=async e=>{e.preventDefault();if(save.disabled)return;save.disabled=true;save.textContent='Salvando…';try{await SE7.api('eja-settings-save',{settings:{active:active.checked,cashCents:Math.round(Number(fields.cashCents.value)*100),installmentCents:Math.round(Number(fields.installmentCents.value)*100),revision:cfg.revision}});await drawSettings(target);const p=E('p','Condições salvas com sucesso.');p.setAttribute('role','status');target.append(p);}catch(err){message.textContent=err.message;save.disabled=false;save.textContent='Salvar condições da EJA';}};target.replaceChildren(f);if(['master','financeiro'].includes(profile()?.perfil)){target.append(button('Consultar emissões pendentes',async()=>{const d=modal('Cobranças EJA pendentes'),r=await SE7.api('eja-jobs');if(!r.jobs.length)d.append(E('p','Nenhuma emissão pendente.'));for(const j of r.jobs){const row=E('article');row.className='se7-eja-notice';row.append(E('p','Aluno '+j.studentId+' • parcela '+j.term+' • '+j.state),E('p',j.message||'Aguardando processamento'),button('Abrir situação',()=>openStudent(j.studentId)));d.append(row);}}));}}catch(e){target.replaceChildren(E('p',e.message));}}
+const promotion=cashPromotionFields(cfg,r.today);f.append(grid,promotion.box,l,rules,message,save);f.onsubmit=async e=>{e.preventDefault();if(save.disabled)return;save.disabled=true;save.textContent='Salvando…';try{await SE7.api('eja-settings-save',{settings:{active:active.checked,cashCents:Math.round(Number(fields.cashCents.value)*100),installmentCents:Math.round(Number(fields.installmentCents.value)*100),revision:cfg.revision,cashPromotion:promotion.value()}});await drawSettings(target);const p=E('p','Condições salvas com sucesso.');p.setAttribute('role','status');target.append(p);}catch(err){message.textContent=err.message;save.disabled=false;save.textContent='Salvar condições da EJA';}};target.replaceChildren(f);if(['master','financeiro'].includes(profile()?.perfil)){target.append(button('Consultar emissões pendentes',async()=>{const d=modal('Cobranças EJA pendentes'),r=await SE7.api('eja-jobs');if(!r.jobs.length)d.append(E('p','Nenhuma emissão pendente.'));for(const j of r.jobs){const row=E('article');row.className='se7-eja-notice';row.append(E('p','Aluno '+j.studentId+' • parcela '+j.term+' • '+j.state),E('p',j.message||'Aguardando processamento'),button('Abrir situação',()=>openStudent(j.studentId)));d.append(row);}}));}}catch(e){target.replaceChildren(E('p',e.message));}}
 
 function attachMonitor(){
  const tabs=document.getElementById('se7-eja-tabs');if(!tabs||document.getElementById('subeja-monitor'))return;

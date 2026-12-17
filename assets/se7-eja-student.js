@@ -27,7 +27,19 @@ SE7.api=async(action,data={},auth=true)=>{
   const selected=choice();
   if(selected)data={...data,student:{...data.student,...selected}};
  }
- const result=await api(action,data,auth);
+ let result;
+ try{result=await api(action,data,auth);}
+ catch(error){
+  if(action==='signup'&&paymentSelection&&error.message?.includes('As condições da EJA foram atualizadas')){
+   try{
+    catalog=await api('catalog',{},false);
+    paymentSelection=null;
+    drawChoice();
+    document.getElementById('eja-payment-open')?.focus();
+   }catch{}
+  }
+  throw error;
+ }
  if(action==='catalog'&&!partnerEnrollment){catalog=result;queueMicrotask(paymentChoice);}
  return result;
 };
