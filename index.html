@@ -866,17 +866,89 @@
         
 <!-- Ficha individual EJA: primeira etapa, somente leitura -->
 <style>
-#se7-eja-ficha{width:min(920px,94vw);height:82vh;max-height:88vh;box-sizing:border-box;overflow:hidden;margin:auto;padding:24px;border:1px solid #365775;border-radius:20px;background:#0b2035;color:#e6eef8;box-shadow:0 24px 80px #0008;overscroll-behavior:contain}
-#se7-eja-ficha::backdrop{background:#020b17b8}
-#se7-eja-ficha .eja-ficha-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0;padding:0;overflow-x:auto}
-#se7-eja-ficha .eja-ficha-tabs button{padding:8px 12px;background:#173751;color:#e6eef8;border:1px solid #365775;border-radius:9px;white-space:nowrap;font-size:12px}
-#se7-eja-ficha .eja-ficha-tabs button[aria-selected=true]{background:#0ea5e9;border-color:#60a5fa}
-#se7-eja-ficha[open]{display:flex;flex-direction:column}#se7-eja-ficha-corpo{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:0 8px 0 0;box-sizing:border-box}#se7-eja-ficha-corpo .se7-eja-campos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}#se7-eja-ficha-corpo .se7-eja-campo dt{font-size:11px;color:#9bb2cc}#se7-eja-ficha-corpo .se7-eja-campo dd{font-size:14px;margin:4px 0 0;overflow-wrap:anywhere}@media(max-width:580px){#se7-eja-ficha{width:96vw;height:90dvh;padding:16px}#se7-eja-ficha-corpo .se7-eja-campos{grid-template-columns:1fr}}
+#se7-eja-ficha {
+    width: min(880px, calc(100% - 24px));
+    height: min(760px, calc(100dvh - 24px));
+    max-height: none;
+    box-sizing: border-box;
+    overflow: hidden;
+    margin: auto;
+    padding: 0;
+    border: 1px solid #365775;
+    border-radius: 20px;
+    background: #0b2035;
+    color: #e6eef8;
+    box-shadow: 0 24px 80px #0008;
+}
+#se7-eja-ficha[open] { display: flex; flex-direction: column; }
+#se7-eja-ficha::backdrop { background: #020b17c4; }
+#se7-eja-ficha .eja-ficha-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 20px 24px 14px;
+}
+#se7-eja-ficha-titulo { margin: 0; line-height: 1.3; overflow-wrap: anywhere; }
+#se7-eja-ficha-subtitulo { margin-top: 4px; color: #b0c5da; }
+#se7-eja-ficha .eja-ficha-close { flex: none; min-height: 44px; }
+#se7-eja-ficha .eja-ficha-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    padding: 0 24px 14px;
+    border-bottom: 1px solid #294960;
+}
+#se7-eja-ficha .eja-ficha-tabs button {
+    min-height: 44px;
+    padding: 5px 6px;
+    background: #122c44;
+    color: #c6d9ed;
+    border: 1px solid #32536d;
+    border-radius: 9px;
+    font-size: .8rem;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+#se7-eja-ficha .eja-ficha-tabs button[aria-selected=true] {
+    background: #184d75;
+    color: #fff;
+    border-color: #65c7f2;
+    box-shadow: inset 0 -2px #65c7f2;
+    font-weight: 700;
+}
+#se7-eja-ficha-corpo {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 16px 24px 24px;
+}
+#se7-eja-ficha-corpo .se7-eja-campos {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+#se7-eja-ficha-corpo .se7-eja-campo {
+    padding: 10px 12px;
+    border: 1px solid #2b4960;
+    border-radius: 10px;
+    background: #102940;
+}
+#se7-eja-ficha-corpo .se7-eja-campo-largo { grid-column: 1 / -1; }
+#se7-eja-ficha-corpo .se7-eja-campo dt { font-size: .75rem; color: #b0c5da; }
+#se7-eja-ficha-corpo .se7-eja-campo dd { font-size: .9rem; margin: 3px 0 0; overflow-wrap: anywhere; }
+@media (max-width: 580px) {
+    #se7-eja-ficha .eja-ficha-header { padding: 14px 12px 10px; }
+    #se7-eja-ficha .eja-ficha-tabs { padding: 0 12px 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #se7-eja-ficha .eja-ficha-tabs button:last-child { grid-column: 1 / -1; }
+    #se7-eja-ficha-corpo { padding: 12px; }
+}
 </style>
 <dialog id="se7-eja-ficha" aria-labelledby="se7-eja-ficha-titulo">
-<div class="flex justify-between items-center gap-3">
+<div class="eja-ficha-header">
 <div><h3 id="se7-eja-ficha-titulo" class="text-lg font-bold">Aluno EJA</h3><p id="se7-eja-ficha-subtitulo" class="text-xs text-slate-400"></p></div>
-<button type="button" onclick="document.getElementById('se7-eja-ficha').close()" class="text-xs px-3 py-2 rounded-lg border border-slate-600 bg-slate-800" aria-label="Fechar ficha">Fechar</button></div>
+<button type="button" onclick="document.getElementById('se7-eja-ficha').close()" class="eja-ficha-close text-xs px-3 py-2 rounded-lg border border-slate-600 bg-slate-800" aria-label="Fechar ficha">Fechar</button></div>
 <div class="eja-ficha-tabs" role="tablist" aria-label="Ficha individual EJA">
 <button type="button" data-ficha-aba="dados" onclick="se7AbaFichaEJA('dados')">Dados pessoais</button>
 <button type="button" data-ficha-aba="academico" onclick="se7AbaFichaEJA('academico')">Acadêmico</button>
@@ -892,7 +964,7 @@ let alunoId=null;
 function escapeHtml(value){return String(value==null?'---':value).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function dataEjaBR(valor){if(!valor)return '---';const t=String(valor).trim();if(/^[0-9]{2}\/[0-9]{2}\/[0-9]{4}$/.test(t))return t;const m=t.match(/^([0-9]{4})-([0-9]{2})-([0-9]{2})/);return m?m[3]+'/'+m[2]+'/'+m[1]:t;}
 function dataHoraEjaBR(valor){if(!valor)return '---';const d=new Date(valor);return Number.isNaN(d.getTime())?dataEjaBR(valor):d.toLocaleString('pt-BR',{timeZone:'America/Fortaleza',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});}
-function campo(nome,valor){return '<div class="se7-eja-campo"><dt>'+escapeHtml(nome)+'</dt><dd>'+escapeHtml(valor)+'</dd></div>';}
+function campo(nome,valor,largo=false){return '<div class="se7-eja-campo'+(largo?' se7-eja-campo-largo':'')+'"><dt>'+escapeHtml(nome)+'</dt><dd>'+escapeHtml(valor)+'</dd></div>';}
 window.se7AbrirFichaEJA=function(button,aba){
 const id=button.dataset.alunoId;
 const aluno=(typeof students==='undefined'?[]:students).find(function(s){return String(s.id)===String(id);});
@@ -957,6 +1029,7 @@ const aluno=(typeof students==='undefined'?[]:students).find(function(s){return 
 if(!aluno)return;
 document.querySelectorAll('[data-ficha-aba]').forEach(function(btn){btn.setAttribute('aria-selected',String(btn.dataset.fichaAba===aba));});
 const corpo=document.getElementById('se7-eja-ficha-corpo');
+corpo.scrollTop=0;
 if(aba==='dados'){
 const logradouro=aluno.logradouro||aluno.endereco||aluno.street||aluno.address||'';
 const numero=aluno.numero||aluno.number||'';
@@ -966,13 +1039,13 @@ const estado=aluno.estado||aluno.state||'';
 
 const nascimento=aluno.dob||aluno.birthDate;
 const dataBR=dataEjaBR(nascimento);
-corpo.innerHTML='<dl class="se7-eja-campos">'+campo('Nome completo',aluno.fullname)+campo('Matrícula',aluno.code)+campo('CPF',aluno.cpf)+campo('RG',aluno.rg)+campo('Nascimento',dataBR)+campo('Sexo',aluno.sexo||aluno.gender)+campo('Nacionalidade',aluno.nacionalidade||aluno.nationality)+campo('WhatsApp',aluno.whatsapp)+campo('E-mail',aluno.email)+campo('Logradouro',logradouro)+campo('Número',numero)+campo('Bairro',bairro)+campo('Cidade',cidade)+campo('Estado',estado)+campo('CEP',aluno.cep)+campo('Situação',aluno.status||'Ativo')+'</dl>';
+corpo.innerHTML='<dl class="se7-eja-campos">'+campo('Nome completo',aluno.fullname,true)+campo('Matrícula',aluno.code)+campo('CPF',aluno.cpf)+campo('RG',aluno.rg)+campo('Nascimento',dataBR)+campo('Sexo',aluno.sexo||aluno.gender)+campo('Nacionalidade',aluno.nacionalidade||aluno.nationality)+campo('WhatsApp',aluno.whatsapp)+campo('E-mail',aluno.email,true)+campo('Logradouro',logradouro,true)+campo('Número',numero)+campo('Bairro',bairro)+campo('Cidade',cidade)+campo('Estado',estado)+campo('CEP',aluno.cep)+campo('Situação',aluno.status||'Ativo')+'</dl>';
 }
 else if(aba==='academico'){
 const curso=(typeof courses==='undefined'?[]:courses).find(function(c){return String(c.id)===String(aluno.courseId);});
 const turma=(typeof classes==='undefined'?[]:classes).find(function(c){return String(c.id)===String(aluno.classId);});
 const polo=window.SE7Polos&&typeof window.SE7Polos.name==='function'?window.SE7Polos.name(aluno.poloId):null;
-corpo.innerHTML='<dl class="se7-eja-campos">'+campo('Polo',polo||aluno.poloName||aluno.polo||aluno.poloId)+campo('Curso',curso&&curso.name)+campo('Turma',turma&&turma.name)+campo('Semestre',aluno.semestre||aluno.semester||(turma&&turma.semestre))+campo('Matrícula',aluno.code)+campo('Situação',aluno.status||'Ativo')+campo('Data da matrícula',dataEjaBR(aluno.enrollmentDate||aluno.enrollment?.date||aluno.enrolledAt||aluno.createdAt))+'</dl>';
+corpo.innerHTML='<dl class="se7-eja-campos">'+campo('Polo',polo||aluno.poloName||aluno.polo||aluno.poloId)+campo('Curso',curso&&curso.name,true)+campo('Turma',turma&&turma.name)+campo('Semestre',aluno.semestre||aluno.semester||(turma&&turma.semestre))+campo('Matrícula',aluno.code)+campo('Situação',aluno.status||'Ativo')+campo('Data da matrícula',dataEjaBR(aluno.enrollmentDate||aluno.enrollment?.date||aluno.enrolledAt||aluno.createdAt))+'</dl>';
 }
 else if(aba==='monitoramento'){
 corpo.innerHTML='<section class="mb-6"><h4 class="font-bold mb-3">Agendamento e Liberação de Provas</h4><div id="se7-eja-monitor-controles"></div></section><section><h4 class="font-bold mb-3">Monitoramento Oficial da Avaliação EJA</h4><div id="se7-eja-monitor-resumo" class="text-sm">Consultando avaliação…</div></section>';
