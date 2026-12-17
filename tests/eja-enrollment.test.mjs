@@ -106,3 +106,18 @@ test('repara a matrícula existente sem alterar pagamento e mantém outros fluxo
         assert.deepEqual(await reconcileSingleExamClass(db,id),{});
     }
 });
+
+test('edita cadastro existente da Prova Única sem e-mail e preserva vínculo e pagamento', async () => {
+    const db = database({...seed,
+        'classes/online':{courseId:'unica',code:'EJA-PU-001'},
+        'students/aluno':{courseId:'unica',classId:'online',paymentState:'paid',email:''}
+    });
+    const body = {...newStudent('52998224725'),studentId:'aluno',previousCourseId:'unica'};
+    Object.assign(body.student,{courseId:'unica',poloId:'',email:'',fullname:'Nome atualizado'});
+    await saveEjaEnrollment(db,body,master);
+    const student = db.rows.get('students/aluno');
+    assert.equal(student.fullname,'Nome atualizado');
+    assert.equal(student.classId,'online');
+    assert.equal(student.paymentState,'paid');
+    await assert.rejects(saveEjaEnrollment(db,{student:body.student},master),{status:400});
+});

@@ -41,8 +41,8 @@ export async function saveEjaEnrollment(db, body, user) {
     const input = body.student || {};
     const courseId = validId(input.courseId);
     const poloId = input.poloId ? validId(input.poloId) : '';
-    if (!input.fullname?.trim?.() || !input.email?.trim?.() || typeof input.cpf !== 'string' || !validCPF(input.cpf)) {
-        fail(400, 'Informe nome, e-mail e CPF válido.');
+    if (!input.fullname?.trim?.() || typeof input.cpf !== 'string' || !validCPF(input.cpf)) {
+        fail(400, 'Informe nome e CPF válido.');
     }
     const data = {courseId, poloId, legacyStudent: input.legacyStudent === true};
     for (const field of textFields) {
@@ -65,6 +65,9 @@ export async function saveEjaEnrollment(db, body, user) {
         const source = changingCourse ? (await tx.get(courses.doc(old.courseId))).data() : null;
         const transfer = changingCourse && (isEja(source) || isEja(course));
         const single = course.ejaMode === 'prova-unica';
+        if (!(single && editing && !changingCourse) && !input.email?.trim?.()) {
+            fail(400, 'Informe o e-mail do aluno.');
+        }
         if (user.role !== 'master') {
             if (!single || transfer) fail(403, 'Acesso restrito ao master.');
             if (editing) assertStudent(user, old);
