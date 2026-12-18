@@ -26,3 +26,16 @@ test('não confirma uma resposta do Drive referente a outra operação',async()=
  await assert.rejects(reviewDocument(db,b,master,{secret,request:response}),{status:503});
  assert.equal(db.data.get('students/s').documentos.rg_cnh.status,'Pendente');
 });
+
+test('envia a análise assinada em ASCII e preserva os nomes após ler o JSON',async()=>{
+ const db=fixture(),student=db.data.get('students/s'),calls=[];
+ student.fullname='João de Sá';
+ const request=async(url,options)=>{
+  const envelope=JSON.parse(options.body);
+  assert.match(envelope.payload,/^[\x00-\x7f]+$/);
+  return remote(calls)(url,options);
+ };
+ await reviewDocument(db,body(db),master,{secret,request});
+ assert.equal(calls[0].nomeAluno,'João de Sá');
+ assert.equal(calls[0].nomeCurso,'Técnico');
+});
