@@ -959,7 +959,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
                     <div class="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center mx-auto text-xl mb-1">
                         <i class="fa-solid fa-check"></i>
                     </div>
-                    <h3 class="font-bold text-sm">Parabéns! Todos os documentos foram enviados e aprovados com sucesso!</h3>
+                    <h3 class="font-bold text-sm">Documentação enviada, aprovada</h3>
                     <p class="text-[11px] text-emerald-100">Sua documentação está completa e validada pela secretaria acadêmica.</p>
                 </div>
 
@@ -2081,10 +2081,10 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                 const result=await SE7DriveUpload.upload({student:alunoLogado,file,typeId:tipoId,typeName:tipo.label,url:gdriveUrlGlobal,database:db});uploaded=true;
                 const aviso=await SE7.api('documents',{type:tipoId,fileName:file.name,url:result.fileUrl});
                 alunoLogado.documentos=alunoLogado.documentos||{};
-                alunoLogado.documentos[tipoId]={status:'Pendente',fileName:file.name,driveUrl:result.fileUrl};
+                alunoLogado.documentos[tipoId]=aviso.document||{status:'Pendente',fileName:file.name,driveUrl:result.fileUrl};
                 guardarSessaoPortal(alunoLogado);void SE7Email.consume(aviso.emailJobs||[]);
                 renderizarDocumentosObrigatorios();void verificarTodasPendencias();void SE7Notices.refresh(alunoLogado.id);
-                alert('Documento enviado com sucesso!');
+                alert('Documentação enviada, aguardando análise.');
             }catch(error){alert(uploaded?'O PDF foi salvo no Drive, mas não foi possível registrar o envio no sistema. Tente novamente com o mesmo arquivo para concluir sem duplicá-lo.':error.message||'Não foi possível enviar o documento. Tente novamente.');}
             finally{delete input.dataset.uploading;buttons.forEach((b,i)=>{b.disabled=false;b.textContent=labels[i];});}
         }
@@ -2128,25 +2128,25 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
             documentosAtuais.forEach(tipo => {
                 const docInfo = docs[tipo.id];
                 
-                const temArquivoEnviado = docInfo && (docInfo.driveUrl || (docInfo.fileName && docInfo.fileName !== 'Documento em PDF'));
-                const status = temArquivoEnviado ? (docInfo.status || 'Pendente') : 'Pendente';
+                const temArquivoEnviado = Boolean(docInfo && (docInfo.submissionId || docInfo.submittedAt || docInfo.driveUrl || docInfo.fileUrl || (docInfo.fileName && docInfo.fileName !== 'Documento em PDF')));
+                const status = ['Aprovado','Reprovado'].includes(docInfo?.status) ? docInfo.status : 'Pendente';
                 
                 const driveUrl = docInfo ? docInfo.driveUrl : '';
                 const fileName = docInfo && docInfo.fileName ? docInfo.fileName : 'Documento em PDF';
 
-                let statusBadge = `<span class="px-2 py-0.5 bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded text-[10px] font-bold">Pendente</span>`;
+                let statusBadge = `<span class="px-2 py-0.5 bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded text-[10px] font-bold">Não enviado</span>`;
                 
                 if (status === 'Aprovado') {
-                    statusBadge = `<span class="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded text-[10px] font-bold">Aprovado</span>`;
+                    statusBadge = `<span class="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded text-[10px] font-bold">Documentação enviada, aprovada</span>`;
                 } else if (status === 'Reprovado') {
-                    statusBadge = `<span class="px-2 py-0.5 bg-red-100 text-red-800 rounded text-[10px] font-bold">Reprovado</span>`;
+                    statusBadge = `<span class="px-2 py-0.5 bg-red-100 text-red-800 rounded text-[10px] font-bold">Documentação enviada, reprovada</span>`;
                 } else if (temArquivoEnviado) {
-                    statusBadge = `<span class="px-2 py-0.5 bg-blue-100 text-blue-800 rounded text-[10px] font-bold">Enviado</span>`;
+                    statusBadge = `<span class="px-2 py-0.5 bg-blue-100 text-blue-800 rounded text-[10px] font-bold">Documentação enviada, aguardando análise</span>`;
                 }
 
                 docList.innerHTML += `
                     <div class="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-2 text-xs">
-                        <div class="flex justify-between items-center">
+                        <div class="flex flex-wrap justify-between items-center gap-2">
                             <strong>${tipo.label}</strong>
                             <div>${statusBadge}</div>
                         </div>

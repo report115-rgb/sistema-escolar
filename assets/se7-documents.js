@@ -74,9 +74,44 @@ function criarRetomadaAnaliseDocumento(alunoId,tipoId,info,onComplete){
  const resume=document.createElement('button');
  resume.type='button';
  resume.className='px-3 py-2 bg-blue-700 text-white rounded-lg text-xs font-semibold';
- resume.textContent='Concluir '+(pending.status==='Aprovado'?'aprovação':'reprovação');
- resume.onclick=async()=>{
-  if(await atualizarStatusDocumento(alunoId,tipoId,pending.status,pending.reason||''))onComplete?.();
+ resume.textContent='Continuar análise';
+ resume.onclick=()=>{
+  const dialog=document.createElement('dialog');
+  dialog.className='se7-exam-dialog se7-document-result';
+  dialog.setAttribute('aria-label','Continuar análise');
+  const title=document.createElement('h2');title.textContent='Continuar análise';
+  const name=document.createElement('p');
+  name.textContent=tiposDocumentosObrigatorios.find(tipo=>tipo.id===tipoId)?.label||tipoId;
+  dialog.append(title,name);
+  const url=linkSeguroDocumento(info);
+  if(url){
+   const link=document.createElement('a');
+   link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+   link.className='block mb-3 underline';link.textContent='Abrir documento';dialog.append(link);
+  }
+  const field=document.createElement('label');field.className='block mb-3';
+  field.textContent='Motivo da reprovação';
+  const reason=document.createElement('textarea');
+  reason.className='block w-full rounded border px-2 py-1';reason.maxLength=2000;
+  reason.value=pending.reason||'';field.append(reason);
+  const buttons=document.createElement('div');buttons.className='grid gap-2';
+  const choices=[['Aprovar documento','Aprovado','bg-emerald-700'],['Reprovar documento','Reprovado','bg-red-700'],['Cancelar','','bg-slate-700']];
+  for(const [label,status,color] of choices){
+   const btn=document.createElement('button');btn.type='button';btn.textContent=label;
+   btn.className='px-3 py-2 rounded-lg text-white '+color;
+   if(status==='Aprovado')btn.disabled=!url;
+   btn.onclick=async()=>{
+    if(!status)return dialog.close();
+    if(status==='Reprovado'&&!reason.value.trim()){reason.setCustomValidity('Informe o motivo da reprovação.');reason.reportValidity();return;}
+    const saved=await atualizarStatusDocumento(alunoId,tipoId,status,reason.value,{reconsider:true,expected:assinaturaEnvioDocumento(info),control:btn});
+    if(saved){dialog.close();onComplete?.();}
+   };
+   buttons.append(btn);
+  }
+  reason.oninput=()=>reason.setCustomValidity('');
+  dialog.append(field,buttons);
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  document.body.append(dialog);dialog.showModal();
  };
  section.append(resume);
  return section;
@@ -100,19 +135,22 @@ function renderizarDocumentosAlunoGestao(alunoId){
  }
 }
 function toggleBoxReprovacao(tipoId){const box=document.getElementById('box_reprov_'+tipoId);if(box)box.style.display=box.style.display==='none'?'block':'none';}
-async function gravarAnaliseDocumento(alunoId,tipoId,status,motivo=''){
+async function gravarAnaliseDocumento(alunoId,tipoId,status,motivo='',options={}){
  if(!podeRevisarDocumentos())throw Error('Acesso restrito ao master ou secretaria.');
  if(!tiposDocumentosObrigatorios.some(t=>t.id===tipoId)||!['Aprovado','Reprovado'].includes(status))throw Error('Análise inválida.');
  if(status==='Reprovado'&&!motivo.trim())throw Error('Informe o motivo da reprovação.');
  if(motivo.length>2000)throw Error('O motivo deve ter até 2000 caracteres.');
- const local=students.find(s=>s.id===alunoId)?.documentos?.[tipoId],expected=documentosAnalisadosNaTela.get(alunoId+'/'+tipoId)||assinaturaEnvioDocumento(local);
- const result=await SE7.api('documents-review',{studentId:alunoId,type:tipoId,status,reason:motivo,expected});return result.document;
+ const local=students.find(s=>s.id===alunoId)?.documentos?.[tipoId],expected=options.expected||documentosAnalisadosNaTela.get(alunoId+'/'+tipoId)||assinaturaEnvioDocumento(local);
+ const result=await SE7.api('documents-review',{studentId:alunoId,type:tipoId,status,reason:motivo,expected,reconsider:options.reconsider===true});return result.document;
 }
-async function atualizarStatusDocumento(alunoId,tipoId,status,motivo=''){
+async function atualizarStatusDocumento(alunoId,tipoId,status,motivo='',options={}){
  const key=alunoId+'/'+tipoId;if(analisesDocumentosEmCurso.has(key))return;analisesDocumentosEmCurso.add(key);
- const controls=[...document.querySelectorAll('#container-validacao-docs button,#container-validacao-docs-eja button')],buttonStates=controls.map(b=>({disabled:b.disabled,label:b.textContent}));controls.forEach(b=>{b.disabled=true;b.textContent='Aguarde…';});
- try{const info=await gravarAnaliseDocumento(alunoId,tipoId,status,motivo);const aluno=students.find(s=>s.id===alunoId);if(aluno){aluno.documentos=aluno.documentos||{};aluno.documentos[tipoId]=info;}atualizarFilaDocumentos();renderizarDocumentosAlunoGestao(alunoId);if(typeof registrarLogAuditoria==='function')void registrarLogAuditoria(status+' documento '+tipoId+' de '+(aluno?.fullname||alunoId),'Validação de Documentos');mostrarAvisoDocumentos('Documento '+status.toLowerCase(),'A decisão foi registrada na ficha do aluno.',true);return true;}
- catch(e){mostrarAvisoDocumentos('Não foi possível concluir a análise',e.message||'Tente novamente.');}finally{analisesDocumentosEmCurso.delete(key);controls.forEach((b,i)=>{b.disabled=buttonStates[i].disabled;b.textContent=buttonStates[i].label;});}
+ const button=options.control||document.activeElement;
+ const control=button?.tagName==='BUTTON'?button:null;
+ const label=control?.textContent;
+ if(control){control.disabled=true;control.textContent='Aguarde…';}
+ try{const info=await gravarAnaliseDocumento(alunoId,tipoId,status,motivo,options);const aluno=students.find(s=>s.id===alunoId);if(aluno){aluno.documentos=aluno.documentos||{};aluno.documentos[tipoId]=info;}atualizarFilaDocumentos();renderizarDocumentosAlunoGestao(alunoId);if(typeof registrarLogAuditoria==='function')void registrarLogAuditoria(status+' documento '+tipoId+' de '+(aluno?.fullname||alunoId),'Validação de Documentos');mostrarAvisoDocumentos('Documento '+status.toLowerCase(),'A decisão foi registrada na ficha do aluno.',true);return true;}
+ catch(e){mostrarAvisoDocumentos('Não foi possível concluir a análise',e.message||'Tente novamente.');}finally{analisesDocumentosEmCurso.delete(key);if(control){control.disabled=false;control.textContent=label;}}
 }
 async function aprovarEEnviarParaGoogleDrive(alunoId,tipoId){await atualizarStatusDocumento(alunoId,tipoId,'Aprovado');}
 async function salvarReprovacaoDocumento(alunoId,tipoId){const motivo=document.getElementById('motivo_'+tipoId)?.value.trim()||'';if(!motivo)return mostrarAvisoDocumentos('Motivo obrigatório','Informe o motivo da reprovação.');await atualizarStatusDocumento(alunoId,tipoId,'Reprovado',motivo);}

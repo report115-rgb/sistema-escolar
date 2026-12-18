@@ -34,7 +34,7 @@ async function confirmDriveReview({request,url,secret,payload,job}) {
   (!response?.ok?['HTTP','O serviço do Drive está indisponível ou recusou a conexão.']:
    ['UNCONFIRMED','O Drive não confirmou a operação. Confira a implantação do Apps Script e o acesso ao arquivo.']);
  console.warn('SE7 Drive: análise pendente',code,response?.status||0);
- fail(503,message+' A análise continua pendente. Depois de conferir, repita a mesma decisão.');
+ fail(503,message+' A análise continua pendente. Confira o documento em Continuar análise.');
 }
 export async function submitDocument(db,b,u){
  const id=validId(u.role==='aluno'?u.studentId:b.studentId),type=b.type;
@@ -47,14 +47,43 @@ export async function reviewDocument(db,b,u,{request=fetch,secret=process.env.SE
  if(!docTypes.includes(type)||!['Aprovado','Reprovado'].includes(status)||typeof b.expected!=='string')fail(400,'Análise inválida.');const reason=status==='Reprovado'?String(b.reason||'').trim():'';if(status==='Reprovado'&&(!reason||reason.length>2000))fail(400,'Informe o motivo da reprovação (até 2000 caracteres).');
  const settings=(await db.collection('config').doc('institution').get()).data()||{},url=String(settings.gdriveUrl||'').trim();config(url,secret);
  const ref=db.collection('students').doc(id),jobId=createHash('sha256').update(id+'|'+type+'|'+b.expected).digest('hex'),jobRef=db.collection('se7DocumentReviewJobs').doc(jobId);
- const job=await db.runTransaction(async tx=>{const [s,j]=await Promise.all([tx.get(ref),tx.get(jobRef)]);if(!s.exists)fail(404,'Aluno não encontrado.');const student=s.data();access(u,student);if(j.exists){const old=j.data();if(old.status!==status||old.reason!==reason)fail(409,'Já existe uma análise em andamento. Conclua a decisão original.');if(old.state==='done')return old;if(submissionSignature(student.documentos?.[type])!==b.expected)fail(409,'O documento foi substituído. Atualize a tela.');return old;}
- const current=student.documentos?.[type];if(!current||submissionSignature(current)!==b.expected)fail(409,'O aluno enviou uma nova versão. Atualize e confira o arquivo antes de analisar.');if(current.status==='Aprovado')fail(409,'Documento já aprovado.');if(current.status==='Reprovado')fail(409,'Documento já reprovado. Aguarde um novo envio.');const f=fileId(current.driveUrl||current.fileUrl);if(!f&&status==='Aprovado')fail(400,'Solicite o reenvio: não há arquivo válido para analisar.');
- const job={id:jobId,studentId:id,type,status,reason,expected:b.expected,fileId:f,current,state:'pending',createdAt:new Date().toISOString(),actor:{uid:u.uid,name:u.profile?.nome||u.name||u.email||'Master',role:u.role}};tx.set(jobRef,job);tx.update(ref,{['documentReviewLocks.'+type]:jobId,['documentos.'+type+'.analysisPending']:{status,reason}});return job;});
+ const attemptId=randomBytes(16).toString('hex');
+ const job=await db.runTransaction(async tx=>{
+  const [s,j]=await Promise.all([tx.get(ref),tx.get(jobRef)]);
+  if(!s.exists)fail(404,'Aluno não encontrado.');
+  const student=s.data(),current=student.documentos?.[type],old=j.data();
+  access(u,student);
+  const changed=old&&(old.status!==status||old.reason!==reason);
+  if(old?.state==='done'){
+   if(changed)fail(409,'Este documento já teve uma decisão concluída. Atualize a tela.');
+   return old;
+  }
+  if(!current||submissionSignature(current)!==b.expected)fail(409,'O aluno enviou uma nova versão. Atualize e confira o arquivo antes de analisar.');
+  if(['Aprovado','Reprovado'].includes(current.status))fail(409,'Este documento já teve uma decisão concluída. Atualize a tela.');
+  if(old?.attempt?.expiresAt>Date.now())fail(409,'Este documento está sendo analisado. Aguarde a conclusão.');
+  if(changed&&b.reconsider!==true)fail(409,'Use Continuar análise para escolher novamente a decisão deste documento.');
+  const f=old?.fileId??fileId(current.driveUrl||current.fileUrl);
+  if(!f&&status==='Aprovado')fail(400,'Solicite o reenvio: não há arquivo válido para analisar.');
+  const actor={uid:u.uid,name:u.profile?.nome||u.name||u.email||'Master',role:u.role};
+  const original=old||{id:jobId,studentId:id,type,status,reason,expected:b.expected,fileId:f,current,state:'pending',createdAt:new Date().toISOString(),actor};
+  const attempt={id:attemptId,expiresAt:Date.now()+7*60*1000};
+  tx.set(jobRef,{...original,attempt});
+  if(!old)tx.update(ref,{['documentReviewLocks.'+type]:jobId,['documentos.'+type+'.analysisPending']:{status,reason}});
+  return {...original,status,reason,actor:changed?actor:original.actor,attempt};
+ });
  if(job.state==='done')return {ok:true,document:job.result};
+ try {
  const student=(await ref.get()).data();access(u,student);const course=student.courseId?(await db.collection('courses').doc(student.courseId).get()).data():null,group=student.classId?(await db.collection('classes').doc(student.classId).get()).data():null;
  const payload=JSON.stringify({operationId:job.id,issuedAt:Date.now(),status:job.status,studentId:id,type,fileId:job.fileId,nomeAluno:student.fullname,matriculaAluno:student.code,courseId:student.courseId||'',nomeCurso:course?.name||'',classId:student.classId||'',nomeTurma:group?.name||'Sem turma definida',poloId:group?.poloId||student.poloId||'',nomePolo:student.poloName||group?.poloId||student.poloId||''});
  // Use ASCII in the signed envelope so Apps Script and Node hash the same bytes.
  const signedPayload=payload.replace(/[^\x00-\x7f]/g,char=>'\\u'+char.charCodeAt(0).toString(16).padStart(4,'0'));
  if(job.fileId)await confirmDriveReview({request,url,secret,payload:signedPayload,job});
- return db.runTransaction(async tx=>{const [s,j]=await Promise.all([tx.get(ref),tx.get(jobRef)]);if(j.data()?.state==='done')return {ok:true,document:j.data().result};const current=s.data()?.documentos?.[type];if(submissionSignature(current)!==job.expected)fail(409,'O documento mudou. Solicite a conferência do Master.');const review={status:job.status,motivo:job.reason,reviewedAt:new Date().toISOString(),reviewedBy:job.actor,submissionId:current.submissionId||'',fileName:current.fileName||'',url:job.status==='Aprovado'?current.driveUrl||current.fileUrl||'':''};const document={...current,status:job.status,motivoReprovacao:job.reason,reviewedAt:review.reviewedAt,reviewedBy:job.actor,analysisPending:null,driveState:!job.fileId?'not_stored':job.status==='Aprovado'?'approved':'trashed',driveUrl:job.status==='Aprovado'?current.driveUrl||current.fileUrl||'':'',fileUrl:'',reviewHistory:[...(current.reviewHistory||[]),review]};const locks={...(s.data().documentReviewLocks||{})};delete locks[type];tx.update(ref,{['documentos.'+type]:document,documentReviewLocks:locks});tx.set(jobRef,{...job,state:'done',result:document,completedAt:review.reviewedAt});return {ok:true,document};});
+ return await db.runTransaction(async tx=>{const [s,j]=await Promise.all([tx.get(ref),tx.get(jobRef)]);if(j.data()?.attempt?.id!==attemptId)fail(409,'A análise mudou. Atualize a tela.');const current=s.data()?.documentos?.[type];if(submissionSignature(current)!==job.expected)fail(409,'O documento mudou. Solicite a conferência do Master.');const review={status:job.status,motivo:job.reason,reviewedAt:new Date().toISOString(),reviewedBy:job.actor,submissionId:current.submissionId||'',fileName:current.fileName||'',url:job.status==='Aprovado'?current.driveUrl||current.fileUrl||'':''};const document={...current,status:job.status,motivoReprovacao:job.reason,reviewedAt:review.reviewedAt,reviewedBy:job.actor,analysisPending:null,driveState:!job.fileId?'not_stored':job.status==='Aprovado'?'approved':'trashed',driveUrl:job.status==='Aprovado'?current.driveUrl||current.fileUrl||'':'',fileUrl:'',reviewHistory:[...(current.reviewHistory||[]),review]};const locks={...(s.data().documentReviewLocks||{})};delete locks[type];tx.update(ref,{['documentos.'+type]:document,documentReviewLocks:locks});tx.set(jobRef,{...job,state:'done',attempt:null,result:document,completedAt:review.reviewedAt});return {ok:true,document};});
+ } catch(error){
+  await db.runTransaction(async tx=>{
+   const saved=(await tx.get(jobRef)).data();
+   if(saved?.attempt?.id===attemptId)tx.set(jobRef,{...saved,attempt:null});
+  }).catch(()=>{});
+  throw error;
+ }
 }

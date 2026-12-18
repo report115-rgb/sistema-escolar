@@ -39,3 +39,25 @@ test('envia a análise assinada em ASCII e preserva os nomes após ler o JSON',a
  assert.equal(calls[0].nomeAluno,'João de Sá');
  assert.equal(calls[0].nomeCurso,'Técnico');
 });
+
+test('retomada pode trocar uma decisão pendente sem analisar outro documento',async()=>{
+ const db=fixture();
+ const student=db.data.get('students/s');
+ student.documentos.cpf={status:'Pendente',submissionId:'sub2',fileName:'cpf.pdf',driveUrl:'https://drive.google.com/file/d/file2/view'};
+ const b={...body(db),status:'Reprovado',reason:'Ilegível'};
+ await assert.rejects(reviewDocument(db,b,master,{secret,request:async()=>{throw Error('rede');}}),{status:503});
+ const calls=[];
+ const result=await reviewDocument(db,{...b,status:'Aprovado',reconsider:true},master,{secret,request:remote(calls)});
+ assert.equal(result.document.status,'Aprovado');
+ assert.deepEqual(calls.map(({type,fileId,status})=>({type,fileId,status})),[{type:'rg_cnh',fileId:'file1',status:'Aprovado'}]);
+ assert.equal(db.data.get('students/s').documentos.cpf.status,'Pendente');
+ await assert.rejects(reviewDocument(db,{...b,reconsider:true},master,{secret,request:remote(calls)}),{status:409});
+});
+
+test('decisão recusada pelo Drive preserva a análise pendente original',async()=>{
+ const db=fixture(),initial={...body(db),status:'Reprovado',reason:'Ilegível'};
+ await assert.rejects(reviewDocument(db,initial,master,{secret,request:async()=>{throw Error('rede');}}),{status:503});
+ const request=async()=>({ok:true,json:async()=>({status:'erro',mensagem:'Documento já analisado em outra operação.'})});
+ await assert.rejects(reviewDocument(db,{...initial,status:'Aprovado',reconsider:true},master,{secret,request}),{status:503});
+ assert.deepEqual(db.data.get('students/s').documentos.rg_cnh.analysisPending,{status:'Reprovado',reason:'Ilegível'});
+});
