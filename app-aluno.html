@@ -2105,6 +2105,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
         }
 
         function documentoTexto(value){const n=document.createElement('span');n.textContent=String(value||'');return n.innerHTML;}
+        function linkDocumentoPortal(info){for(const value of [info?.driveUrl,info?.fileUrl]){try{const u=new URL(value);if(u.protocol!=='https:'||!['drive.google.com','docs.google.com'].includes(u.hostname)||u.username||u.password)continue;const id=u.pathname.match(/\/d\/([A-Za-z0-9_-]+)/)?.[1]||u.searchParams.get('id');if(!id||!/^[A-Za-z0-9_-]+$/.test(id))continue;const target=new URL('https://drive.google.com/file/d/'+id+'/view');const key=u.searchParams.get('resourcekey');if(key)target.searchParams.set('resourcekey',key);return target.href;}catch{}}return '';}
         function renderizarDocumentosObrigatorios() {
             const docList = document.getElementById('documents-list');
             const bannerInstrucoes = document.getElementById('docs-banner-msg');
@@ -2131,7 +2132,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                 const temArquivoEnviado = Boolean(docInfo && (docInfo.submissionId || docInfo.submittedAt || docInfo.driveUrl || docInfo.fileUrl || (docInfo.fileName && docInfo.fileName !== 'Documento em PDF')));
                 const status = ['Aprovado','Reprovado'].includes(docInfo?.status) ? docInfo.status : 'Pendente';
                 
-                const driveUrl = docInfo ? docInfo.driveUrl : '';
+                const driveUrl = linkDocumentoPortal(docInfo);
                 const fileName = docInfo && docInfo.fileName ? docInfo.fileName : 'Documento em PDF';
 
                 let statusBadge = `<span class="px-2 py-0.5 bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded text-[10px] font-bold">Não enviado</span>`;
@@ -2152,10 +2153,12 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                         </div>
                         ${status==='Reprovado'?`<p class="text-xs text-red-600 dark:text-red-400">Motivo: ${documentoTexto(docInfo.motivoReprovacao||'Solicite orientação à secretaria.')}</p>`:''}
                         ${driveUrl&&status!=='Reprovado' ? `<p class="text-[11px] text-emerald-600 truncate"><a href="${documentoTexto(driveUrl)}" target="_blank" rel="noopener noreferrer" class="underline font-semibold"><i class="fa-brands fa-google-drive"></i> ${documentoTexto(fileName)}</a></p>` : ''}
-                        <div class="flex items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
-                            <input type="file" id="file_doc_${tipo.id}" ${status==='Aprovado'||docInfo?.analysisPending?'disabled':''} accept="application/pdf" class="text-[10px] w-full border border-slate-200 dark:border-slate-700 p-1 rounded bg-slate-50 dark:bg-slate-800">
-                            <button onclick="enviarDocumentoPDFAluno('${tipo.id}')" ${status==='Aprovado'||docInfo?.analysisPending?'disabled':''} class="px-3 py-1.5 bg-blue-600 text-white rounded-xl text-xs font-bold shrink-0">Enviar PDF</button>
-                        </div>
+                        ${status==='Aprovado'?'':docInfo?.analysisPending?'<p class="text-xs text-blue-600 dark:text-blue-400 pt-1">Aguarde a conclusão da análise pela secretaria.</p>':`
+                        <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                            <input type="file" id="file_doc_${tipo.id}" aria-label="Selecionar PDF de ${tipo.label}" accept="application/pdf" class="text-[10px] min-w-0 flex-1 border border-slate-200 dark:border-slate-700 p-1 rounded bg-slate-50 dark:bg-slate-800">
+                            <button onclick="enviarDocumentoPDFAluno('${tipo.id}')" class="px-3 py-1.5 bg-blue-600 text-white rounded-xl text-xs font-bold shrink-0">${status==='Reprovado'?'Reenviar PDF':temArquivoEnviado?'Enviar nova versão':'Enviar PDF'}</button>
+                        </div>`}
+
                     </div>
                 `;
             });
