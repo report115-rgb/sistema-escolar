@@ -56,6 +56,31 @@ function atualizarFilaDocumentos(){
  if(alunoDocumentosNaTela&&!atual)renderizarDocumentosAlunoGestao('');
 }
 function linkSeguroDocumento(info){for(const value of [info?.driveUrl,info?.fileUrl]){if(typeof value!=='string'||!value)continue;try{const url=new URL(value);if(url.protocol==='https:'||url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname))return url.href;}catch{}}return '';}
+function criarRetomadaAnaliseDocumento(alunoId,tipoId,info,onComplete){
+ const pending=info?.analysisPending;
+ if(!['Aprovado','Reprovado'].includes(pending?.status))return null;
+ const section=document.createElement('div');
+ section.className='space-y-2 rounded-lg border border-slate-500 p-3';
+ const decision=document.createElement('p');
+ decision.className='text-xs font-semibold';
+ decision.textContent=pending.status==='Aprovado'?'Aprovação aguardando conclusão':'Reprovação aguardando conclusão';
+ section.append(decision);
+ if(pending.status==='Reprovado'&&pending.reason){
+  const reason=document.createElement('p');
+  reason.className='text-xs';
+  reason.textContent='Motivo registrado: '+pending.reason;
+  section.append(reason);
+ }
+ const resume=document.createElement('button');
+ resume.type='button';
+ resume.className='px-3 py-2 bg-blue-700 text-white rounded-lg text-xs font-semibold';
+ resume.textContent='Concluir '+(pending.status==='Aprovado'?'aprovação':'reprovação');
+ resume.onclick=async()=>{
+  if(await atualizarStatusDocumento(alunoId,tipoId,pending.status,pending.reason||''))onComplete?.();
+ };
+ section.append(resume);
+ return section;
+}
 function renderizarDocumentosAlunoGestao(alunoId){
  const container=document.getElementById('container-validacao-docs');if(!container)return;container.replaceChildren();alunoDocumentosNaTela=alunoId||'';const aluno=students.find(s=>s.id===alunoId);documentosFingerprintNaTela=JSON.stringify(aluno?.documentos||{});
  if(!aluno){container.textContent='Clique em Verificar documentação para analisar os arquivos enviados.';return;}
@@ -64,7 +89,9 @@ function renderizarDocumentosAlunoGestao(alunoId){
  const box=document.createElement('div');box.className='bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700 space-y-2';const header=document.createElement('p');header.className='font-semibold text-xs';header.textContent=tipo.label+' — '+status;box.append(header);
  if(url){const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.className='text-xs text-blue-600 dark:text-blue-400 underline';link.textContent='Abrir arquivo: '+(info.fileName||tipo.label);box.append(link);}else{const note=document.createElement('p');note.className='text-xs text-gray-500';note.textContent=enviado?'O envio não possui um link de arquivo válido. Solicite o reenvio ao aluno.':'Documento ainda não enviado.';box.append(note);}
  if(status==='Reprovado'){const reason=document.createElement('p');reason.className='text-xs text-red-600 dark:text-red-400';reason.textContent='Motivo da reprovação: '+(info.motivoReprovacao||'Não informado.');box.append(reason);}
- if(enviado&&status!=='Aprovado'&&status!=='Reprovado'&&podeRevisarDocumentos()){
+ const resume=podeRevisarDocumentos()&&criarRetomadaAnaliseDocumento(alunoId,tipo.id,info);
+ if(resume)box.append(resume);
+ else if(enviado&&status!=='Aprovado'&&status!=='Reprovado'&&podeRevisarDocumentos()){
   const actions=document.createElement('div');actions.className='flex gap-2 pt-2';const approve=document.createElement('button');approve.type='button';approve.textContent='Aprovar documento';approve.className='px-3 py-2 bg-emerald-600 text-white rounded text-xs';approve.disabled=!url;approve.onclick=()=>aprovarEEnviarParaGoogleDrive(alunoId,tipo.id);if(!url){approve.style.opacity='.5';approve.title='É necessário um arquivo acessível para aprovar.';}const reject=document.createElement('button');reject.type='button';reject.textContent='Reprovar';reject.className='px-3 py-2 bg-red-600 text-white rounded text-xs';reject.onclick=()=>toggleBoxReprovacao(tipo.id);actions.append(approve,reject);box.append(actions);
   const rejection=document.createElement('div');rejection.id='box_reprov_'+tipo.id;rejection.style.display=status==='Reprovado'?'block':'none';const label=document.createElement('label');label.className='block text-xs mt-2';label.textContent='Motivo da reprovação';label.htmlFor='motivo_'+tipo.id;const input=document.createElement('input');input.type='text';input.id='motivo_'+tipo.id;input.value=info?.analysisPending?.reason||info?.motivoReprovacao||'';input.className='w-full px-3 py-2 rounded border text-xs dark:bg-slate-800';input.maxLength=2000;const save=document.createElement('button');save.type='button';save.textContent='Salvar reprovação e motivo';save.className='px-3 py-2 bg-red-600 text-white rounded text-xs mt-2';save.onclick=()=>salvarReprovacaoDocumento(alunoId,tipo.id);rejection.append(label,input,save);box.append(rejection);
  }

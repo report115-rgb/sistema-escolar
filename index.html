@@ -6529,11 +6529,14 @@ async function salvarConfiguracaoProvaEJA(){const nome=document.getElementById('
                     linkArquivoHtml = `<a href="${portalTexto(driveUrl)}" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 underline font-semibold flex items-center gap-1"><i class="fa-brands fa-google-drive"></i> Arquivo no Drive: ${portalTexto(fileName)} (Abrir)</a>`;
                 }
 
+                const retomada = podeRevisarDocumentos() && criarRetomadaAnaliseDocumento(alunoId,tipo.id,docInfo,()=>renderizarDocumentosEJagestao(alunoId));
                 let botoesAcaoHtml = '';
                 if (status === 'Aprovado') {
                     botoesAcaoHtml = `<div class="text-xs text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1"><i class="fa-solid fa-circle-check"></i> Documento EJA validado e aprovado.</div>`;
                 } else if (status === 'Reprovado') {
                     botoesAcaoHtml = `<p class="text-xs text-red-600 dark:text-red-400">Reprovado: ${portalTexto(motivo||'Solicite o reenvio ao aluno.')}</p>`;
+                } else if (retomada) {
+                    botoesAcaoHtml = '';
                 } else if (!driveUrl) {
                     botoesAcaoHtml = `<span class="text-xs text-gray-400 italic">Aguardando o envio do documento pelo aluno da EJA.</span>`;
                 } else {
@@ -6549,7 +6552,7 @@ async function salvarConfiguracaoProvaEJA(){const nome=document.getElementById('
                     `;
                 }
 
-                container.innerHTML += `
+                container.insertAdjacentHTML('beforeend', `
                     <div class="bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700 space-y-2">
                         <div class="flex justify-between items-center">
                             <span class="font-bold text-xs text-emerald-600 dark:text-emerald-400">${tipo.label}</span>
@@ -6558,7 +6561,8 @@ async function salvarConfiguracaoProvaEJA(){const nome=document.getElementById('
                         <div class="text-xs py-1">${linkArquivoHtml}</div>
                         ${botoesAcaoHtml}
                     </div>
-                `;
+                `);
+                if (retomada) container.lastElementChild.append(retomada);
             });
         }
 
@@ -7102,7 +7106,7 @@ function escutarRegistrosPontoManual() {
 <script type="module" src="/assets/se7-collaborators.js?v=workforce-2"></script>
 <script src="/assets/se7-staff-session.js?v=1"></script>
 <script src="/assets/se7-version.js?v=versao-limpa-20261022"></script>
-<script src="/assets/se7-documents.js?v=drive-analise-modal"></script>
+<script src="/assets/se7-documents.js?v=retomar-analise"></script>
 <link rel="stylesheet" href="/assets/se7-template-editor.css?v=document-polo-2"><script src="/assets/se7-document-models.js"></script>
 <script src="/assets/se7-enrollment-contract.js?v=20261019-2"></script>
 <script src="/assets/se7-academic-documents.js?v=documentos-20261020-7"></script><script src="/assets/se7-template-editor.js?v=filtro-alunos-20261021-1"></script><script src="/assets/se7-diploma.js?v=inscricoes-organizadas-20261022"></script>
