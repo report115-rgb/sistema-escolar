@@ -85,6 +85,7 @@ async function open(id,key=false){
   for(const score of Object.values(result.scores||{})){
    const row=node('div');
    row.append(node('dt',score.name),node('dd',score.grade==null?'—':gradeFormat.format(score.grade)+' / 5'));
+   if(score.annulled)row.append(node('small',score.annulled+' questão anulada; nota calculada sobre '+score.total+' questões válidas.'));
    rows.append(row);
   }
   if(rows.childElementCount)disciplines.append(rows);
@@ -96,7 +97,7 @@ async function open(id,key=false){
     const box=node('section');
     box.className='se7-exam-card';
     box.append(node('strong',(i+1)+'. '+q.subjectName),node('p',q.text),
-     node('p','Resposta correta: '+String.fromCharCode(65+q.correct)+' — '+q.options[q.correct]));
+     node('p',q.annulled?'Questão anulada — pontos redistribuídos entre as questões válidas.':'Resposta correta: '+String.fromCharCode(65+q.correct)+' — '+q.options[q.correct]));
     body.append(box);
    });
   }else if(key)body.append(node('p','Gabarito indisponível neste período.'));
