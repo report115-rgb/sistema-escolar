@@ -369,7 +369,9 @@ const monthName=value=>{const match=/^(\d{4})-(\d{1,2})$/.exec(String(value));co
 async function point(mode='combined',target=null){if(!teacherId&&catalog.role==='master'){const t=catalog.teachers.find(t=>t.courseId);teacherId=t?.id||'';}const r=await SE7.api('exam-point',{teacherId}),d=target||modal('Frequência — '+r.teacher.fullname),months=[...new Set([...(mode==='payments'?[]:r.logs.map(l=>String(l.data||l.date).slice(0,7))),...(mode==='frequency'?[]:r.payments.map(p=>p.competencia))])].sort();if(target)d.replaceChildren(E('h2',mode==='payments'?'Meus pagamentos':'Minha frequência'),...(mode==='frequency'?[]:[E('p',r.teacher.fullname)]));if(mode==='frequency'){const info=E('div');info.className='se7-teacher-frequency-info';const course=catalog.courses.find(c=>c.id===r.teacher.courseId);for(const [name,value]of [['Nome completo',r.teacher.fullname],['Cargo',r.teacher.cargo],['Curso',course?.name],['Identificação',r.teacher.pin]]){const item=E('p');item.append(E('strong',name+': '),document.createTextNode(value||'Não informado'));info.append(item);}d.append(info);}if(!months.length)d.append(E('p',mode==='payments'?'Nenhum pagamento registrado.':mode==='frequency'?'Nenhum ponto registrado.':'Nenhum ponto ou pagamento registrado.'));for(const m of months){const box=E('details'),p=r.payments.find(p=>p.competencia===m);box.append(E('summary',monthName(m)+(mode==='frequency'?'':' — '+(p?.status==='pago'?'Pago':'Pagamento não registrado'))));if(p&&mode!=='frequency')box.append(E('p',(p.status==='pago'?'Pago':'Registro financeiro')+' • '+date(p.dataPagamento)+' • '+p.metodo+' • '+money(p.valorPagoCentavos)));if(p?.comprovante&&mode!=='frequency')box.append(button('Ver comprovante de pagamento',()=>SE7PayrollReceipt.open(p.id)));if(mode==='payments'){d.append(box);continue;}const table=E('table');table.className='se7-exam-table';const header=E('tr');['Data','Turno','Entrada','Saída','Carga horária'].forEach(t=>header.append(E('th',t)));table.append(header);for(const l of r.logs.filter(l=>String(l.data||l.date).startsWith(m)).sort((a,b)=>String(a.data||a.date).localeCompare(String(b.data||b.date))||String(a.entrada||'').localeCompare(String(b.entrada||'')))){const tr=E('tr');const toMin=x=>{const [h,m]=String(x||'').split(':').map(Number);return h*60+m;};const minutes=(toMin(l.saida)-toMin(l.entrada)+1440)%1440;for(const v of [date(l.data||l.date),l.turno,l.entrada,l.saida,Number.isFinite(minutes)?Math.floor(minutes/60)+'h '+String(minutes%60).padStart(2,'0')+'min':'—'])tr.append(E('td',v));table.append(tr);}box.append(table);d.append(box);}}
 async function progress(e){
  const [result,roster]=await Promise.all([SE7.api('exam-results',{examId:e.id}),SE7.api('exam-roster',{id:e.id})]);
- const corrected=new Set(result.results.map(item=>item.studentId));
+ const byStudent=new Map(result.results.map(item=>[item.studentId,item]));
+ const corrected=new Set(byStudent.keys());
+ const pendingReview=result.results.filter(item=>!item.confirmedReadAt);
  const complete=roster.students.filter(student=>corrected.has(student.id)).length;
  const total=roster.students.length;
  const dialog=modal('Correção da turma');
@@ -382,18 +384,21 @@ async function progress(e){
  identity.append(title,E('p',e.title),E('p',[e.className,e.poloName].filter(Boolean).join(' · ')));
  header.append(identity,close);
  const summary=E('dl');summary.className='se7-correction-summary';
- for(const [name,value] of [['Alunos',total],['Corrigidos',complete],['Pendentes',total-complete]]){
+ for(const [name,value] of [['Alunos',total],['Corrigidos',complete],['Pendentes',total-complete],['Conferência pendente',pendingReview.length]]){
   const item=E('div');item.append(E('dt',name),E('dd',String(value)));summary.append(item);
  }
  const body=E('div');body.className='se7-correction-body';
  body.append(summary);
+ if(pendingReview.length)body.append(E('p','Revise os cartões registrados antes da conferência obrigatória. Priorize os que apresentam marcações em branco, múltiplas ou duvidosas; leia novamente o cartão físico no corretor para revisar a nota.'));
  if(!total)body.append(E('p','Nenhum aluno encontrado nesta turma.'));
  else {
   const list=E('ul');list.className='se7-correction-list';
   for(const student of [...roster.students].sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'pt-BR'))){
    const row=E('li');
-   const done=corrected.has(student.id);
-   const state=E('span',done?'Corrigido':'Pendente');state.className='se7-assessment-badge '+(done?'is-ready':'is-pending');
+   const done=corrected.has(student.id),record=byStudent.get(student.id),needsReview=done&&!record.confirmedReadAt;
+   const ignored=new Set((record?.annulledQuestions||[]).map(q=>q.index));
+   const suspect=(record?.answers||[]).filter((a,i)=>!ignored.has(i)&&a.type!=='single').length;
+   const state=E('span',needsReview?(suspect?'Conferir ('+suspect+' marcações)':'Conferir registro anterior'):done?'Conferido':'Pendente');state.className='se7-assessment-badge '+(done&&!needsReview?'is-ready':'is-pending');
    row.append(E('span',student.name),state);list.append(row);
   }
   body.append(list);

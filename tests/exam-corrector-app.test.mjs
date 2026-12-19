@@ -13,6 +13,7 @@ test('corretor inicia uma câmera e exige confirmação mesmo quando a leitura �
   videoHeight=1414;
   constructor(textContent=''){this.textContent=textContent;}
   get childElementCount(){return this.children.length;}
+  add(option){this.children.push(option);}
   append(...children){this.children.push(...children);}
   replaceChildren(...children){this.children=children;}
   setAttribute(){}
@@ -46,7 +47,7 @@ test('corretor inicia uma câmera e exige confirmação mesmo quando a leitura �
  let wentBack=false;
  const storage=new Map([['se7-corrector-matriz-return',JSON.stringify({path:'/index.html',examId:'prova'})]]);
  const context={
-  File,URL,URLSearchParams,window:{},firebase:{auth:firebaseAuth},
+  File,URL,URLSearchParams,Option:class {constructor(text,value){this.text=text;this.value=value;}},window:{},firebase:{auth:firebaseAuth},
   sessionStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)},
   location:{origin:'https://se7.example',search:'?origem=matriz'},
   history:{length:2,back(){wentBack=true;}},
@@ -72,6 +73,7 @@ test('corretor inicia uma câmera e exige confirmação mesmo quando a leitura �
  assert.equal(cameraStops,1);
  assert.deepEqual(calls,['session','exam-scan-start','exam-scan-preview']);
  const area=getElementById('scanner').children[2];
+ const checkbox=area.children.find(node=>node.children[0]?.textContent?.startsWith('Conferi o cartão físico'));checkbox.children[1].checked=true;
  const panel=area.children.find(node=>node.children[0]?.textContent==='Nota de atividades em sala');
  panel.children[2].children[1].value='4,5';
  await area.children.find(node=>node.textContent==='Confirmar e registrar nota').onclick();

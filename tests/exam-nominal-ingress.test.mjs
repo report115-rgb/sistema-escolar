@@ -57,10 +57,10 @@ test('Direção autoriza as disciplinas cursadas, substitui cartão parcial e co
  const plan=await stageScan(db,{qr:'SE7:EXAM:1:'+version.token+':CARD',image:'data:image/jpeg;base64,ZmFrZQ==',
   answers:stored.questions.map(question=>({type:'single',choice:question.correct}))},secretaria);
  assert.deepEqual(plan.activitySubjects.map(subject=>subject.id),['sus','socorros']);
- await assert.rejects(commitScan(db,{planId:plan.planId,activityGrades:{sus:4}},secretaria),/cada disciplina/);
- await assert.rejects(commitScan(db,{planId:plan.planId,activityGrades:{sus:6,socorros:4}},secretaria),/entre 0 e 5/);
+ await assert.rejects(commitScan(db,{planId:plan.planId,confirmRead:true,activityGrades:{sus:4}},secretaria),/cada disciplina/);
+ await assert.rejects(commitScan(db,{planId:plan.planId,confirmRead:true,activityGrades:{sus:6,socorros:4}},secretaria),/entre 0 e 5/);
  assert.equal(db.data.get('students/s').grades,undefined);
- const result=await commitScan(db,{planId:plan.planId,activityGrades:{sus:'4,25',socorros:0}},secretaria);
+ const result=await commitScan(db,{planId:plan.planId,confirmRead:true,activityGrades:{sus:'4,25',socorros:0}},secretaria);
  assert.equal(result.scores.sus.grade,5);
  assert.equal(db.data.get('students/s').grades.sus.atividade,'4.25');
  assert.equal(db.data.get('students/s').grades.sus.final,'9.25');
@@ -76,7 +76,7 @@ test('Direção autoriza as disciplinas cursadas, substitui cartão parcial e co
  const second=await stageScan(db,{qr:'SE7:EXAM:1:'+version.token+':CARD',image:'data:image/jpeg;base64,YQ==',
   answers:stored.questions.map(()=>({type:'blank'}))},master);
  assert.equal(second.existing,true);
- await assert.rejects(commitScan(db,{planId:second.planId,replaceGrades:true,reason:'Segunda correção'},master),/permanente/);
+ await assert.rejects(commitScan(db,{planId:second.planId,confirmRead:true,review:Object.fromEntries(stored.questions.map((q,i)=>[i,{type:'blank'}])),replaceGrades:true,reason:'Segunda correção'},master),/permanente/);
  db.data.set('teachers/prof',{courseId:'c',fullname:'Docente'});
  db.data.set('courses/c',{subjects:[{id:'sus',name:'Legislação do SUS'}]});
  db.data.get('academicCalendars/sim').eventType='simulation';
@@ -88,6 +88,18 @@ test('Direção autoriza as disciplinas cursadas, substitui cartão parcial e co
  assert.equal(edited.grade.final,'8.5');
  assert.equal(edited.grade.examVersionId,version.id);
  assert.equal((await resultDetail(db,{id:version.id},owner)).image,image);
+ const reviewPlan=await stageScan(db,{qr:'SE7:EXAM:1:'+version.token+':CARD',image:'data:image/jpeg;base64,YQ==',answers:stored.questions.map(()=>({type:'blank'}))},secretaria);
+ assert.equal(reviewPlan.revisable,true);
+ const confirmed=Object.fromEntries(stored.questions.map((q,i)=>[i,{type:'single',choice:i===0?(q.correct+1)%5:q.correct}]));
+ const revised=await commitScan(db,{planId:reviewPlan.planId,confirmRead:true,review:confirmed,reviseExisting:true,replaceGrades:true,activityGrades:{},reason:'Conferência física das marcações'},secretaria);
+ assert.equal(revised.revised,true);
+ assert.equal(db.data.get('students/s').grades.sus.atividade,'3.5');
+ assert.equal(db.data.get('students/s').grades.sus.avaliacao,'2.5');
+ assert.equal(db.data.get('students/s').grades.sus.final,'6');
+ assert.equal((await resultDetail(db,{id:version.id},owner)).image,image);
+ const audit=[...db.data.entries()].find(([key])=>key.startsWith('se7ExamCorrectionAudit/'))?.[1];
+ assert.equal(audit.previous.scores.sus.grade,5);
+ assert.equal(audit.newScores.sus.grade,2.5);
 
 });
 
