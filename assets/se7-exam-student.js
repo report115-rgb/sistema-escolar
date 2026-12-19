@@ -50,12 +50,19 @@ function cardViewer(source){
  return section;
 }
 
+function technicalStudentId(){
+ const student=typeof alunoLogado==='undefined'?null:alunoLogado;
+ const panel=document.getElementById('se7-technical-notes');
+ if(!student?.id||student.portalMustChangePassword||!panel||panel.hidden)return '';
+ return panel.dataset.studentId===student.id&&panel.dataset.courseId===student.courseId?student.id:'';
+}
+
 async function open(id,key=false){
  try{
-  const requestedOwner=typeof alunoLogado==='undefined'?'':alunoLogado?.id;
+  const requestedOwner=technicalStudentId();
   if(!requestedOwner)return;
   const {result,image,questions}=await SE7.api('exam-result',{id});
-  if(requestedOwner!==alunoLogado?.id)return;
+  if(requestedOwner!==technicalStudentId())return;
   const dialog=node('dialog');
   dialog.className='se7-exam-dialog se7-result-dialog';
   dialog.dataset.se7SavedExam='true';
@@ -147,10 +154,10 @@ function renderPicker(){
  }
 }
 async function openPicker(){
- if(picker?.dialog.isConnected)return;
- if(typeof alunoLogado==='undefined'||!alunoLogado?.id)return;
- if(owner!==alunoLogado.id)await refresh(true);
- if(picker?.dialog.isConnected||owner!==alunoLogado?.id)return;
+ const id=technicalStudentId();
+ if(!id||picker?.dialog.isConnected)return;
+ if(owner!==id)await refresh(true);
+ if(picker?.dialog.isConnected||owner!==id||id!==technicalStudentId())return;
  const dialog=node('dialog');dialog.className='se7-exam-dialog se7-result-dialog se7-card-picker';dialog.dataset.se7SavedExam='true';
  const header=node('header'),title=node('h3','Cartões-resposta salvos');title.id='se7-card-picker-title';dialog.setAttribute('aria-labelledby',title.id);
  const close=node('button','Fechar');close.type='button';close.onclick=()=>dialog.close();header.append(title,close);
@@ -166,21 +173,21 @@ async function openPicker(){
  await refresh(true);
 }
 async function refresh(force=false){
- const id=typeof alunoLogado==='undefined'?'':alunoLogado?.id||'';
+ const id=technicalStudentId();
  if(id!==owner){
   owner=id;lastFetch=0;results=[];clearTimeout(expiryTimer);
   document.getElementById('se7-student-exam-keys')?.replaceChildren();updateSavedCount();
   document.querySelectorAll('dialog[data-se7-saved-exam], dialog[data-exam-key]').forEach(d=>d.close());
   if(inFlight){await inFlight;return refresh(force);}
  }
+ if(!id)return;
  if(inFlight)return inFlight;
  if(!force&&Date.now()-lastFetch<300000)return;
  inFlight=refreshNow().finally(()=>inFlight=null);return inFlight;
 }
 async function refreshNow(){
- if(typeof alunoLogado==='undefined'||!alunoLogado?.id||alunoLogado.portalMustChangePassword)return;
  try{
-  const id=owner,data=await SE7.api('exam-results');if(id!==owner||id!==alunoLogado?.id)return;
+  const id=owner,data=await SE7.api('exam-results');if(id!==owner||id!==technicalStudentId())return;
   results=Array.isArray(data.results)?data.results:[];lastFetch=Date.now();
   let cards=document.getElementById('se7-student-exam-keys');
   if(!cards){cards=node('section');cards.id='se7-student-exam-keys';document.getElementById('container-btn-carteirinha')?.after(cards);}
