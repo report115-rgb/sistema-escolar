@@ -7,7 +7,7 @@
  const cpf=v=>{const d=String(v||'').replace(/\D/g,'');return d.length===11?d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/,'$1.$2.$3-$4'):v||'—';};
  const phone=v=>{let d=String(v||'').replace(/\D/g,'');if(d.length>11&&d.startsWith('55'))d=d.slice(2);return d.length===11?d.replace(/(\d{2})(\d{5})(\d{4})/,'($1) $2-$3'):d.length===10?d.replace(/(\d{2})(\d{4})(\d{4})/,'($1) $2-$3'):v||'—';};
  function fields(list){const grid=el('dl');grid.className='se7-sheet-fields';for(const [name,value]of list){const box=el('div');box.append(el('dt',name),el('dd',value||'—'));grid.append(box);}return grid;}
- function table(head,rows,empty){if(!rows.length)return el('p',empty);const t=el('table'),h=el('thead'),tr=el('tr');for(const c of head)tr.append(el('th',c));h.append(tr);t.append(h);const body=el('tbody');for(const row of rows){const r=el('tr');for(const c of row)r.append(el('td',c));body.append(r);}t.append(body);return t;}
+ function table(head,rows,empty){if(!rows.length)return el('p',empty);const t=el('table'),h=el('thead'),tr=el('tr');for(const c of head)tr.append(el('th',c));h.append(tr);t.append(h);const body=el('tbody');for(const row of rows){const r=el('tr');for(const c of row){const cell=el('td');if(c instanceof Node)cell.append(c);else cell.textContent=String(c??'—');r.append(cell);}body.append(r);}t.append(body);return t;}
  const dialog=el('dialog');dialog.id='se7-student-sheet';dialog.className='se7-student-sheet';dialog.setAttribute('aria-labelledby','se7-sheet-title');
  const header=el('header'),title=el('h2');title.id='se7-sheet-title';const close=el('button','Fechar');close.type='button';close.onclick=()=>dialog.close();header.append(title,close);const subtitle=el('p','Ficha de consulta — somente visualização'),nav=el('nav'),content=el('section');content.setAttribute('aria-live','polite');dialog.append(header,subtitle,nav,content);
  dialog.addEventListener('close',()=>{sequence++;current=null;content.replaceChildren();if(scrollLock){document.documentElement.style.overflow=scrollLock.html;document.body.style.overflow=scrollLock.body;scrollLock=null;}});
@@ -47,7 +47,43 @@
    node.append(el('h3','Disciplinas previstas a partir do ingresso'),table(['Início do aluno','Disciplina','Semestre','Ingresso'],(p.planned||[]).map(g=>[br(g.entryDate||g.firstDate),g.subject,g.semester||'—',g.missedDates?.length?'A partir da 2ª aula':'A partir da 1ª aula']),'Nenhuma nova disciplina futura encontrada. Confira o calendário da turma.'));
   }
   if(tab==='finance'){try{if(!state.financePromise)state.financePromise=window.SE7Polos?.finance(s.id,true);await state.financePromise;}catch(e){state.financePromise=null;if(current===state)content.replaceChildren(el('p','Não foi possível consultar as mensalidades. Feche e tente novamente.'));return;}if(current!==state||nav.querySelector('[data-tab=finance]')?.getAttribute('aria-pressed')!=='true')return;const invoices=financeLogs.filter(f=>(f.studentId||f.alunoId)===s.id).sort((a,b)=>SE7Finance.compare(a,b));node=table(['Mensalidade','Vencimento','Situação'],invoices.map(f=>[f.description||f.descricao||'Mensalidade',br(f.date||f.vencimento||f.dueDate),/pago|quitad|paid|confirmed|received/i.test(String(f.status))?'Pago':f.status||'Pendente']),'Nenhuma mensalidade registrada.');}
-  if(tab==='grades'){const subjects=course?.subjects||[],rows=[];for(const [id,g]of Object.entries(s.grades||{})){if(!g||typeof g!=='object')continue;const values=['final','atividade','avaliacao'].filter(k=>SE7GradeFormat.numeric(g[k])!==null);if(!values.length)continue;const name=subjects.find(x=>String(x.id)===id)?.name||g.subject||g.disciplina||'Disciplina '+id;const final=values.includes('final')?g.final:values.reduce((sum,k)=>sum+SE7GradeFormat.numeric(g[k]),0);rows.push([name,SE7GradeFormat.format(final)]);}for(const sub of subjects){const outcome=window.SE7AttendanceRules?.attendanceRule(s,sub.name,academicCalendars);if(outcome?.failed){const existing=rows.find(r=>r[0]===sub.name);if(existing)existing[1]='Reprovado por falta';else rows.push([sub.name,'Reprovado por falta']);}}rows.sort((a,b)=>a[0].localeCompare(b[0],'pt-BR'));node=table(['Disciplina','Nota'],rows,'Nenhuma disciplina com nota registrada.');}
+  if(tab==='grades'){
+   const subjects=course?.subjects||[],rules=window.SE7AttendanceRules;
+   const grades=new Map(Object.entries(s.grades||{}));
+   const courseSubjects=new Map(subjects.map(sub=>[String(sub.id),sub]));
+   for(const sub of subjects){
+    if(!grades.has(String(sub.id))&&!grades.has(sub.name))grades.set(String(sub.id),null);
+   }
+   let authorizations={};
+   if(rules){
+    content.replaceChildren(el('p','Consultando notas e frequência…'));
+    authorizations=await rules.loadGradeAuthorizations(s,subjects,academicCalendars);
+    if(current!==state||nav.querySelector('[data-tab=grades]')?.getAttribute('aria-pressed')!=='true')return;
+   }
+   const rows=[];
+   const technical=/t[eé]cnico/i.test(course?.nivel||'')||/\bt[eé]cnic[oa]\b/i.test(course?.name||'');
+   for(const [id,g] of grades){
+    const sub=courseSubjects.get(id)||subjects.find(subject=>subject.name===id);
+    const name=sub?.name||g?.subject||g?.disciplina||'Disciplina '+id;
+    const final=rules?rules.gradeFinalValue(g):SE7GradeFormat.numeric(g?.final);
+    const exam=SE7GradeFormat.numeric(g?.avaliacao);
+    const activity=SE7GradeFormat.numeric(g?.atividade);
+    const outcome=sub&&rules?.gradeAttendanceOutcome(s,name,academicCalendars,g,authorizations?.[id],
+     technical||g?.examVersionId?final:null,authorizations===null);
+    if(final===null&&exam===null&&activity===null&&!outcome)continue;
+    const details=el('div');
+    if(final!==null)details.append(el('strong',SE7GradeFormat.format(final)));
+    else if(exam!==null)details.append(el('strong','Prova: '+SE7GradeFormat.format(g.avaliacao)+' / 5'));
+    else if(activity!==null)details.append(el('strong','Atividade: '+SE7GradeFormat.format(g.atividade)+' / 5'));
+    if(outcome){
+     details.append(el('div',outcome.label));
+     if(outcome.frequency)details.append(el('small','Pendência: faltas ('+outcome.frequency.absent+'/'+outcome.frequency.total+' aulas).'));
+    }
+    rows.push([name,details]);
+   }
+   rows.sort((a,b)=>a[0].localeCompare(b[0],'pt-BR'));
+   node=table(['Disciplina','Nota e situação'],rows,'Nenhuma disciplina com nota ou situação de frequência registrada.');
+  }
   if(tab==='attendance'){
    const request=sequence;content.replaceChildren(el('p','Consultando frequência…'));
    try{if(!state.attendancePromise)state.attendancePromise=db.collection('attendance').where('studentId','==',s.id).get().then(snap=>snap.docs.map(d=>d.data())).catch(e=>{state.attendancePromise=null;throw e;});const totem=await state.attendancePromise;if(current!==state||sequence!==request||nav.querySelector('[data-tab="attendance"]')?.getAttribute('aria-pressed')!=='true')return;

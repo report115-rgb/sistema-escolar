@@ -326,7 +326,7 @@ html:not(.se7-natal) .se7-natal-brand{display:contents}
 <link rel="stylesheet" href="assets/se7-eja.css?v=pagamento-matricula-2"><script defer src="assets/se7-eja-student.js?v=promocao-boleto-20261219"></script><link rel="stylesheet" href="/assets/se7-ambient.css">
 <script src="/assets/se7-subject-kind.js?v=1"></script>
 <script src="/assets/se7-lesson-realization.js?v=1"></script>
-<script type="module" src="/assets/se7-attendance-rules.js?v=1"></script>
+<script type="module" src="/assets/se7-attendance-rules.js?v=nota-pendencia-faltas"></script>
 <link rel="stylesheet" href="/assets/se7-navigation.css?v=1">
 <style>
 .student-finance-sections{display:grid;gap:10px}.student-finance-section{border:1px solid #cbddec;border-radius:14px;background:#fff;color:#17314c;overflow:hidden}.dark .student-finance-section{background:#0b213a;border-color:#254765;color:#e5f0fb}.student-finance-section summary{display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none;padding:15px 16px;font-size:13px;font-weight:700;cursor:pointer;transition:background-color .16s,color .16s}.student-finance-section summary::-webkit-details-marker{display:none}.student-finance-section summary span{font-size:20px;line-height:1;transition:transform .2s}.student-finance-section[open] summary span{transform:rotate(180deg)}.student-finance-section[open] summary{border-bottom:1px solid #7896b333}.student-finance-section summary:focus-visible{outline:2px solid #38bdf8;outline-offset:-3px}.student-finance-section-body{padding:14px 16px;min-height:34px}@media(hover:hover){.student-finance-section summary:hover{background:#0e2a49;color:#fff}}@media(prefers-reduced-motion:reduce){.student-finance-section summary,.student-finance-section summary span{transition:none}}
@@ -2339,13 +2339,13 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
 
                                 const ativ = SE7GradeFormat.format(notasDoAluno?.atividade,'-');
                                 const aval = SE7GradeFormat.format(notasDoAluno?.avaliacao,'-');
-                                const notaFinal = SE7GradeFormat.numeric(notasDoAluno?.final);
+                                const notaFinal = window.SE7AttendanceRules ? SE7AttendanceRules.gradeFinalValue(notasDoAluno) : SE7GradeFormat.numeric(notasDoAluno?.final);
 
                                 let badgeStatus = `<span class="px-2 py-0.5 bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300 font-bold rounded text-[10px]">Cursando</span>`;
                                 if (notaFinal !== null) {
                                     const numFinal = parseFloat(notaFinal);
                                     const corNota = numFinal >= 7.0 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300';
-                                    badgeStatus = `<span class="px-2.5 py-1 ${corNota} font-bold rounded-lg text-xs">Final: ${SE7GradeFormat.format(notasDoAluno.final)}</span>`;
+                                    badgeStatus = `<span class="px-2.5 py-1 ${corNota} font-bold rounded-lg text-xs">Final: ${SE7GradeFormat.format(notaFinal)}</span>`;
                                 }
 
                                 gradesList.innerHTML += `
