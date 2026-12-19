@@ -35,7 +35,7 @@
     <script src="/assets/vendor/firebase-app-compat.js"></script>
     <script src="/assets/vendor/firebase-firestore-compat.js"></script>
 <script src="/assets/vendor/firebase-auth-compat.js"></script>
-<script src="/assets/se7-grade-format.js?v=20261219"></script><script src="/assets/se7-auth.js?v=portal-negociacao-6"></script>
+<script src="/assets/se7-grade-format.js?v=20261219"></script><script type="module" src="/assets/se7-student-address.js?v=20261219"></script><script src="/assets/se7-auth.js?v=portal-negociacao-6"></script>
 <script src="/assets/se7-drive-upload.js?v=1"></script>
 <script src="/assets/se7-portal-admin.js?v=portal-negociacao-6"></script>
 <script src="/assets/se7-portal-preview.js"></script>
@@ -1682,7 +1682,7 @@ let cancelarIdentidadeAluno = null;
             try {
                 const randomNum = Math.floor(10000 + Math.random() * 90000);
                 const novaMatriculaCodigo = `MAT-2026-${randomNum}`;
-                const enderecoCompleto = `${rua}, nº ${numero}, ${bairro} - ${cidade}/${estado} (CEP: ${cep})`;
+                const enderecoFields = SE7StudentAddress.fields({cep,street:rua,number:numero,district:bairro,city:cidade,state:estado});
 
                 const novoAlunoData = {
                     code: novaMatriculaCodigo,
@@ -1696,14 +1696,7 @@ let cancelarIdentidadeAluno = null;
                     whatsapp: whatsapp,
                     whatsappOptIn: document.getElementById('mat-whatsapp-opt-in').checked,
                     email: email,
-                    address: enderecoCompleto,
-                    endereco: enderecoCompleto,
-                    cep: cep,
-                    street: rua,
-                    number: numero,
-                    neighborhood: bairro,
-                    city: cidade,
-                    state: estado,
+                    ...enderecoFields,
                     poloId:poloField.required?poloField.value:'',courseId,
                     ...(isModular?{ejaDurationMonths}:{}),
                     ...(singleExam?{enrollmentSource,consultantId}:{}),

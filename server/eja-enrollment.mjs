@@ -1,3 +1,4 @@
+import {studentAddressPatch} from '../assets/se7-student-address.js';
 import {acceptsNewStudents} from '../assets/se7-class-format.js';
 import {planEntry} from '../assets/se7-ingress-policy.js';
 import {assertStudent} from './polos.mjs';
@@ -141,7 +142,7 @@ export async function saveEjaEnrollment(db, body, user) {
                 previous: priorTransition ? {status: priorTransition.status, createdAt: priorTransition.createdAt} : null
             });
         }
-        const enrollment = {...data, classId: chosen.id};
+        const enrollment = {...data, ...studentAddressPatch(input,old||{}), classId: chosen.id};
         if (editing) {
             tx.update(ref, enrollment);
         } else {

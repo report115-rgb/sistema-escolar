@@ -30,7 +30,7 @@
     <script src="/assets/vendor/firebase-app-compat.js"></script>
     <script src="/assets/vendor/firebase-firestore-compat.js"></script>
 <script src="/assets/vendor/firebase-auth-compat.js"></script>
-<script src="/assets/se7-grade-format.js?v=20261219"></script><script src="/assets/se7-auth.js?v=perfis-2"></script>
+<script src="/assets/se7-grade-format.js?v=20261219"></script><script type="module" src="/assets/se7-student-address.js?v=20261219"></script><script src="/assets/se7-auth.js?v=perfis-2"></script>
 <script src="/assets/se7-drive-upload.js?v=1"></script>
 <script src="/assets/se7-portal-admin.js?v=portal-negociacao-6"></script>
 <script src="/assets/se7-portal-preview.js"></script>
@@ -1031,11 +1031,7 @@ document.querySelectorAll('[data-ficha-aba]').forEach(function(btn){btn.setAttri
 const corpo=document.getElementById('se7-eja-ficha-corpo');
 corpo.scrollTop=0;
 if(aba==='dados'){
-const logradouro=aluno.logradouro||aluno.endereco||aluno.street||aluno.address||'';
-const numero=aluno.numero||aluno.number||'';
-const bairro=aluno.bairro||aluno.neighborhood||'';
-const cidade=aluno.cidade||aluno.city||'';
-const estado=aluno.estado||aluno.state||'';
+const {street:logradouro,number:numero,district:bairro,city:cidade,state:estado}=SE7StudentAddress.resolve(aluno);
 
 const nascimento=aluno.dob||aluno.birthDate;
 const dataBR=dataEjaBR(nascimento);
@@ -5145,6 +5141,7 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
         classId
     };
 
+    Object.assign(studentData,SE7StudentAddress.fields(SE7StudentAddress.resolve(studentData)));
     const modularMonths=Number(document.getElementById('student-eja-modular-duration')?.value||0);if(selectedCourse?.ejaMode==='modular'&&[3,6,9].includes(modularMonths))studentData.ejaModularDurationMonths=modularMonths;
     async function salvarMatriculaEja(transfer = false, previousCourseId = '') {
         const saved = await SE7.api('eja-enrollment-save', {student:studentData,studentId:editId||undefined,previousCourseId,transfer});
@@ -5293,12 +5290,13 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
     document.getElementById('emailAluno').value = aluno.email || '';
     document.getElementById('rgAluno').value = aluno.rg || '';
     document.getElementById('cpfAluno').value = aluno.cpf || '';
-    document.getElementById('cepAluno').value = aluno.cep || '';
-    document.getElementById('enderecoAluno').value = aluno.endereco || '';
-    document.getElementById('numeroAluno').value = aluno.numero || '';
-    document.getElementById('bairroAluno').value = aluno.bairro || '';
-    document.getElementById('cidadeAluno').value = aluno.cidade || '';
-    document.getElementById('estadoAluno').value = aluno.estado || '';
+    const editAddress=SE7StudentAddress.resolve(aluno);
+    document.getElementById('cepAluno').value = editAddress.cep;
+    document.getElementById('enderecoAluno').value = editAddress.street;
+    document.getElementById('numeroAluno').value = editAddress.number;
+    document.getElementById('bairroAluno').value = editAddress.district;
+    document.getElementById('cidadeAluno').value = editAddress.city;
+    document.getElementById('estadoAluno').value = editAddress.state;
     document.getElementById('input-student-course').value = aluno.courseId || '';
     
     filterTurmasByCourse();
@@ -5898,7 +5896,7 @@ function renderFinanceStudentSelect(){const select=document.getElementById('fin-
             document.getElementById('portal-aluno-rg').textContent = aluno.rg;
             document.getElementById('portal-aluno-email').textContent = aluno.email;
             document.getElementById('portal-aluno-tel').textContent = aluno.whatsapp;
-            document.getElementById('portal-aluno-endereco').textContent = `${aluno.endereco}, ${aluno.numero} - ${aluno.bairro}, ${aluno.cidade}/${aluno.estado}`;
+            document.getElementById('portal-aluno-endereco').textContent = SE7StudentAddress.fields(SE7StudentAddress.resolve(aluno)).address;
             
             const curso = courses.find(c => c.id == aluno.courseId);
             const turma = classes.find(c => c.id == aluno.classId);
@@ -7029,7 +7027,7 @@ function escutarRegistrosPontoManual() {
 <script src="/assets/se7-academic-documents.js?v=documentos-20261020-7"></script><script src="/assets/se7-template-editor.js?v=filtro-alunos-20261021-1"></script><script src="/assets/se7-diploma.js?v=inscricoes-organizadas-20261022"></script>
 <link rel="stylesheet" href="/assets/se7-exams.css?v=avisos-impressao">
 <script src="/assets/vendor/pdf-lib.min.js"></script><script src="/assets/vendor/fontkit.umd.min.js"></script><script src="/assets/vendor/jsQR.js"></script><script src="/assets/vendor/qrcode.js"></script><script src="/assets/se7-exam-omr.js"></script><script src="/assets/se7-exam-pdf.js?v=paginacao-2"></script><script src="/assets/se7-exam-calendar.js?v=semestre-atividade" type="module"></script><script src="/assets/se7-material-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-materials.js?v=nav-selection-6"></script><script src="/assets/se7-exams.js?v=conferencia-revisao-20261219"></script>
-<link rel="stylesheet" href="/assets/se7-student-sheet.css?v=senha-laranja-2"><script src="/assets/se7-student-sheet.js?v=notas-sem-zeros-20261219"></script>
+<link rel="stylesheet" href="/assets/se7-student-sheet.css?v=senha-laranja-2"><script src="/assets/se7-student-sheet.js?v=endereco-unificado-20261219"></script>
 <script src="/assets/se7-academic-entry.js?v=lancar-notas"></script>
 <script src="/assets/se7-academic-register.js?v=lancar-notas"></script>
 <script src="/assets/se7-enrollment-auto.js"></script>
