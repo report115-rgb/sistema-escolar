@@ -1,5 +1,5 @@
 import {saveGradeWithEmail} from '../server/email.mjs';
-import test from 'node:test';import assert from 'node:assert/strict';import {nominalQuestions,printVersion,score,scanStart,dispatch,stageScan,commitScan,resultDetail} from '../server/exams.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {nominalQuestions,printVersion,score,scanStart,dispatch,stageScan,commitScan,resultDetail,results} from '../server/exams.mjs';
 const qs=['sus','socorros'].flatMap(id=>[1,2].map(n=>({id:id+n,subjectId:id,subjectName:id==='sus'?'Legislação do SUS':'Primeiros Socorros',text:id+n,options:['a','b','c','d','e'],correct:0,fixed:false})));
 const exam={id:'e',state:'final',revision:1,kind:'simulation',poloId:'p',courseId:'c',classId:'g',eventId:'sim',eventDate:'2026-12-19',semester:'2026/2',title:'Simulado',questions:qs};
 const lesson=(subject,dates)=>({poloId:'p',classId:'g',courseId:'c',semestre:'2026.2',eventType:'lesson',subject,dates});
@@ -96,10 +96,12 @@ test('Direção autoriza as disciplinas cursadas, substitui cartão parcial e co
  assert.equal(db.data.get('students/s').grades.sus.atividade,'3.5');
  assert.equal(db.data.get('students/s').grades.sus.avaliacao,'2.5');
  assert.equal(db.data.get('students/s').grades.sus.final,'6');
- assert.equal((await resultDetail(db,{id:version.id},owner)).image,image);
+ assert.equal((await resultDetail(db,{id:version.id},owner)).image,'data:image/jpeg;base64,YQ==');
+ assert.equal((await results(db,owner)).results.length,1);
  const audit=[...db.data.entries()].find(([key])=>key.startsWith('se7ExamCorrectionAudit/'))?.[1];
  assert.equal(audit.previous.scores.sus.grade,5);
  assert.equal(audit.newScores.sus.grade,2.5);
+ assert.equal(db.data.get('se7ExamCorrectionAuditImages/'+audit.previousImageId).image,image);
 
 });
 
@@ -157,4 +159,23 @@ test('primeira emissão, bloqueio legado e reimpressão única autorizada pelo M
  assert.equal(reprint.version.token,first.version.token);
  assert.equal((await dispatch(db,null,rosterRequest,secretaria)).students[0].reprintAllowed,false);
  await assert.rejects(dispatch(db,null,printRequest,secretaria),{status:403});
+});
+
+test('releitura substitui imagem e resultado do portal sem duplicar cartão',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-19T11:00:00Z')});
+ const db=fixture(),u={role:'master',uid:'m'},owner={role:'aluno',studentId:'s'};
+ const {version}=await printVersion(db,{examId:'e',studentId:'s'},u);
+ const v=db.data.get('se7ExamVersions/'+version.id);
+ const qr='SE7:EXAM:1:'+version.token+':CARD',oldImage='data:image/jpeg;base64,YQ==',newImage='data:image/jpeg;base64,Yg==';
+ const marks=v.questions.map(()=>({type:'blank'})),review=Object.fromEntries(marks.map((m,i)=>[i,m]));
+ const first=await stageScan(db,{qr,image:oldImage,answers:marks},u);
+ await commitScan(db,{planId:first.planId,review,confirmRead:true,activityGrades:{socorros:4}},u);
+ const next=await stageScan(db,{qr,image:newImage,answers:marks},u);
+ const corrected=Object.fromEntries(v.questions.map((q,i)=>[i,{type:'single',choice:q.correct}]));
+ await commitScan(db,{planId:next.planId,review:corrected,confirmRead:true,reviseExisting:true,replaceGrades:true,reason:'Conferência física',activityGrades:{}},u);
+ assert.equal((await resultDetail(db,{id:version.id},owner)).image,newImage);
+ assert.equal((await results(db,owner)).results.length,1);
+ assert.equal(db.data.get('students/s').grades.socorros.final,'9');
+ const audit=[...db.data.entries()].find(([key])=>key.startsWith('se7ExamCorrectionAudit/'))?.[1];
+ assert.equal(db.data.get('se7ExamCorrectionAuditImages/'+audit.previousImageId).image,oldImage);
 });
