@@ -394,7 +394,15 @@ test('PDF de boleto usa a cobrança existente e fica restrito à indicação',as
   if(previous[index]===undefined)delete process.env[key];else process.env[key]=previous[index];
  }));
  Object.assign(process.env,{ASAAS_ENABLED:'true',ASAAS_API_KEY:'chave-ficticia',VERCEL_ENV:'production'});
+ const pdf='%PDF-1.7\nBoleto de teste\n%%EOF';
+ let pdfResponse=()=>new Response(pdf,{headers:{'content-type':'application/pdf'}});
  const fetch=t.mock.method(globalThis,'fetch',async (request,options)=>{
+  if(request instanceof URL){
+   assert.equal(request.href,url);
+   assert.equal(options.redirect,'manual');
+   assert.equal(options.headers.access_token,undefined);
+   return pdfResponse();
+  }
   assert.equal(request,'https://api.asaas.com/v3/payments/'+paymentId);
   assert.equal(options.method,'GET');
   return Response.json(payment);
@@ -412,6 +420,18 @@ test('PDF de boleto usa a cobrança existente e fica restrito à indicação',as
  assert.equal(fetch.mock.callCount(),0);
  assert.deepEqual(await download(),{bankSlipUrl:url});
  assert.deepEqual(await preview(masterUser),{bankSlipUrl:url});
+ const fileInput={...input,format:'pdf'};
+ const expectedFile={name:'boleto-eja-parcela-1.pdf',base64:Buffer.from(pdf).toString('base64')};
+ assert.deepEqual(await download(consultant,fileInput),expectedFile);
+ assert.deepEqual(await consultantPreview(db,{...fileInput,operation:'boleto-get',consultantId:consultant.uid},masterUser),expectedFile);
+ const completedRequests=fetch.mock.callCount();
+ await assert.rejects(download(other,fileInput),{status:404});
+ assert.equal(fetch.mock.callCount(),completedRequests);
+ pdfResponse=()=>Response.redirect('https://example.test/fora-do-asaas');
+ await assert.rejects(download(consultant,fileInput),{status:502});
+ assert.equal(fetch.mock.callCount(),completedRequests+2);
+ pdfResponse=()=>new Response('<html>Não é o PDF</html>');
+ await assert.rejects(download(consultant,fileInput),{status:502});
  const original=payment;
  for(const change of [{status:'RECEIVED'},{deleted:true},{billingType:'PIX'},
   {customer:'outro_cliente'},{value:751},{dueDate:'2026-12-21'},

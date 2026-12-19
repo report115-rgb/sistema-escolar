@@ -162,6 +162,47 @@ function openBoletoInvoice(invoice,studentId,term){
   ['PENDENTE','VENCIDO'].includes(invoice.status)&&openAsaasStatuses.has(invoice.asaasStatus);
 }
 
+async function boletoPdf(bankSlipUrl,term){
+ const maxBytes=2*1024*1024; // O PDF em base64 precisa caber na resposta JSON da Vercel.
+ const unavailable=()=>fail(502,'Não foi possível preparar o PDF do Asaas. Tente novamente.');
+ const signal=AbortSignal.timeout(12000);
+ let url=new URL(bankSlipUrl);
+ try{
+  for(let redirects=0;redirects<=3;redirects++){
+   if(url.protocol!=='https:'||url.port||url.username||url.password||
+      !(url.hostname==='asaas.com'||url.hostname.endsWith('.asaas.com')))return unavailable();
+   const response=await fetch(url,{headers:{Accept:'application/pdf'},redirect:'manual',signal});
+   if([301,302,303,307,308].includes(response.status)){
+    const location=response.headers.get('location');
+    await response.body?.cancel();
+    if(!location)return unavailable();
+    url=new URL(location,url);
+    continue;
+   }
+   if(!response.ok||!response.body||Number(response.headers.get('content-length'))>maxBytes){
+    await response.body?.cancel();
+    return unavailable();
+   }
+   const reader=response.body.getReader(),chunks=[];
+   let size=0;
+   for(;;){
+    const {done,value}=await reader.read();
+    if(done)break;
+    size+=value.byteLength;
+    if(size>maxBytes){
+     await reader.cancel();
+     return unavailable();
+    }
+    chunks.push(value);
+   }
+   const pdf=Buffer.concat(chunks,size);
+   if(pdf.subarray(0,5).toString('ascii')!=='%PDF-')return unavailable();
+   return {base64:pdf.toString('base64'),name:'boleto-eja-parcela-'+term+'.pdf'};
+  }
+ }catch{return unavailable();}
+ return unavailable();
+}
+
 async function consultantBoleto(db,b,u){
  if(u.role!=='consultor')fail(403,'Acesso exclusivo do consultor.');
  const studentId=validId(b.studentId),term=b.term;
@@ -195,7 +236,7 @@ async function consultantBoleto(db,b,u){
  }
  const {bankSlipUrl}=paymentSummary(payment);
  if(!bankSlipUrl)fail(409,'O Asaas ainda não disponibilizou o PDF deste boleto.');
- return {bankSlipUrl};
+ return b.format==='pdf'?boletoPdf(bankSlipUrl,term):{bankSlipUrl};
 }
 
 async function referralDashboardView(db,doc){

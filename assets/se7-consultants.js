@@ -338,26 +338,61 @@
   header.className='consultant-artwork-toolbar';
   header.append(element('h3','Boletos da matrícula'),action('Fechar',()=>dialog.close()));
   dialog.append(header,element('p',row.name));
+  const downloadUrls=[];
   for(const boleto of row.boletos){
    const section=element('section');
    const term=element('strong',boleto.term+'ª parcela');
    const details=element('p',money(boleto.amountCents)+' · Vencimento '+compactDate(boleto.dueDate));
    const status=element('p');
    status.setAttribute('role','status');
-   const button=action('Consultar PDF',control=>busy(control,status,async()=>{
-    const {bankSlipUrl}=await operation('boleto-get',{studentId:row.id,term:boleto.term});
-    const link=element('a','Abrir PDF do boleto');
-    link.className='consultant-button';
-    link.href=bankSlipUrl;
-    link.target='_blank';
-    link.rel='noopener noreferrer';
-    control.replaceWith(link);
-    if(dialog.open)link.focus();
-   }));
+   const button=action('Verificar e compartilhar PDF',async control=>{
+    if(control.disabled)return;
+    control.disabled=true;
+    status.textContent='Verificando a parcela e preparando o PDF…';
+    try{
+     const {base64,name}=await operation('boleto-get',{studentId:row.id,term:boleto.term,format:'pdf'});
+     if(!dialog.open)return;
+     const bytes=Uint8Array.from(atob(base64),character=>character.charCodeAt(0));
+     const file=new File([bytes],name,{type:'application/pdf'});
+     const download=element('a','Baixar PDF');
+     download.className='consultant-button';
+     download.href=URL.createObjectURL(file);
+     download.download=file.name;
+     downloadUrls.push(download.href);
+
+     const controls=element('div');
+     controls.className='consultant-payout-actions';
+     const payload={files:[file]};
+     if(navigator.share&&navigator.canShare?.(payload)){
+      const sharePdf=async()=>{
+       try{await navigator.share(payload);}
+       catch(error){
+        if(error.name!=='AbortError')status.textContent='Use Baixar PDF para anexar o arquivo no WhatsApp.';
+       }
+      };
+      const share=action('Compartilhar PDF',()=>sharePdf());
+      controls.append(share,download);
+      control.replaceWith(controls);
+      status.textContent='Escolha o WhatsApp para enviar o PDF como anexo.';
+      share.focus();
+      // A consulta pode levar mais tempo que a ativação do toque original.
+      if(navigator.userActivation?.isActive)void sharePdf();
+     }else{
+      controls.append(download);
+      control.replaceWith(controls);
+      status.textContent='Baixe o PDF e anexe o arquivo no WhatsApp.';
+      download.focus();
+     }
+    }catch(error){status.textContent=error.message;}
+    finally{control.disabled=false;}
+   });
    section.append(term,details,button,status);
    dialog.append(section);
   }
-  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  dialog.addEventListener('close',()=>{
+   downloadUrls.forEach(url=>URL.revokeObjectURL(url));
+   dialog.remove();
+  },{once:true});
   document.body.append(dialog);
   dialog.showModal();
  }
