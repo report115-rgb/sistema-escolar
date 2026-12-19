@@ -368,3 +368,67 @@ test('registra data e comprovante no repasse e restringe download ao titular e �
  assert.deepEqual(await call(db,financeUser,'payout-receipt-get',{id}),file);
  await assert.rejects(call(db,other,'payout-receipt-get',{id}),{status:404});
 });
+
+test('PDF de boleto usa a cobrança existente e fica restrito à indicação',async t=>{
+ const db=await setup();
+ const studentId='student-a',invoiceId='eja_student-a_1',paymentId='pay_consultor';
+ const invoice={studentId,ejaManaged:true,ejaTerm:1,amount:750,date:'2026-12-20',
+  status:'PENDENTE',asaasStatus:'PENDING',asaasPaymentId:paymentId};
+ db.data.set('financeLogs/'+invoiceId,invoice);
+ db.data.set('financeLogs/eja_student-a_2',{studentId,ejaManaged:true,ejaTerm:2,amount:750,date:'',
+  status:'AGUARDANDO CONCLUSÃO DA PROVA'});
+ db.data.set('se7AsaasInvoices/'+invoiceId,{studentId,invoiceId,customerId:'cus_aluno',
+  state:'linked',paymentId});
+ db.data.set('se7EjaConsultants/'+other.uid,{active:true});
+ const dashboard=await call(db,consultant,'dashboard');
+ assert.deepEqual(dashboard.rows[0].boletos,[{term:1,amountCents:75000,dueDate:'2026-12-20'}]);
+ assert.deepEqual((await call(db,other,'dashboard')).rows,[]);
+ assert.equal(JSON.stringify(dashboard).includes(paymentId),false);
+
+ const url='https://www.asaas.com/b/pdf/boleto-teste';
+ let payment={id:paymentId,customer:'cus_aluno',billingType:'BOLETO',status:'PENDING',value:750,
+  dueDate:'2026-12-20',bankSlipUrl:url};
+ const envKeys=['ASAAS_ENABLED','ASAAS_API_KEY','VERCEL_ENV'];
+ const previous=envKeys.map(key=>process.env[key]);
+ t.after(()=>envKeys.forEach((key,index)=>{
+  if(previous[index]===undefined)delete process.env[key];else process.env[key]=previous[index];
+ }));
+ Object.assign(process.env,{ASAAS_ENABLED:'true',ASAAS_API_KEY:'chave-ficticia',VERCEL_ENV:'production'});
+ const fetch=t.mock.method(globalThis,'fetch',async (request,options)=>{
+  assert.equal(request,'https://api.asaas.com/v3/payments/'+paymentId);
+  assert.equal(options.method,'GET');
+  return Response.json(payment);
+ });
+ const input={studentId,term:1};
+ const download=(user=consultant,params=input)=>call(db,user,'boleto-get',params);
+ const preview=user=>consultantPreview(db,{...input,operation:'boleto-get',consultantId:consultant.uid},user);
+ await assert.rejects(download(financeUser),{status:403});
+ await assert.rejects(download(other),{status:404});
+ await assert.rejects(preview(consultant),{status:403});
+ await assert.rejects(download(consultant,{...input,term:2}),{status:409});
+ db.data.set('se7EjaConsultants/'+consultant.uid,{active:false});
+ await assert.rejects(download(),{status:403});
+ db.data.set('se7EjaConsultants/'+consultant.uid,{active:true});
+ assert.equal(fetch.mock.callCount(),0);
+ assert.deepEqual(await download(),{bankSlipUrl:url});
+ assert.deepEqual(await preview(masterUser),{bankSlipUrl:url});
+ const original=payment;
+ for(const change of [{status:'RECEIVED'},{deleted:true},{billingType:'PIX'},
+  {customer:'outro_cliente'},{value:751},{dueDate:'2026-12-21'},
+  {bankSlipUrl:'https://www.asaas.com.example/boleto'}]){
+  payment={...original,...change};
+  await assert.rejects(download(),{status:409});
+ }
+ payment={...original,status:'OVERDUE'};
+ assert.deepEqual(await download(),{bankSlipUrl:url});
+ db.data.set('financeLogs/'+invoiceId,{...invoice,renegotiationLock:true});
+ await assert.rejects(download(),{status:409});
+ assert.equal((await call(db,consultant,'dashboard')).rows[0].boletos,undefined);
+ await db.collection('se7EjaReferrals').doc(studentId).update({payments:{1:{paid:true,method:'BOLETO'}}});
+ db.data.set('financeLogs/'+invoiceId,{...invoice,status:'PAGO',ejaPaymentConfirmed:true});
+ db.data.set('financeLogs/eja_student-a_2',{...invoice,ejaTerm:2,date:'2026-12-24',asaasPaymentId:'pay_segunda'});
+ assert.deepEqual((await call(db,consultant,'dashboard')).rows[0].boletos,[
+  {term:2,amountCents:75000,dueDate:'2026-12-24'}
+ ]);
+ await assert.rejects(download(),{status:409});
+});

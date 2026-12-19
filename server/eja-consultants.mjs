@@ -4,6 +4,7 @@ import {validateProfile} from './user-profile.mjs';
 import {consultantArtworkAction} from './eja-consultant-artwork.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {validId,password,validCPF} from './security.mjs';
+import {api as asaasApi,cents,paymentSummary} from './asaas.mjs';
 
 const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
 const profiles='se7EjaConsultants', referrals='se7EjaReferrals', requests='se7EjaCommissionRequests';
@@ -150,6 +151,53 @@ function referralView(doc){
  return {id:doc.id,name:row.name,at:row.at,method:labels[row.mode==='cash'&&first?.method?first.method:row.mode]||'Não informado',status,earnings:earnings(row)};
 }
 
+const openAsaasStatuses=new Set(['PENDING','OVERDUE']);
+const ejaInvoiceId=(studentId,term)=>'eja_'+studentId+'_'+term;
+const boletoTerms=row=>row.mode==='boleto'?[1,2].filter(term=>row.payments?.[term]?.paid!==true):[];
+
+function openBoletoInvoice(invoice,studentId,term){
+ return invoice?.studentId===studentId&&invoice.ejaManaged===true&&invoice.ejaTerm===term&&
+  invoice.asaasPaymentId&&!invoice.ejaPaymentConfirmed&&!invoice.dataPagamento&&!invoice.asaasReview&&
+  !invoice.renegotiationLock&&!invoice.renegotiationMethod&&
+  ['PENDENTE','VENCIDO'].includes(invoice.status)&&openAsaasStatuses.has(invoice.asaasStatus);
+}
+
+async function consultantBoleto(db,b,u){
+ if(u.role!=='consultor')fail(403,'Acesso exclusivo do consultor.');
+ const studentId=validId(b.studentId),term=b.term;
+ if(term!==1&&term!==2)fail(400,'Parcela inválida.');
+ const [profile,referral]=await Promise.all([
+  db.collection(profiles).doc(u.uid).get(),
+  db.collection(referrals).doc(studentId).get()
+ ]);
+ if(!profile.data()?.active)fail(403,'Consultor inativo.');
+ const row=referral.data();
+ if(row?.consultantId!==u.uid)fail(404,'Indicação não encontrada.');
+ if(!boletoTerms(row).includes(term))fail(409,'Esta parcela não tem boleto em aberto.');
+
+ const invoiceId=ejaInvoiceId(studentId,term);
+ const [invoiceDoc,linkDoc]=await Promise.all([
+  db.collection('financeLogs').doc(invoiceId).get(),
+  db.collection('se7AsaasInvoices').doc(invoiceId).get()
+ ]);
+ const invoice=invoiceDoc.data(),link=linkDoc.data();
+ if(!openBoletoInvoice(invoice,studentId,term)||link?.studentId!==studentId||
+    link.invoiceId!==invoiceId||link.state!=='linked'||link.superseded||!link.customerId||
+    link.paymentId!==invoice.asaasPaymentId){
+  fail(409,'Boleto indisponível para esta parcela. Atualize as indicações ou consulte o financeiro.');
+ }
+
+ const payment=await asaasApi('/payments/'+encodeURIComponent(validId(link.paymentId)));
+ if(payment.id!==link.paymentId||payment.customer!==link.customerId||payment.deleted||
+    payment.billingType!=='BOLETO'||!openAsaasStatuses.has(payment.status)||
+    payment.dueDate!==invoice.date||cents(payment.originalValue??payment.value)!==cents(invoice.amount)){
+  fail(409,'O Asaas não confirmou um boleto em aberto para esta parcela. Atualize as indicações ou consulte o financeiro.');
+ }
+ const {bankSlipUrl}=paymentSummary(payment);
+ if(!bankSlipUrl)fail(409,'O Asaas ainda não disponibilizou o PDF deste boleto.');
+ return {bankSlipUrl};
+}
+
 async function referralDashboardView(db,doc){
  const view=referralView(doc);
  const row=doc.data();
@@ -158,12 +206,21 @@ async function referralDashboardView(db,doc){
  if(row.payments?.[1]?.paid)invoiceIds.push(prefix+'_1');
  if(row.mode==='boleto'&&row.payments?.[2]?.paid)invoiceIds.push(prefix+'_2');
  if(row.mode==='card'&&row.payments?.[1]?.paid)invoiceIds.push(prefix+'_1_card_2');
- const invoices=await Promise.all(invoiceIds.map(id=>db.collection('financeLogs').doc(id).get()));
+ const terms=boletoTerms(row);
+ const getInvoice=id=>db.collection('financeLogs').doc(id).get();
+ const [invoices,pending]=await Promise.all([
+  Promise.all(invoiceIds.map(getInvoice)),
+  Promise.all(terms.map(term=>getInvoice(ejaInvoiceId(doc.id,term))))
+ ]);
+ const boletos=terms.flatMap((term,index)=>{
+  const invoice=pending[index].data();
+  return openBoletoInvoice(invoice,doc.id,term)?[{term,amountCents:cents(invoice.amount),dueDate:invoice.date}]:[];
+ });
  const confirmed=invoices.map(invoice=>invoice.data()).filter(invoice=>
   invoice?.studentId===doc.id&&(invoice.ejaPaymentConfirmed??(invoice.status==='PAGO'&&!invoice.asaasReview)));
  const amounts=confirmed.map(invoice=>invoice.asaasPaidValueCents);
  const dates=confirmed.map(invoice=>invoice.dataPagamento).filter(value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}/.test(value)).sort();
- return {...view,paymentAt:dates.at(-1)||null,
+ return {...view,...(boletos.length?{boletos}:{}),paymentAt:dates.at(-1)||null,
   paidCents:amounts.length&&amounts.every(Number.isSafeInteger)?amounts.reduce((sum,value)=>sum+value,0):null};
 }
 
@@ -221,6 +278,7 @@ export async function consultantPreview(db,b,actor){
  if(b.operation==='alerts')return consultantAction(db,{action:'eja-consultant-alerts'},viewer);
  if(b.operation==='pix-save')return consultantAction(db,{action:'eja-consultant-pix-save',pix:b.pix},viewer);
  if(b.operation==='photo-save')return consultantAction(db,{action:'eja-consultant-photo-save',photo:b.photo},viewer);
+ if(b.operation==='boleto-get')return consultantBoleto(db,b,viewer);
  if(b.operation==='payout-receipt-get')return consultantAction(db,{action:'eja-consultant-payout-receipt-get',id:b.id},viewer);
  if(b.operation==='request')return consultantAction(db,{
   action:'eja-consultant-request',ids:b.ids,all:b.all,expectedCents:b.expectedCents,requestId:b.requestId
@@ -230,6 +288,7 @@ export async function consultantPreview(db,b,actor){
 
 export async function consultantAction(db,b,u){
  const action=b.action;
+ if(action==='eja-consultant-boleto-get')return consultantBoleto(db,b,u);
  if(action==='eja-consultant-personal-get'||action==='eja-consultant-personal-save')return personalProfileAction(db,b,u);
  if(action==='eja-consultant-alerts'){
   if(u.role!=='consultor')fail(403,'Acesso exclusivo do consultor.');

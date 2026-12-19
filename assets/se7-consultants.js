@@ -330,6 +330,37 @@
   }
   try{await refreshPayouts();}catch(error){status.textContent=error.message;}
  }
+ function openEnrollmentBoletos(row,operation){
+  const dialog=element('dialog');
+  dialog.className='consultant-artwork-dialog consultant-payout-dialog';
+  dialog.setAttribute('aria-label','Boletos da matrícula de '+row.name);
+  const header=element('header');
+  header.className='consultant-artwork-toolbar';
+  header.append(element('h3','Boletos da matrícula'),action('Fechar',()=>dialog.close()));
+  dialog.append(header,element('p',row.name));
+  for(const boleto of row.boletos){
+   const section=element('section');
+   const term=element('strong',boleto.term+'ª parcela');
+   const details=element('p',money(boleto.amountCents)+' · Vencimento '+compactDate(boleto.dueDate));
+   const status=element('p');
+   status.setAttribute('role','status');
+   const button=action('Consultar PDF',control=>busy(control,status,async()=>{
+    const {bankSlipUrl}=await operation('boleto-get',{studentId:row.id,term:boleto.term});
+    const link=element('a','Abrir PDF do boleto');
+    link.className='consultant-button';
+    link.href=bankSlipUrl;
+    link.target='_blank';
+    link.rel='noopener noreferrer';
+    control.replaceWith(link);
+    if(dialog.open)link.focus();
+   }));
+   section.append(term,details,button,status);
+   dialog.append(section);
+  }
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  document.body.append(dialog);
+  dialog.showModal();
+ }
  async function dashboard(root,{preview,load,onRows,consultantName,operation=(name,data)=>SE7.api('eja-consultant-'+name,data)}={}){
   const status=$('consultant-dashboard-status'),list=$('consultant-referrals'),summary=$('consultant-summary'),history=$('consultant-history');
   void window.SE7ConsultantArtwork.dashboard(preview,consultantName);
@@ -429,6 +460,11 @@
      details.append(field);
     }
     indication.append(header,details);
+    if(row.boletos?.length){
+     const boletos=action('Boletos da matrícula',()=>openEnrollmentBoletos(row,operation));
+     boletos.setAttribute('aria-haspopup','dialog');
+     indication.append(boletos);
+    }
     indications.append(indication);
     if(!amount)continue;
 
