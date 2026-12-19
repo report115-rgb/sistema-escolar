@@ -23,14 +23,14 @@ function choice(){
  return {ejaPaymentMode:mode==='pix'?'cash':mode,...(mode==='pix'?{ejaCashPaymentType:'PIX'}:{}),ejaCardInstallments:installments,ejaPricingRevision:revision};
 }
 SE7.api=async(action,data={},auth=true)=>{
- if(action==='signup'&&!partnerEnrollment&&!data.student?.partnerId){
+ if(['signup','eja-consultant-enroll'].includes(action)&&!partnerEnrollment&&!data.student?.partnerId){
   const selected=choice();
   if(selected)data={...data,student:{...data.student,...selected}};
  }
  let result;
  try{result=await api(action,data,auth);}
  catch(error){
-  if(action==='signup'&&paymentSelection&&error.message?.includes('As condições da EJA foram atualizadas')){
+  if(['signup','eja-consultant-enroll'].includes(action)&&paymentSelection&&error.message?.includes('As condições da EJA foram atualizadas')){
    try{
     catalog=await api('catalog',{},false);
     paymentSelection=null;
@@ -90,7 +90,7 @@ function openPaymentDialog(course,cfg,opener,summary){
  const modes=[
   ['pix','Pix à vista',cfg.cashCents,'Pagamento único'],
   ['cash','Boleto à vista',cfg.cashCents,'Pagamento único'],
-  ['boleto','Boleto parcelado',cfg.installmentCents,'2 parcelas de '+money(cfg.installmentCents/2)],
+  ['boleto','Boleto parcelado',cfg.boletoCents??cfg.installmentCents,'2 parcelas de '+money((cfg.boletoCents??cfg.installmentCents)/2)],
   ['card','Cartão de crédito',cfg.installmentCents,'Em até 2 vezes']
  ];
  const options=E('fieldset');
