@@ -59,7 +59,7 @@ test('corretor inicia uma câmera e exige confirmação mesmo quando a leitura �
   setTimeout(callback){timer=callback;return 1;},clearTimeout(){timer=null;},
   SE7:{api:async(action,payload)=>{calls.push(action);if(action==='exam-scan-commit')submitted=payload;return response[action];}},
   SE7OMR:{
-   photo:async()=>({qr:{data:'cartão fictício'},image:'foto fictícia'}),
+   frame:()=>({qr:{data:'cartão fictício'}}),encode:()=> 'foto fictícia',
    markers:()=>({corners:[]}),read:()=>({answers})
   },
   alert(message){assert.fail(message);}

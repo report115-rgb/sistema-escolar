@@ -2,26 +2,28 @@
 let cameraStream=null,cameraTimer=null,cameraBusy=false,cameraRequest=0,lastCard='',lastCardAt=0;
 function stopCamera(){cameraRequest++;if(cameraTimer){clearTimeout(cameraTimer);cameraTimer=null;}if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null;}}
 async function scan(){stopCamera();const d=document.getElementById('scanner');d.replaceChildren();const status=E('p','Preparando câmera…'),area=E('div'),video=E('video'),frame=E('div'),retry=button('Ativar câmera',()=>startCamera());video.autoplay=true;video.playsInline=true;video.muted=true;video.setAttribute('aria-label','Câmera para leitura do cartão-resposta');frame.className='camera-frame';frame.hidden=true;frame.append(video);status.className='scan-status';status.setAttribute('role','status');area.className='scan-result';d.append(frame,status,area,retry);retry.hidden=true;
-let photo,start,corners;
-const reset=()=>{photo=null;start=null;corners=null;area.replaceChildren();};
+let photo,start,corners,observer=null,captureCanvas=E('canvas');
+const reset=()=>{observer?.disconnect();observer=null;photo=null;start=null;corners=null;area.replaceChildren();};
 async function resume(){reset();status.textContent='Aponte a câmera para o próximo cartão-resposta.';if(cameraStream)queue();else await startCamera();}
 function rowImage(read,index,count){
  const row=SE7OMR.layout.bubbles(count)[index],canvas=E('canvas');canvas.width=480;canvas.height=64;
- const ctx=canvas.getContext('2d'),x0=row[0][0]-24,y0=row[0][1]-18,width=row[4][0]-row[0][0]+48,height=36;
- if(photo.im&&ctx.createImageData&&read.H){
-  const dest=ctx.createImageData(canvas.width,canvas.height),src=photo.im;
+ const src=photo.im;
+ const render=()=>{const ctx=canvas.getContext('2d'),x0=row[0][0]-24,y0=row[0][1]-18,width=row[4][0]-row[0][0]+48,height=36;
+ if(src&&ctx.createImageData&&read.H){
+  const dest=ctx.createImageData(canvas.width,canvas.height);
   for(let y=0;y<canvas.height;y++)for(let x=0;x<canvas.width;x++){
    const p=read.H([x0+x*width/canvas.width,y0+y*height/canvas.height]),sx=Math.round(p[0]),sy=Math.round(p[1]),di=(y*canvas.width+x)*4;
-   if(sx>=0&&sx<src.width&&sy>=0&&sy<src.height){const si=(sy*src.width+sx)*4;dest.data.set(src.data.subarray(si,si+4),di);}else dest.data.fill(255,di,di+4);
+   if(sx>=0&&sx<src.width&&sy>=0&&sy<src.height){const si=(sy*src.width+sx)*4;dest.data[di]=src.data[si];dest.data[di+1]=src.data[si+1];dest.data[di+2]=src.data[si+2];dest.data[di+3]=src.data[si+3];}else dest.data.fill(255,di,di+4);
   }
   ctx.putImageData(dest,0,0);
- }
+ }};
+ if(typeof IntersectionObserver==='function'){if(!observer)observer=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){observer?.unobserve(entry.target);entry.target.renderCrop?.();delete entry.target.renderCrop;}},{rootMargin:'200px'});canvas.renderCrop=render;observer.observe(canvas);}else render();
  canvas.setAttribute('aria-label','Imagem das bolhas da questão '+(index+1));
  return canvas;
 }
 async function analyze(){
  status.textContent='Lendo marcações…';const read=SE7OMR.read(photo.im,start.count,corners);stopCamera();frame.hidden=true;
- const request=cameraRequest,preview=await SE7.api('exam-scan-preview',{qr:photo.qr.data,image:photo.image,answers:read.answers});if(request!==cameraRequest)return;
+ status.textContent='Enviando cartão e preparando notas…';const request=cameraRequest,preview=await SE7.api('exam-scan-preview',{qr:photo.qr.data,image:photo.image,answers:read.answers});if(request!==cameraRequest)return;
  area.replaceChildren(E('strong',preview.studentName),E('p',preview.title+' • '+preview.semester));
  const image=E('img');image.src=photo.image;image.className='se7-exam-preview';area.append(image);
  const review={},annulled=preview.annulledQuestions||[],ignored=new Set(annulled.map(q=>q.index)),revising=preview.existing&&preview.revisable;
@@ -78,7 +80,7 @@ async function analyze(){
   assertComplete();if(!confirmRead.checked)throw Error('Confirme a conferência do cartão físico antes de registrar.');
   const activityGrades=revising?{}:Object.fromEntries(activities.map(({id,name,field})=>{const value=readGrade(field.value);if(!/^\d+(?:\.\d{1,2})?$/.test(value)||Number(value)>5)throw Error('Informe uma nota de 0 a 5 para '+name+'.');return [id,Number(value)];}));
   if((replacesGrade||changesActivity())&&(!replace.checked||!reason.value.trim()))throw Error('Confirme a substituição e informe o motivo.');
-  const result=await SE7.api('exam-scan-commit',{planId:preview.planId,review,confirmRead:true,reviseExisting:Boolean(revising),activityGrades,replaceGrades:replace.checked,reason:reason.value});
+  status.textContent='Registrando notas e cartão-resposta…';const result=await SE7.api('exam-scan-commit',{planId:preview.planId,review,confirmRead:true,reviseExisting:Boolean(revising),activityGrades,replaceGrades:replace.checked,reason:reason.value});
   void window.SE7Email?.consume(result.jobs||[]);
   const summary=E('ul');summary.className='scan-grade-summary';const display=value=>Number(value).toLocaleString('pt-BR',{maximumFractionDigits:2});
   for(const [id,exam] of Object.entries(result.scores||{})){
@@ -92,8 +94,15 @@ async function analyze(){
  confirmGrade.onclick=async()=>{discard.disabled=true;try{await register();}finally{discard.disabled=false;}};
  status.textContent='Confira o cartão físico antes de registrar a nota.';area.append(confirmGrade,discard);
 }
-async function capture(){if(cameraBusy||!cameraStream||document.hidden||home.hidden)return;cameraBusy=true;const request=cameraRequest;try{if(video.readyState<2)return;const canvas=E('canvas'),scale=Math.min(1,1600/Math.max(video.videoWidth,video.videoHeight));if(!Number.isFinite(scale)||scale<=0)return;canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.85));if(!blob)return;const candidate=await SE7OMR.photo(new File([blob],'cartao.jpg',{type:'image/jpeg'}));if(request!==cameraRequest)return;if(candidate.qr.data===lastCard&&Date.now()-lastCardAt<20000){status.textContent='Cartão já corrigido. Aponte para outro cartão.';return;}photo=candidate;start=await SE7.api('exam-scan-start',{qr:photo.qr.data});if(request!==cameraRequest)return;corners=SE7OMR.markers(photo.im,photo.qr).corners;await analyze();}catch(e){const m=String(e.message||e);if(/QR Code não foi lido|Foto muito pequena|Fotografe a folha inteira|Cantos ambíguos|foto está escura|foto cortou/i.test(m)){status.textContent='';}else{stopCamera();frame.hidden=true;status.classList.add('is-warning');status.textContent=/QR Code não corresponde/i.test(m)?'Use o QR Code do cartão-resposta, na última folha da prova.':m;area.replaceChildren(button('Tentar novamente',resume));return;}}finally{cameraBusy=false;if(cameraStream&&cameraTimer===null&&area.childElementCount===0)queue();}}
-function queue(){if(cameraTimer||!cameraStream||home.hidden)return;cameraTimer=setTimeout(()=>{cameraTimer=null;void capture();},900);}
+async function capture(){if(cameraBusy||!cameraStream||document.hidden||home.hidden)return;cameraBusy=true;const request=cameraRequest;try{if(video.readyState<2)return;const canvas=captureCanvas,scale=Math.min(1,1600/Math.max(video.videoWidth,video.videoHeight));if(!Number.isFinite(scale)||scale<=0)return;
+ const w=Math.round(video.videoWidth*scale),h=Math.round(video.videoHeight*scale);if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}canvas.getContext('2d',{willReadFrequently:true}).drawImage(video,0,0,w,h);
+ const candidate=SE7OMR.frame(canvas);if(request!==cameraRequest)return;
+ if(candidate.qr.data===lastCard&&Date.now()-lastCardAt<20000){status.textContent='Cartão já corrigido. Aponte para outro cartão.';return;}
+ corners=SE7OMR.markers(candidate.im,candidate.qr).corners;
+ status.textContent='Cartão identificado. Consultando avaliação…';
+ photo=candidate;start=await SE7.api('exam-scan-start',{qr:photo.qr.data,geometryOnly:true});if(request!==cameraRequest)return;
+ photo.image=SE7OMR.encode(canvas);await analyze();}catch(e){const m=String(e.message||e);if(/QR Code não foi lido|Foto muito pequena|Fotografe a folha inteira|Cantos ambíguos|foto está escura|foto cortou/i.test(m)){status.textContent=m;}else{stopCamera();frame.hidden=true;status.classList.add('is-warning');status.textContent=/QR Code não corresponde/i.test(m)?'Use o QR Code do cartão-resposta, na última folha da prova.':m;area.replaceChildren(button('Tentar novamente',resume));return;}}finally{cameraBusy=false;if(cameraStream&&cameraTimer===null&&area.childElementCount===0)queue();}}
+function queue(){if(cameraTimer||!cameraStream||home.hidden)return;cameraTimer=setTimeout(()=>{cameraTimer=null;void capture();},450);}
 async function startCamera(){
  stopCamera();
  const request=cameraRequest;

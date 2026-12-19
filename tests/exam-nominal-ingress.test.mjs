@@ -113,6 +113,9 @@ test('matrícula anterior a 2026/1 sai da lista e não permite impressão ou cor
  const {students}=await dispatch(db,null,{action:'exam-roster',id:'e'},master);
  assert.deepEqual(students,[]);
  await assert.rejects(printVersion(db,payload,master),/não pertence/);
+ const qr='SE7:EXAM:1:'+version.token+':CARD';
+ assert.deepEqual(await scanStart(db,{qr,geometryOnly:true},master),{count:version.questions.length});
+ await assert.rejects(stageScan(db,{qr,image:'data:image/jpeg;base64,YQ==',answers:version.questions.map(()=>({type:'blank'}))},master),/não pertence/);
  await assert.rejects(scanStart(db,{qr:'SE7:EXAM:1:'+version.token+':CARD'},master),/não pertence/);
  await assert.rejects(dispatch(db,null,{...payload,action:'exam-attendance-authorization'},master),/não pertence/);
 });
