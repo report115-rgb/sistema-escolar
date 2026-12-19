@@ -35,7 +35,7 @@
     <script src="/assets/vendor/firebase-app-compat.js"></script>
     <script src="/assets/vendor/firebase-firestore-compat.js"></script>
 <script src="/assets/vendor/firebase-auth-compat.js"></script>
-<script src="/assets/se7-auth.js?v=portal-negociacao-6"></script>
+<script src="/assets/se7-grade-format.js?v=20261219"></script><script src="/assets/se7-auth.js?v=portal-negociacao-6"></script>
 <script src="/assets/se7-drive-upload.js?v=1"></script>
 <script src="/assets/se7-portal-admin.js?v=portal-negociacao-6"></script>
 <script src="/assets/se7-portal-preview.js"></script>
@@ -2338,15 +2338,15 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                                     ? (alunoLogado.grades[sub.id] || alunoLogado.grades[sub.name]) 
                                     : null;
 
-                                const ativ = notasDoAluno && notasDoAluno.atividade !== '' ? notasDoAluno.atividade : '-';
-                                const aval = notasDoAluno && notasDoAluno.avaliacao !== '' ? notasDoAluno.avaliacao : '-';
-                                const notaFinal = notasDoAluno && notasDoAluno.final !== '' ? notasDoAluno.final : null;
+                                const ativ = SE7GradeFormat.format(notasDoAluno?.atividade,'-');
+                                const aval = SE7GradeFormat.format(notasDoAluno?.avaliacao,'-');
+                                const notaFinal = SE7GradeFormat.numeric(notasDoAluno?.final);
 
                                 let badgeStatus = `<span class="px-2 py-0.5 bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300 font-bold rounded text-[10px]">Cursando</span>`;
                                 if (notaFinal !== null) {
                                     const numFinal = parseFloat(notaFinal);
                                     const corNota = numFinal >= 7.0 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300';
-                                    badgeStatus = `<span class="px-2.5 py-1 ${corNota} font-bold rounded-lg text-xs">Final: ${notaFinal}</span>`;
+                                    badgeStatus = `<span class="px-2.5 py-1 ${corNota} font-bold rounded-lg text-xs">Final: ${SE7GradeFormat.format(notasDoAluno.final)}</span>`;
                                 }
 
                                 gradesList.innerHTML += `
@@ -2369,7 +2369,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                             const aprovado=resultado.approved===true;
                             const situacao=aprovado?'Aprovado':'Não aprovado';
                             const notaGeral=Number(resultado.grade);
-                            const formatarNotaEJA=n=>Number(n).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});
+                            const formatarNotaEJA=n=>Number(n).toLocaleString('pt-BR',{maximumFractionDigits:1});
                             const situacaoEl=document.getElementById('situacao-geral-txt');
                             if(situacaoEl){situacaoEl.textContent=situacao;situacaoEl.className='font-bold text-sm '+(aprovado?'text-emerald-300':'text-amber-300');}
                             const statusEl=document.getElementById('status-geral-badge');
@@ -3006,7 +3006,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
             const notaFinal = ((acertos / totalQuestoes) * 10).toFixed(1);
             const passou = notaFinal >= 7.0;
 
-            alert(`Prova enviada com sucesso!\n\nQuestões Acertadas: ${acertos} de ${totalQuestoes}\nNota Final: ${notaFinal}\nStatus: ${passou ? 'APROVADO(A) 🎉' : 'REPROVADO(A) - Tente novamente'}`);
+            alert(`Prova enviada com sucesso!\n\nQuestões Acertadas: ${acertos} de ${totalQuestoes}\nNota Final: ${SE7GradeFormat.format(notaFinal)}\nStatus: ${passou ? 'APROVADO(A) 🎉' : 'REPROVADO(A) - Tente novamente'}`);
             
             if (passou && typeof confetti === 'function') {
                 confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });

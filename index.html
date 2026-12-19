@@ -30,7 +30,7 @@
     <script src="/assets/vendor/firebase-app-compat.js"></script>
     <script src="/assets/vendor/firebase-firestore-compat.js"></script>
 <script src="/assets/vendor/firebase-auth-compat.js"></script>
-<script src="/assets/se7-auth.js?v=perfis-2"></script>
+<script src="/assets/se7-grade-format.js?v=20261219"></script><script src="/assets/se7-auth.js?v=perfis-2"></script>
 <script src="/assets/se7-drive-upload.js?v=1"></script>
 <script src="/assets/se7-portal-admin.js?v=portal-negociacao-6"></script>
 <script src="/assets/se7-portal-preview.js"></script>
@@ -5680,7 +5680,7 @@ async function saveAttendance() {
                     const input=document.createElement('input');
                     input.type=key==='ativ'?'number':'text';
                     input.id='grade_'+key+'_'+student.id;
-                    input.value=value==null?'':String(value).replace(',','.');
+                    input.value=SE7GradeFormat.input(value);
                     input.placeholder=key==='ativ'?'0 a 5':'—';
                     input.readOnly=key!=='ativ'||saved;
                     if(key==='ativ'){
@@ -5710,7 +5710,7 @@ async function saveAttendance() {
             const activity = document.getElementById('grade_ativ_'+studentId).value;
             const exam = document.getElementById('grade_aval_'+studentId).value;
             document.getElementById('grade_final_'+studentId).value =
-                activity !== '' && exam !== '' ? (Number(activity)+Number(exam)).toFixed(2) : '';
+                activity !== '' && exam !== '' ? SE7GradeFormat.input((Number(activity)+Number(exam)).toFixed(2)) : '';
         }
 
         function habilitarEdicaoNota(studentId) {
@@ -5963,8 +5963,8 @@ function renderFinanceStudentSelect(){const select=document.getElementById('fin-
                     if (registroNota && registroNota.salvo) {
                         statusNotaHtml = `
                             <div class="text-right">
-                                <span class="text-gray-500 text-[11px]">Ativ: <strong>${registroNota.atividade || 0}</strong> | Aval: <strong>${registroNota.avaliacao || 0}</strong></span><br>
-                                <span class="px-2 py-0.5 bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 rounded text-[10px] font-bold">Nota Final: ${registroNota.final || 0}</span>
+                                <span class="text-gray-500 text-[11px]">Ativ: <strong>${SE7GradeFormat.format(registroNota.atividade,'0')}</strong> | Aval: <strong>${SE7GradeFormat.format(registroNota.avaliacao,'0')}</strong></span><br>
+                                <span class="px-2 py-0.5 bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 rounded text-[10px] font-bold">Nota Final: ${SE7GradeFormat.format(registroNota.final,'0')}</span>
                             </div>
                         `;
                     }
@@ -7029,7 +7029,7 @@ function escutarRegistrosPontoManual() {
 <script src="/assets/se7-academic-documents.js?v=documentos-20261020-7"></script><script src="/assets/se7-template-editor.js?v=filtro-alunos-20261021-1"></script><script src="/assets/se7-diploma.js?v=inscricoes-organizadas-20261022"></script>
 <link rel="stylesheet" href="/assets/se7-exams.css?v=avisos-impressao">
 <script src="/assets/vendor/pdf-lib.min.js"></script><script src="/assets/vendor/fontkit.umd.min.js"></script><script src="/assets/vendor/jsQR.js"></script><script src="/assets/vendor/qrcode.js"></script><script src="/assets/se7-exam-omr.js"></script><script src="/assets/se7-exam-pdf.js?v=paginacao-2"></script><script src="/assets/se7-exam-calendar.js?v=semestre-atividade" type="module"></script><script src="/assets/se7-material-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-materials.js?v=nav-selection-6"></script><script src="/assets/se7-exams.js?v=conferencia-revisao-20261219"></script>
-<link rel="stylesheet" href="/assets/se7-student-sheet.css?v=senha-laranja-2"><script src="/assets/se7-student-sheet.js?v=frequencia-regra-4"></script>
+<link rel="stylesheet" href="/assets/se7-student-sheet.css?v=senha-laranja-2"><script src="/assets/se7-student-sheet.js?v=notas-sem-zeros-20261219"></script>
 <script src="/assets/se7-academic-entry.js?v=lancar-notas"></script>
 <script src="/assets/se7-academic-register.js?v=lancar-notas"></script>
 <script src="/assets/se7-enrollment-auto.js"></script>
