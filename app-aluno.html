@@ -323,7 +323,7 @@ html:not(.se7-natal) .se7-natal-brand{display:contents}
 <script defer src="/assets/se7-brand.js"></script>
 <link rel="stylesheet" href="/assets/se7-mobile-access.css">
 <link rel="stylesheet" href="/assets/se7-welcome.css">
-<link rel="stylesheet" href="assets/se7-eja.css?v=pagamento-matricula-2"><script defer src="assets/se7-eja-student.js?v=promocao-boleto-20261219"></script><link rel="stylesheet" href="/assets/se7-ambient.css">
+<link rel="stylesheet" href="assets/se7-eja.css?v=pagamento-matricula-2"><script defer src="assets/se7-eja-student.js?v=promocao-boleto-20261219"></script><link rel="stylesheet" href="/assets/se7-ambient.css?v=rolagem-mobile">
 <script src="/assets/se7-subject-kind.js?v=1"></script>
 <script src="/assets/se7-lesson-realization.js?v=1"></script>
 <script type="module" src="/assets/se7-attendance-rules.js?v=nota-pendencia-faltas"></script>
@@ -1123,7 +1123,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
             window.addEventListener('resize',ajustarAlturaAcessoAluno);
             if (window.visualViewport) {
                 window.visualViewport.addEventListener('resize',ajustarAlturaAcessoAluno);
-                window.visualViewport.addEventListener('scroll',ajustarAlturaAcessoAluno);
+                window.visualViewport.addEventListener('scroll',ajustarAlturaAcessoAluno,{passive:true});
             }
             document.getElementById('login-screen').addEventListener('focusin', event => {
                 if (event.target.tagName === 'INPUT') setTimeout(() => event.target.scrollIntoView({block:'nearest',behavior:'auto'}),250);
@@ -1307,10 +1307,12 @@ let cancelarIdentidadeAluno = null;
         function ajustarAlturaAcessoAluno() {
             if (!window.visualViewport) return;
             ['welcome-screen','login-screen'].forEach(id => {
-                const tela = document.getElementById(id);
-                tela.style.height = window.visualViewport.height + 'px';
-                tela.style.top = window.visualViewport.offsetTop + 'px';
-                tela.style.bottom = 'auto';
+                const tela=document.getElementById(id);
+                if(!tela||tela.hidden||tela.style.display==='none')return;
+                const height=window.visualViewport.height+'px',top=window.visualViewport.offsetTop+'px';
+                if(tela.style.height!==height)tela.style.height=height;
+                if(tela.style.top!==top)tela.style.top=top;
+                if(tela.style.bottom!=='auto')tela.style.bottom='auto';
             });
         }
 
@@ -2332,6 +2334,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                         const gradesList = document.getElementById('grades-list');
                         gradesList.innerHTML = '';
                         if(curso.subjects && curso.subjects.length > 0) {
+                            let gradesMarkup='';
                             curso.subjects.forEach(sub => {
                                 const notasDoAluno = (alunoLogado.grades && (alunoLogado.grades[sub.id] || alunoLogado.grades[sub.name])) 
                                     ? (alunoLogado.grades[sub.id] || alunoLogado.grades[sub.name]) 
@@ -2348,7 +2351,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                                     badgeStatus = `<span class="px-2.5 py-1 ${corNota} font-bold rounded-lg text-xs">Final: ${SE7GradeFormat.format(notaFinal)}</span>`;
                                 }
 
-                                gradesList.innerHTML += `
+                                gradesMarkup += `
                                     <div data-attendance-subject="${sub.id}" class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-2 text-xs">
                                         <div class="flex justify-between items-center">
                                             <strong class="text-slate-800 dark:text-slate-100 text-sm">${sub.teachingType === 'tcc' && !/^TCC\s*[-–—]/i.test(sub.name || '') ? 'TCC - ' + sub.name : sub.name}</strong>
@@ -2361,6 +2364,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                                     </div>
                                 `;
                             });
+                            gradesList.innerHTML=gradesMarkup;
                         } else if(isAlunoEJA&&alunoLogado.ejaResult) {
                             const resultado=alunoLogado.ejaResult;
                             const materias=Array.isArray(resultado.disciplinas)?resultado.disciplinas:[];
@@ -2630,6 +2634,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                 return;
             }
 
+            let markup='';
             mesesOrdenados.forEach(mesKey => {
                 const nomeMes = mesesNomes[mesKey] || `Mês ${mesKey}`;
                 const listaDatas = datasPorMes[mesKey].sort((a, b) => a.dataIso.localeCompare(b.dataIso));
@@ -2664,7 +2669,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                     `;
                 });
 
-                freqList.innerHTML += `
+                markup += `
                     <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
                         <div class="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-2">
                             <h4 class="font-bold text-sm text-slate-800 dark:text-slate-100 uppercase tracking-wide"><i class="fa-solid fa-calendar-day mr-1.5 text-blue-600"></i> ${nomeMes}</h4>
@@ -2676,6 +2681,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                     </div>
                 `;
             });
+            freqList.innerHTML=markup;
         }
 
         function renderizarCalendarioAluno() {
@@ -2730,6 +2736,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
 
             const mesesOrdenados = Object.keys(datasPorMes).sort();
 
+            let markup='';
             mesesOrdenados.forEach(mesKey => {
                 const nomeMes = mesesNomes[mesKey] || `Mês ${mesKey}`;
                 const listaDatas = datasPorMes[mesKey].sort((a, b) => a.dataIso.localeCompare(b.dataIso));
@@ -2747,7 +2754,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                     `;
                 });
 
-                calendarList.innerHTML += `
+                markup += `
                     <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
                         <div class="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-2">
                             <h4 class="font-bold text-sm text-slate-800 dark:text-slate-100 uppercase tracking-wide"><i class="fa-solid fa-calendar-day mr-1.5 text-blue-600"></i> ${nomeMes}</h4>
@@ -2759,6 +2766,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                     </div>
                 `;
             });
+            calendarList.innerHTML=markup;
         }
 
         function se7SemestreIngressoModular(aluno,turma){
@@ -3077,11 +3085,11 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
 <script src="/assets/se7-cancellation.js"></script>
 <script src="/assets/se7-asaas.js?v=cartao-parcelado-2"></script>
 <link rel="stylesheet" href="/assets/se7-exams.css?v=cartoes-por-semestre"><script src="/assets/se7-exam-student.js?v=cartoes-por-curso"></script><script type="module" src="/assets/se7-ingress-policy.js"></script>
-<script src="/assets/se7-motion.js"></script>
+<script src="/assets/se7-motion.js?v=rolagem-mobile"></script>
 <script type="module" src="/assets/se7-class-format.js?v=calendar-schedule-1"></script>
 <script src="/assets/se7-busy.js?v=feedback-3"></script>
 <script src="/assets/se7-eja-avatar.js"></script>
-<script src="/assets/se7-ambient.js"></script>
+<script src="/assets/se7-ambient.js?v=rolagem-mobile"></script>
 <script>
 (()=>{const sections=[...document.querySelectorAll('.student-finance-sections > details')];for(const section of sections)section.addEventListener('toggle',()=>{if(section.open)for(const other of sections)if(other!==section)other.open=false;});})();
 </script>

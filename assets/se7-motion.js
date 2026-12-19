@@ -1,4 +1,6 @@
 (()=>{
+ const touch=matchMedia('(pointer: coarse) and (max-width: 950px)');
+ if(touch.matches){window.SE7Motion=Object.freeze({enter(){}});return;}
  const selector='dialog,[role="dialog"],[id^="modal-"],.tab-content,.subtab-content,.subsubtab-content,.subsubtab-class-content,.tab-pane,[id^="tab-"]';
  const states=new WeakMap(),animations=new WeakMap(),reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const visible=e=>e.isConnected&&!e.hidden&&(!e.matches('dialog')||e.open)&&getComputedStyle(e).display!=='none';

@@ -256,7 +256,7 @@
 }
 .se7-email-dialog button:disabled{opacity:.6}
 </style>
-<link rel="stylesheet" href="/assets/se7-ambient.css?v=fundo-de-acesso-1">
+<link rel="stylesheet" href="/assets/se7-ambient.css?v=rolagem-mobile">
 <script src="/assets/se7-subject-kind.js?v=tcc-20261022"></script>
 <script src="/assets/se7-lesson-realization.js?v=1"></script>
 <script src="/assets/se7-attendance-proof.js?v=observacao-decisao-20261021"></script>
@@ -5399,8 +5399,9 @@ function limparFiltrosAlunos(){
  const polo=document.getElementById('filtro-alunos-polo'),turma=document.getElementById('filtro-alunos-turma');
  if(polo)polo.value='';atualizarFiltroTurmasAlunos();if(turma)turma.value='';filtrosAlunosAplicados={polo:'',turma:''};fecharFiltrosAlunos();renderGestionStudentsTableGroup(false);
 }
-function se7EhAlunoEJA(s){const c=(typeof courses==='undefined'?[]:courses).find(c=>String(c.id)===String(s.courseId));return !!c&&(c.ejaMode==='prova-unica'||c.ejaMode==='modular'||String(c.nivel||'').toLowerCase()==='supletivo'||String(c.sigla||'').toUpperCase()==='EJA'||/\bEJA\b|SUPLETIVO/i.test(String(c.name||'')));}
-function se7EhAlunoTecnico(s){const c=(typeof courses==='undefined'?[]:courses).find(c=>String(c.id)===String(s.courseId));return !!c&&!se7EhAlunoEJA(s)&&(String(c.nivel||'').toLowerCase().includes('técnico')||String(c.nivel||'').toLowerCase().includes('tecnico')||/\bT[EÉ]CNIC[OA]\b/i.test(String(c.name||'')));}
+function se7EhAlunoEJA(s,c=(typeof courses==='undefined'?[]:courses).find(c=>String(c.id)===String(s.courseId))){return !!c&&(c.ejaMode==='prova-unica'||c.ejaMode==='modular'||String(c.nivel||'').toLowerCase()==='supletivo'||String(c.sigla||'').toUpperCase()==='EJA'||/\bEJA\b|SUPLETIVO/i.test(String(c.name||'')));}
+function se7EhAlunoTecnico(s,c=(typeof courses==='undefined'?[]:courses).find(c=>String(c.id)===String(s.courseId))){return !!c&&!se7EhAlunoEJA(s,c)&&(String(c.nivel||'').toLowerCase().includes('técnico')||String(c.nivel||'').toLowerCase().includes('tecnico')||/\bT[EÉ]CNIC[OA]\b/i.test(String(c.name||'')));}
+const renderedStudentRows=new WeakMap();
 function renderGestionStudentsTable(){renderGestionStudentsTableGroup(false);renderGestionStudentsTableGroup(true);}
         // Evita o ponto decorativo legado dos badges: somente o ponto explícito permanece.
 function se7CorTextoMatricula(status){return se7CorPontoMatricula(status);}
@@ -5421,14 +5422,16 @@ function renderGestionStudentsTableGroup(inactive=false) {
     const sessaoAtual = JSON.parse(sessionStorage.getItem('usuario_logado')) || {};
     const isFinanceiro = sessaoAtual.perfil === 'financeiro';
     
-    const ativos = students
-        .filter(s => !!s.id && se7EhAlunoTecnico(s) && (inactive?!/^ativ[oa]$/i.test(String(s.status||'Ativo').trim()):/^ativ[oa]$/i.test(String(s.status||'Ativo').trim())))
-        .sort((a, b) => String(a.fullname||'').localeCompare(String(b.fullname||''),'pt-BR'));
+    const courseById=new Map(courses.map(c=>[String(c.id),c]));
+    const classById=new Map(classes.map(c=>[String(c.id),c]));
+    const tecnicos=students.filter(s=>s.id&&se7EhAlunoTecnico(s,courseById.get(String(s.courseId))||null));
+    const ativos=tecnicos.filter(s=>/^ativ[oa]$/i.test(String(s.status||'Ativo').trim())!==inactive)
+        .sort((a,b)=>String(a.fullname||'').localeCompare(String(b.fullname||''),'pt-BR'));
 
     // LÓGICA DE FILTRAGEM PELA LUPA (NOME, CPF OU MATRÍCULA)
     if(!inactive&&!document.getElementById('painel-filtro-alunos')?.open)atualizarOpcoesFiltroAlunos();
     let alunosFiltrados = ativos;
-    if(!inactive){const p=filtrosAlunosAplicados.polo,t=filtrosAlunosAplicados.turma;alunosFiltrados=alunosFiltrados.filter(s=>(!p||String(s.poloId||classes.find(c=>c.id===s.classId)?.poloId||'')===p)&&(!t||String(s.classId||'')===t));}
+    if(!inactive){const p=filtrosAlunosAplicados.polo,t=filtrosAlunosAplicados.turma;alunosFiltrados=alunosFiltrados.filter(s=>(!p||String(s.poloId||classById.get(String(s.classId))?.poloId||'')===p)&&(!t||String(s.classId||'')===t));}
     if (inputBusca && inputBusca.value.trim() !== "") {
         const termo = inputBusca.value.toLowerCase().trim();
         const termoLimpo = termo.replace(/[^\d]/g, '');
@@ -5446,20 +5449,22 @@ function renderGestionStudentsTableGroup(inactive=false) {
         });
     }
 
-    if(counter)counter.textContent=inactive?`Total: ${ativos.length} matrícula(s) inativa(s)`:`Total de alunos técnicos: ${students.filter(s=>!!s.id&&se7EhAlunoTecnico(s)).length} aluno(s)`;
+    if(counter)counter.textContent=inactive?`Total: ${ativos.length} matrícula(s) inativa(s)`:`Total de alunos técnicos: ${tecnicos.length} aluno(s)`;
     if(!inactive){const label=document.getElementById('total-alunos-filtrados');const filtered=alunosFiltrados.length!==ativos.length||!!inputBusca?.value.trim()||!!filtrosAlunosAplicados.polo||!!filtrosAlunosAplicados.turma;if(label){label.hidden=!filtered;label.textContent=filtered?`${alunosFiltrados.length} aluno(s) exibido(s)`:'';}}
     
     if(alunosFiltrados.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-gray-400">Nenhum aluno encontrado com este termo.</td></tr>`;
+        const empty='<tr><td colspan="5" class="p-4 text-center text-gray-400">Nenhum aluno encontrado com este termo.</td></tr>';
+        if(renderedStudentRows.get(tbody)!==empty){tbody.innerHTML=empty;renderedStudentRows.set(tbody,empty);}
         return;
     }
 
     // Acumula o HTML para atualizar o DOM de uma só vez (melhor performance)
     let htmlLinhas = '';
 
+    const portalPreview=window.SE7PortalPreview?.allowed();
     alunosFiltrados.forEach(s => {
-        const curso = courses.find(c => c.id == s.courseId);
-        const turma = classes.find(c => c.id == s.classId);
+        const curso=courseById.get(String(s.courseId));
+        const turma=classById.get(String(s.classId));
         
         // Correção: Uso de aspas simples por dentro ou concatenação limpa para evitar conflito de crases
         const botaoDeletar = isFinanceiro ? '' : `<button onclick="deletarInformacoesTotaisAluno('${s.id}')" class="px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-xs shadow" title="Deletar permanentemente todas as informações"><i class="fa-solid fa-trash-can mr-1"></i> Deletar Total</button>`;
@@ -5476,14 +5481,17 @@ function renderGestionStudentsTableGroup(inactive=false) {
                 <td class="p-3"><span class="se7-status-unico inline-flex items-center gap-2 px-3 py-1.5 ${classeStatusMatricula(s.status)} rounded-lg text-sm font-semibold" style="color:${se7CorTextoMatricula(s.status)}"><span aria-hidden="true" style="display:inline-block;width:8px;height:8px;min-width:8px;border-radius:50%;background-color:${se7CorPontoMatricula(s.status)}"></span>${statusText}</span>${s.enrollmentRequest ? '<div class="text-[10px] text-amber-500 mt-1">Solicitação pendente</div>' : ''}</td>
                 <td class="p-3 text-right space-x-1">
                     <button onclick="editarAluno('${s.id}')" title="Editar aluno" aria-label="Editar aluno" class="se7-edit-student px-2.5 py-1 bg-blue-600 text-white rounded text-xs"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
-                    ${window.SE7PortalPreview?.allowed()?`<button type="button" data-preview-student="${SE7Safe.escape(s.id)}" class="px-2.5 py-1 bg-indigo-600 text-white rounded text-xs shadow"><i class="fa-solid fa-mobile-screen-button mr-1" aria-hidden="true"></i> Ver portal</button>`:''}
+                    ${portalPreview?`<button type="button" data-preview-student="${SE7Safe.escape(s.id)}" class="px-2.5 py-1 bg-indigo-600 text-white rounded text-xs shadow"><i class="fa-solid fa-mobile-screen-button mr-1" aria-hidden="true"></i> Ver portal</button>`:''}
                     <details class="se7-row-more"><summary aria-label="Mais ações do aluno" title="Mais ações">•••</summary><div><button type="button" onclick="verHistoricoMatricula('${s.id}')" class="px-2.5 py-1">Histórico de matrícula</button>${botaoDeletar}</div></details>
                 </td>
             </tr>
         `;
     });
 
-    tbody.innerHTML = htmlLinhas;
+    if(renderedStudentRows.get(tbody)!==htmlLinhas){
+        tbody.innerHTML=htmlLinhas;
+        renderedStudentRows.set(tbody,htmlLinhas);
+    }
 }
 
         function popularSelectAlunosValidacaoGestao() {
@@ -7040,14 +7048,14 @@ function escutarRegistrosPontoManual() {
 <script src="/assets/se7-academic-register.js?v=lancar-notas"></script>
 <script src="/assets/se7-enrollment-auto.js"></script>
 <script type="module" src="/assets/se7-ingress-policy.js"></script><script src="/assets/se7-ingress.js?v=prova-unica-vinculo"></script>
-<script src="/assets/se7-motion.js"></script>
+<script src="/assets/se7-motion.js?v=rolagem-mobile"></script>
 <script type="module" src="/assets/se7-class-format.js?v=calendar-schedule-1"></script>
 <script type="module" src="/assets/se7-manual-grades.js"></script>
 <script src="/assets/se7-busy.js?v=feedback-3"></script>
 <script src="/assets/se7-matriz-finance.js"></script>
 <script type="module" src="/assets/se7-tuition.js"></script>
 <script src="/assets/se7-account-menu.js?v=cadastro-compacto-1"></script>
-<script src="/assets/se7-ambient.js"></script>
+<script src="/assets/se7-ambient.js?v=rolagem-mobile"></script>
 <script src="/assets/se7-payroll-receipt.js"></script>
 <link rel="stylesheet" href="/assets/se7-annual-statements.css?v=matriz-finance-1"><script src="/assets/se7-annual-statements.js?v=matriz-finance-1"></script><link rel="stylesheet" href="/assets/se7-workforce-sheet.css?v=1"><script type="module" src="/assets/se7-workforce.js?v=linked-teacher-1"></script><link rel="stylesheet" href="/assets/leaflet/leaflet.css"><script defer src="/assets/leaflet/leaflet.js"></script><script defer src="/assets/se7-employee-point.js?v=meu-ponto-visual"></script><script defer src="/assets/se7-my-point.js?v=segunda-leitura-gps"></script>
 <link rel="stylesheet" href="/assets/se7-internships.css?v=institucional-20261019"><script src="/assets/se7-internship-pdf.js?v=inscricoes-organizadas-20261022"></script><script src="/assets/se7-preceptor-contract-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-internships.js?v=estagio-1"></script>

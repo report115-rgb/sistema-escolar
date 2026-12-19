@@ -268,7 +268,7 @@
 <script defer src="/assets/se7-brand.js"></script>
 <link rel="stylesheet" href="/assets/se7-mobile-access.css">
 <link rel="stylesheet" href="/assets/se7-welcome.css">
-<link rel="stylesheet" href="assets/se7-eja.css?v=1"><script defer src="assets/se7-eja-admin.js?v=promocao-eja"></script><link rel="stylesheet" href="/assets/se7-ambient.css">
+<link rel="stylesheet" href="assets/se7-eja.css?v=1"><script defer src="assets/se7-eja-admin.js?v=promocao-eja"></script><link rel="stylesheet" href="/assets/se7-ambient.css?v=rolagem-mobile">
 <link rel="stylesheet" href="/assets/se7-payroll-print.css">
 <script src="/assets/vendor/qrcode.js"></script>
 <link rel="stylesheet" href="/assets/se7-navigation.css?v=1">
@@ -1002,7 +1002,7 @@
         let studentsMap = {};
         let coursesMap = {};
         let classesMap = {};
-        let financeLogs = [];
+        let financeLogs = [], faturasPorAluno=new Map();
         let relatorioFaturas = 'loading', relatorioAlunos = 'loading';
         function renderizarPagamentosMensais(){
             if(!document.getElementById('se7-monthly-payments').open)return;
@@ -1045,7 +1045,7 @@
             window.addEventListener('resize', ajustarAlturaLoginWebView);
             if (window.visualViewport) {
                 window.visualViewport.addEventListener('resize', ajustarAlturaLoginWebView);
-                window.visualViewport.addEventListener('scroll', ajustarAlturaLoginWebView);
+                window.visualViewport.addEventListener('scroll', ajustarAlturaLoginWebView, {passive:true});
             }
             document.getElementById('login-modal').addEventListener('focusin', event => {
                 if (event.target.tagName === 'INPUT') setTimeout(() => {
@@ -1102,13 +1102,12 @@
 
         function ajustarAlturaLoginWebView() {
             const login = document.getElementById('login-modal');
-            if (!login) return;
-            const viewport = window.visualViewport;
-            if (viewport) {
-                login.style.height = viewport.height + 'px';
-                login.style.top = viewport.offsetTop + 'px';
-                login.style.bottom = 'auto';
-            }
+            const viewport=window.visualViewport;
+            if(!login||login.hidden||login.style.display==='none'||!viewport)return;
+            const height=viewport.height+'px',top=viewport.offsetTop+'px';
+            if(login.style.height!==height)login.style.height=height;
+            if(login.style.top!==top)login.style.top=top;
+            if(login.style.bottom!=='auto')login.style.bottom='auto';
         }
 
         function mostrarBoasVindasApp(usuario) {
@@ -1209,7 +1208,7 @@
 
                 atualizarSeletorCursosUI();
                 renderizarNegociacoesAtivasGeral();
-                renderizarAlunosQuitesGeral();
+                if(document.getElementById('tab-quitacao').style.display==='block')renderizarAlunosQuitesGeral();
                 if(alunoNegociacaoId&&!window.SE7Agreements?.isProposalOpen())selecionarAlunoNegociacao(alunoNegociacaoId);
                 renderizarFaturasDoAlunoSelecionado();
                 if(alunoSelecionadoId && document.getElementById('tab-detalhes-aluno').style.display==='flex')abrirDetalhesAluno(alunoSelecionadoId,abaOrigemRetorno);
@@ -1223,11 +1222,18 @@
                 financeLogs = [];
                 snapshot.forEach(doc => financeLogs.push({ id: doc.id, ...doc.data() }));
                 SE7Finance.sort(financeLogs);
+                faturasPorAluno=new Map();
+                for(const row of financeLogs){
+                    for(const id of new Set([row.studentId,row.alunoId].filter(Boolean))){
+                        if(!faturasPorAluno.has(id))faturasPorAluno.set(id,[]);
+                        faturasPorAluno.get(id).push(row);
+                    }
+                }
                 relatorioFaturas='ready';
                 renderizarPagamentosMensais();
                 renderizarFaturasDoAlunoSelecionado();
                 renderizarNegociacoesAtivasGeral();
-                renderizarAlunosQuitesGeral();
+                if(document.getElementById('tab-quitacao').style.display==='block')renderizarAlunosQuitesGeral();
                 if(alunoNegociacaoId&&!window.SE7Agreements?.isProposalOpen())selecionarAlunoNegociacao(alunoNegociacaoId);
                 if (alunoSelecionadoId && document.getElementById('tab-detalhes-aluno').style.display === 'flex') {
                     abrirDetalhesAluno(alunoSelecionadoId, abaOrigemRetorno);
@@ -1379,11 +1385,11 @@
                 return;
             }
 
-            container.innerHTML = '';
+            let markup='';
             filtrados.forEach(s => {
                 const rawCurso = s.course || s.curso || s.turma || s.nomeCurso || s.courseName || s.courseId || 'Não informado';
                 const cursoExibir = coursesMap[rawCurso] || coursesMap[normalizarTexto(rawCurso)] || String(rawCurso);
-                container.innerHTML += `
+                markup += `
                     <div onclick="abrirDetalhesAluno('${s.id}', 'alunos')" class="bg-white dark:bg-slate-900 p-3.5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 flex justify-between items-center active:scale-98 transition cursor-pointer">
                         <div>
                             <strong class="text-xs font-bold text-slate-900 dark:text-white">${s.fullname || s.name || 'Sem Nome'}</strong><p class="text-[10px] font-bold ${s.status==='Cancelado'?'text-red-500':'text-blue-500'}">${SE7Cadastro.escape(s.status==='Cancelado'?'Matrícula cancelada':s.status||'Ativo')}</p>
@@ -1395,6 +1401,7 @@
                     </div>
                 `;
             });
+            container.innerHTML=markup;
         }
 
         function abrirJanelaFaturas(id) {
@@ -1634,7 +1641,7 @@
             if (!container) return;
 
             const alunosQuites = students.filter(s => {
-                const faturasAluno = financeLogs.filter(f => (f.studentId === s.id || f.alunoId === s.id));
+                const faturasAluno=faturasPorAluno.get(s.id)||[];
                 if (faturasAluno.length === 0) return false;
 
                 return faturasAluno.every(f => {
@@ -3137,11 +3144,11 @@
 <script src="/assets/se7-cancellation.js"></script>
 <script src="/assets/se7-asaas.js?v=janelas-4"></script>
 <script src="/assets/se7-enrollment-auto.js"></script>
-<script src="/assets/se7-motion.js"></script>
+<script src="/assets/se7-motion.js?v=rolagem-mobile"></script>
 <script src="/assets/se7-busy.js?v=feedback-3"></script>
-<script src="/assets/se7-ambient.js"></script>
+<script src="/assets/se7-ambient.js?v=rolagem-mobile"></script>
 <script src="/assets/se7-payroll-receipt.js"></script>
-<script type="module" src="/assets/se7-agreements.js?v=cobranca-manual-20261102"></script>
+<script type="module" src="/assets/se7-agreements.js?v=rolagem-mobile"></script>
 <script type="module" src="/assets/se7-payroll-finance.js?v=confirmacao-pagamento"></script>
 <script type="module" src="/assets/se7-payroll-report.js?v=institucional-20261019"></script>
 <link rel="stylesheet" href="/assets/se7-annual-statements.css"><script src="/assets/se7-annual-statements.js?v=institucional-20261019"></script><script src="/assets/se7-renegotiation.js?v=recuperacao-acordo-20261023"></script>

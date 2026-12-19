@@ -1,7 +1,7 @@
 import {proposalState,overdueInvoice} from './se7-agreement-policy.js';
 const E=(t,text)=>{const e=document.createElement(t);if(text!==undefined)e.textContent=text;return e;},today=()=>SE7Finance.dateISO(new Date()),model=()=>({students:typeof students==='undefined'?[]:students,logs:typeof financeLogs==='undefined'?[]:financeLogs});
 const isOverdue=f=>!f.asaasReview&&!f.renegotiationLock&&!f.ejaManaged&&overdueInvoice(f,today(),SE7Finance.dateISO);
-function debtors(){const {students,logs}=model(),map=new Map();for(const f of logs.filter(isOverdue)){const sid=f.studentId||f.alunoId,s=students.find(s=>s.id===sid);if(!s)continue;if(!map.has(sid))map.set(sid,{student:s,rows:[]});map.get(sid).rows.push(f);}return [...map.values()].sort((a,b)=>(a.student.fullname||'').localeCompare(b.student.fullname||'','pt-BR'));}
+function debtors(){const {students,logs}=model(),map=new Map(),studentsById=new Map(students.map(s=>[s.id,s]));for(const f of logs.filter(isOverdue)){const sid=f.studentId||f.alunoId,s=studentsById.get(sid);if(!s)continue;if(!map.has(sid))map.set(sid,{student:s,rows:[]});map.get(sid).rows.push(f);}return [...map.values()].sort((a,b)=>(a.student.fullname||'').localeCompare(b.student.fullname||'','pt-BR'));}
 function button(text,fn){const b=E('button',text);b.type='button';b.className='se7-ren-button';b.onclick=async()=>{if(b.disabled)return;b.disabled=true;const old=b.textContent;b.textContent='Aguarde…';try{await fn();}catch(e){const d=document.createElement('dialog');d.className='se7-ren-dialog';d.append(E('p',e.message),button('Fechar',()=>d.close()));document.body.append(d);d.addEventListener('close',()=>d.remove());d.showModal();}finally{b.disabled=false;b.textContent=old;}};return b;}
 function names(s){const course=typeof coursesMap!=='undefined'?coursesMap[s.courseId]:null,group=typeof classesMap!=='undefined'?classesMap[s.classId]:null;return {course:typeof course==='string'?course:course?.name||s.courseName||s.course||s.curso||'Curso não informado',group:typeof group==='string'?group:group?.name||s.className||s.turma||'Turma não informada'};}
 
@@ -12,9 +12,9 @@ const approved=f=>/ACORDO ACEITO|ACORDO EFETIVADO|EFETIVADO/.test(statusOf(f));
 const processing=f=>/PROCESSAMENTO/.test(statusOf(f));
 const pending=f=>proposal(f)&&!rejected(f)&&!approved(f)&&!processing(f);
 const hasAsaasLink=(s,rows)=>!!(s.asaasCustomerId||s.asaasCustomer||s.asaasId||rows.some(f=>f.asaasPaymentId||f.asaasInvoiceId||f.asaasStatus||f.asaasCustomerId));
-function eligibleDebtors(){
+function eligibleDebtors(rows=debtors()){
  const {logs}=model(),pendingIds=new Set(logs.filter(pending).map(f=>f.studentId||f.alunoId));
- return debtors().filter(r=>r.rows.length>=6&&!pendingIds.has(r.student.id)&&hasAsaasLink(r.student,r.rows));
+ return rows.filter(r=>r.rows.length>=6&&!pendingIds.has(r.student.id)&&hasAsaasLink(r.student,r.rows));
 }
 function openMessage(student,rows){
  const modal=E('dialog');modal.className='se7-ren-dialog';const heading=E('h3','Mensagem de cobrança — '+(student.fullname||student.name||'Aluno'));heading.className='font-bold text-base mb-3';modal.append(heading);
@@ -67,6 +67,10 @@ function proposalCard(f){
 let historyExpanded=false,overdueExpanded=false;
 function refresh(){
  const host=document.getElementById('se7-negotiation-dashboard');if(!host)return;
+ const rows=debtors();
+ const badge=document.getElementById('se7-overdue-nav-badge');
+ if(badge){badge.hidden=rows.length===0;badge.setAttribute('aria-label',rows.length+' aluno(s) elegível(is)');}
+ if(host.closest('#tab-negociacoes')?.style.display==='none')return;
  host.replaceChildren();
  const {logs}=model(),all=logs.filter(proposal),waiting=all.filter(f=>pending(f)||processing(f)),history=all.filter(f=>rejected(f)||approved(f));
  const first=E('section');first.className='space-y-2';first.append(titleRow('Propostas aguardando aprovação'));
@@ -75,7 +79,7 @@ function refresh(){
  const archive=E('details'),archiveTitle=E('summary','Histórico de propostas ('+history.length+')');archive.className='bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 space-y-2';archiveTitle.className='cursor-pointer font-bold text-xs text-slate-900 dark:text-white';archive.open=historyExpanded;archive.addEventListener('toggle',()=>{if(archive.isConnected)historyExpanded=archive.open;});archive.append(archiveTitle);
  if(!history.length)archive.append(E('p','Nenhuma proposta concluída.'));
  for(const f of history)archive.append(proposalCard(f));host.append(archive);
- const rows=debtors(),eligibleIds=new Set(eligibleDebtors().map(r=>r.student.id)),overdue=E('details'),summary=E('summary','Alunos em atraso ('+rows.length+')');
+ const eligibleIds=new Set(eligibleDebtors(rows).map(r=>r.student.id)),overdue=E('details'),summary=E('summary','Alunos em atraso ('+rows.length+')');
  overdue.className='bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 space-y-2';
  summary.className='cursor-pointer font-bold text-xs text-slate-900 dark:text-white';overdue.open=overdueExpanded;overdue.addEventListener('toggle',()=>{if(overdue.isConnected)overdueExpanded=overdue.open;});overdue.append(summary);
  if(!rows.length)overdue.append(E('p','Nenhum aluno com mensalidades vencidas.'));
@@ -92,7 +96,6 @@ function refresh(){
   card.append(actions);overdue.append(card);
  }
  host.append(overdue);
- const badge=document.getElementById('se7-overdue-nav-badge');if(badge){badge.hidden=rows.length===0;badge.setAttribute('aria-label',rows.length+' aluno(s) elegível(is)');}
 }
 
 window.SE7Agreements={refresh,isOverdue,state:proposalState,hasOverdue:id=>eligibleDebtors().some(r=>r.student.id===id),isProposalOpen:()=>false,openOverdue:refresh,openProposal:id=>{const f=model().logs.find(f=>f.id===id);if(f&&proposal(f))gerarPropostaPDF(id);else refresh();}};refresh();let day=today();setInterval(()=>{if(day!==today()){day=today();refresh();}},60000);
