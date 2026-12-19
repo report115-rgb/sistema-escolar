@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 
 const subscriptions = 'se7MatrizPushSubscriptions';
 const consultantSubscriptions = 'se7ConsultantPushSubscriptions';
@@ -52,6 +52,12 @@ async function keys(db, webPush) {
  });
 }
 
+function deliverDevicePush(webPush,vapid,device,payload,ttl){
+ return webPush.sendNotification({endpoint:endpointOf(device.endpoint),keys:device.keys},JSON.stringify(payload),{
+  TTL:ttl,timeout:3500,vapidDetails:{subject:'https://sistema-escolar-ten-mu.vercel.app',...vapid}
+ });
+}
+
 export async function matrizPushAction(db, b, user) {
  const consultant = user.role === 'consultor';
  if (user.role !== 'master' && !consultant) reject(403,'Notificações indisponíveis para este perfil.');
@@ -73,10 +79,30 @@ export async function matrizPushAction(db, b, user) {
    .map(({id,at,category,title}) => ({id,at,category,title}))};
  }
  if (b.action === 'matriz-push-key') return {publicKey:(await keys(db, await loadWebPush())).publicKey};
- if (!['matriz-push-subscribe','matriz-push-unsubscribe','matriz-push-status'].includes(b.action)) reject(400,'Operação desconhecida.');
+ if (!['matriz-push-subscribe','matriz-push-unsubscribe','matriz-push-status','matriz-push-test'].includes(b.action)) reject(400,'Operação desconhecida.');
  const endpoint = endpointOf(b.subscription?.endpoint || b.endpoint);
  const ref = db.collection(consultant ? consultantSubscriptions : subscriptions).doc(hash(endpoint));
  if (b.action === 'matriz-push-status') return {enabled:(await ref.get()).data()?.uid === user.uid};
+ if (b.action === 'matriz-push-test') {
+  const now=Date.now();
+  const device=await db.runTransaction(async tx=>{
+   const current=(await tx.get(ref)).data();
+   if(current?.uid!==user.uid)reject(404,'Ative as notificações neste dispositivo antes de testar.');
+   if(now-(current.lastTestAt||0)<30000)reject(429,'Aguarde 30 segundos antes de enviar outro teste.');
+   tx.set(ref,{lastTestAt:now},{merge:true});
+   return current;
+  });
+  try{
+   const webPush=await loadWebPush();
+   const vapid=await keys(db,webPush);
+   await deliverDevicePush(webPush,vapid,device,
+    {id:randomUUID(),category:'test',message:'Notificação de teste do Sistema SE7.',path:device.path},120);
+  }catch(error){
+   if([404,410].includes(error.statusCode))reject(409,'A inscrição expirou. Desative e ative as notificações novamente.');
+   reject(502,'O serviço do navegador não aceitou o teste. Tente novamente em instantes.');
+  }
+  return {sent:true};
+ }
  if (b.action === 'matriz-push-unsubscribe') {
   await db.runTransaction(async tx => {
    if ((await tx.get(ref)).data()?.uid === user.uid) tx.delete(ref);
@@ -88,7 +114,11 @@ export async function matrizPushAction(db, b, user) {
   reject(400, 'Chaves de notificações inválidas.');
  }
  const path = consultant ? consultantPath : b.path === '/matriz-se7-index.html' ? b.path : '/index.html';
- await ref.set({uid:user.uid, endpoint, keys:{p256dh,auth}, path, updatedAt:new Date().toISOString()});
+ await db.runTransaction(async tx=>{
+  const current=(await tx.get(ref)).data();
+  tx.set(ref,{uid:user.uid,endpoint,keys:{p256dh,auth},path,updatedAt:new Date().toISOString(),
+   ...(current?.uid===user.uid&&current.lastTestAt?{lastTestAt:current.lastTestAt}:{})});
+ });
  return {enabled:true};
 }
 
@@ -135,11 +165,9 @@ export async function publishMatrizPush(db, auth, category, sourceId, title, rec
     try {
      if (!permissions.has(device.uid)) permissions.set(device.uid,canReceive(db,auth,device.uid,consultant));
      if (!await permissions.get(device.uid)) return;
-     await webPush.sendNotification({endpoint:endpointOf(device.endpoint),keys:device.keys},
-      JSON.stringify({id,category,message:detail ? (category === 'payment' ? message+' · '+detail : detail) : message,path:device.path,...(detail ? {detail} : {})}), {
-       TTL:3600,timeout:3500,
-       vapidDetails:{subject:'https://sistema-escolar-ten-mu.vercel.app',...vapid}
-      });
+     await deliverDevicePush(webPush,vapid,device,
+      {id,category,message:detail ? (category === 'payment' ? message+' · '+detail : detail) : message,
+       path:device.path,...(detail ? {detail} : {})},3600);
     } catch (error) {
      if ([404,410].includes(error.statusCode)) await db.runTransaction(async tx => {
       if ((await tx.get(doc.ref)).updateTime?.isEqual(doc.updateTime)) tx.delete(doc.ref);

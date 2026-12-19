@@ -33,7 +33,8 @@ function fixture() {
    };
   },
   runTransaction:async callback=>callback({
-   get:ref=>ref.get(),create:(ref,data)=>rows.set(ref.key,data),delete:ref=>rows.delete(ref.key)
+   get:ref=>ref.get(),create:(ref,data)=>rows.set(ref.key,data),delete:ref=>rows.delete(ref.key),
+   set:(ref,data,options)=>rows.set(ref.key,options?.merge?{...rows.get(ref.key),...data}:data)
   })
  };
  return {db,rows,queries};
@@ -152,4 +153,76 @@ test('repasse pendente aparece na central e o push para o Master é único',asyn
  assert.ok(!JSON.stringify({current,delivered}).includes('chave-privada'));
  rows.get('se7EjaCommissionRequests/repasse').state='paid';
  assert.equal((await feed()).hasPendingPayouts,false);
+});
+
+test('o teste usa apenas a inscrição autenticada e não cria evento no sininho',async t=>{
+ const {db,rows}=fixture(),master={role:'master',uid:'master-a'};
+ const endpoint='https://fcm.googleapis.com/fcm/send/device-a';
+ const {publicKey}=webPush.generateVAPIDKeys();
+ const subscription={endpoint,keys:{p256dh:publicKey,auth:'A'.repeat(22)}};
+ const action=(user,action,data)=>matrizPushAction(db,{action:'matriz-push-'+action,...data},user);
+ const delivered=[];
+ t.mock.method(webPush,'sendNotification',async(sub,payload)=>delivered.push([sub.endpoint,JSON.parse(payload)]));
+ await action(master,'subscribe',{subscription,path:'/index.html'});
+ await assert.rejects(action({...master,uid:'outro-master'},'test',{endpoint}),{status:404});
+ assert.deepEqual(await action(master,'test',{endpoint}),{sent:true});
+ await action(master,'subscribe',{subscription,path:'/index.html'});
+ await assert.rejects(action(master,'test',{endpoint}),{status:429});
+ assert.equal(delivered.length,1);
+ assert.equal(delivered[0][0],endpoint);
+ assert.equal(delivered[0][1].category,'test');
+ assert.ok(![...rows.keys()].some(key=>key.startsWith('se7MatrizPushEvents/')));
+});
+
+test('permissão bloqueada orienta o Chrome e a retomada inscreve e testa após liberação',async()=>{
+ const origin='https://matriz.example', pathname='/index.html';
+ const controls={},events={},workerEvents={},calls=[];
+ const makeNode=()=>({className:'',hidden:false,listeners:{},after(node){controls.test=node;},
+  getAttribute:()=> 'true',addEventListener(name,listener){this.listeners[name]=listener;}});
+ controls['se7-matriz-push-toggle']=makeNode();
+ controls['se7-matriz-push-status']=makeNode();
+ controls['se7-master-alert-trigger']={...makeNode()};
+ const button=controls['se7-matriz-push-toggle'];
+ button.hasAttribute=()=>false;
+ const notification={permission:'denied',async requestPermission(){throw Error('A permissão já foi decidida.');}};
+ const worker={scriptURL:origin+'/matriz-sw.js',state:'installing',
+  addEventListener(name,fn){workerEvents[name]=fn;},removeEventListener(name){delete workerEvents[name];}};
+ const subscription={endpoint:'https://fcm.googleapis.com/fcm/send/fixture',toJSON(){return {endpoint:this.endpoint};}};
+ let registered,subscribed=false;
+ const workers={
+  addEventListener(){},
+  async getRegistration(){return registered;},
+  async register(url,options){
+   assert.equal(url,worker.scriptURL);
+   assert.equal(options.scope,origin+pathname);
+   registered={scope:options.scope,installing:worker,pushManager:{
+    getSubscription:async()=>subscribed?subscription:null,
+    async subscribe(){assert.equal(worker.state,'activated');subscribed=true;return subscription;}
+   }};
+   setTimeout(()=>{worker.state='activated';workerEvents.statechange?.();},0);
+   return registered;
+  }
+ };
+ const document={hidden:false,createElement:makeNode,getElementById:id=>controls[id],
+  addEventListener(name,fn){events[name]=fn;}};
+ const window={PushManager:{},Notification:notification,addEventListener(name,fn){events[name]=fn;}};
+ const SE7={async api(name){calls.push(name);return {enabled:true,publicKey:'chave',sent:true};}};
+ runInNewContext(readFileSync('assets/se7-matriz-push.js','utf8'),{
+  document,window,Notification:notification,navigator:{serviceWorker:workers},
+  usuarioMasterAtivo:()=>true,location:{origin,pathname,hash:''},URL,URLSearchParams,setTimeout,clearTimeout,SE7
+ });
+ await controls['se7-master-alert-trigger'].listeners.click();
+ assert.equal(button.disabled,true);
+ assert.match(controls['se7-matriz-push-status'].textContent,/Permissões.*Permitir/);
+ await button.listeners.click();
+ assert.deepEqual(calls,[]);
+ notification.permission='granted';
+ events.focus();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(button.disabled,false);
+ await button.listeners.click();
+ assert.equal(controls.test.hidden,false);
+ await controls.test.listeners.click();
+ assert.deepEqual(calls,['matriz-push-key','matriz-push-subscribe','matriz-push-test']);
+ assert.match(controls['se7-matriz-push-status'].textContent,/Teste enviado/);
 });
