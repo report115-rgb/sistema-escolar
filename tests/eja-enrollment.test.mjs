@@ -121,3 +121,14 @@ test('edita cadastro existente da Prova Única sem e-mail e preserva vínculo e 
     assert.equal(student.paymentState,'paid');
     await assert.rejects(saveEjaEnrollment(db,{student:body.student},master),{status:400});
 });
+
+test('edição pessoal Master da Prova Única preserva polo histórico sem exigir seleção',async()=>{
+ const db=database({...seed,'classes/online':{courseId:'unica',code:'EJA-PU-001'},
+ 'students/aluno':{courseId:'unica',classId:'online',poloId:'historico',poloName:'Polo anterior',grades:{a:{final:10}},paymentState:'paid'}});
+ const body={...newStudent('52998224725'),studentId:'aluno',previousCourseId:'unica'};
+ Object.assign(body.student,{courseId:'unica',poloId:'',poloName:'',fullname:'Nome atualizado'});
+ await saveEjaEnrollment(db,body,master);
+ const student=db.rows.get('students/aluno');
+ assert.equal(student.poloId,'historico');assert.equal(student.poloName,'Polo anterior');assert.equal(student.classId,'online');
+ assert.deepEqual(student.grades,{a:{final:10}});assert.equal(student.paymentState,'paid');
+});

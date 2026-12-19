@@ -230,7 +230,7 @@
 <script type="module" src="/assets/se7-school-census.js?v=1"></script>
 <script type="module" src="/assets/se7-audit-ui.js?v=1"></script>
 <script src="/assets/se7-read-policy.js" defer></script>
-<script src="/assets/se7-polos.js?v=sistema-icones-1" defer></script>
+<script src="/assets/se7-polos.js?v=prova-unica-vinculo" defer></script>
 <link rel="stylesheet" href="assets/se7-eja.css?v=barras-zebradas-20261024"><script defer src="assets/se7-eja-admin.js?v=promocao-boleto"></script><link rel="stylesheet" href="/assets/se7-account-menu.css?v=cadastro-compacto-1">
 <style>
 .se7-email-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem;width:min(100%,29rem)}
@@ -3762,7 +3762,7 @@ async function removerUsuarioSistemaFirebase(id){if(!confirm('Desativar esse fun
             redefinirFotoCadastroAluno();
             document.getElementById('edit-student-id').value = "";
             document.getElementById('modal-student-title').textContent = "Nova Matrícula";
-            document.getElementById('formFichaMatricula').reset();document.getElementById('student-legacy-profile').checked=false;SE7Polos.studentForm();window.SE7Consultants?.updateEnrollment();
+            document.getElementById('formFichaMatricula').reset();document.getElementById('student-legacy-profile').checked=false;SE7Polos.studentForm();filterTurmasByCourse();
             document.getElementById('new-student-modal').showModal();
             window.SE7Ingress?.preview();
         }
@@ -4992,12 +4992,19 @@ async function addSubjectToCourse() {
             const presencial=courses.some(c=>c.id===courseId&&c.ejaMode==='modular'&&c.modularDelivery==='presencial');
             const single=courses.some(c=>c.id===courseId&&c.ejaMode==='prova-unica');
             const poloInput=document.getElementById('input-student-polo');
-            poloInput.required=!single||!usuarioMasterAtivo();
+            poloInput.dataset.singleExam=single?'true':'false';
+            poloInput.required=!single;
+            poloInput.disabled=single||!usuarioMasterAtivo();
+            const poloLabel=poloInput.closest('label'),classBox=select.closest('div');
+            poloLabel.hidden=single;poloLabel.style.display=single?'none':'';
+            classBox.parentElement.classList.toggle('md:grid-cols-2',!single);
+            classBox.style.display=single||online||presencial?'none':'';
             if(single){
-                select.replaceChildren(new Option('Vínculo automático — EJA-PU-001',''));
-                select.disabled=true;
-                select.closest('div').hidden=false;
+                const automatic=classes.find(c=>c.courseId===courseId&&[c.code,c.name].some(v=>String(v||'').trim().toUpperCase()==='EJA-PU-001'));
+                select.replaceChildren(new Option('Vínculo automático — EJA-PU-001',automatic?.id||''));
+                select.disabled=true;classBox.hidden=true;
                 window.SE7Polos?.studentRepairUI();
+                window.SE7Ingress?.preview(false);
                 return;
             }
             select.replaceChildren(new Option(online?'Vínculo automático — EJA Modular Online':presencial?'Vínculo automático — turma presencial':'Selecione a turma...',''));
@@ -5122,7 +5129,7 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
 
     // Monta os dados básicos do aluno (sem a foto fixa aqui para tratar separadamente)
     const studentData = {
-        ...(single&&usuarioMasterAtivo()&&!document.getElementById('input-student-polo').value
+        ...(single&&usuarioMasterAtivo()
             ? {poloId:'',poloName:''} : SE7Polos.studentValue()),fullname, legacyStudent:document.getElementById('student-legacy-profile').checked,
         dob: document.getElementById('dataNascimento').value,
         sexo: document.getElementById('sexoAluno').value,
@@ -5159,6 +5166,7 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
         }
 
         const beforeEnrollment = await db.collection('students').doc(editId).get();
+        if(single&&usuarioMasterAtivo()&&courses.find(c=>c.id===beforeEnrollment.data()?.courseId)?.ejaMode==='prova-unica')Object.assign(studentData,{poloId:beforeEnrollment.data()?.poloId||'',poloName:beforeEnrollment.data()?.poloName||''});
         const hadClass = !!beforeEnrollment.data()?.classId;
         const previousCourseId=beforeEnrollment.data()?.courseId||'';const previousCourse=courses.find(c=>c.id===previousCourseId);const previousMode=previousCourse?.ejaMode||'';const nextMode=cursoObj?.ejaMode||'';const changeFinancialMode=!!previousCourseId&&(previousCourseId!==courseId||previousMode!==nextMode)&&(['modular','prova-unica'].includes(previousMode)||['modular','prova-unica'].includes(nextMode));
         const enrollmentDate=document.getElementById('student-enrollment-date').value;
@@ -7031,7 +7039,7 @@ function escutarRegistrosPontoManual() {
 <script src="/assets/se7-academic-entry.js?v=lancar-notas"></script>
 <script src="/assets/se7-academic-register.js?v=lancar-notas"></script>
 <script src="/assets/se7-enrollment-auto.js"></script>
-<script type="module" src="/assets/se7-ingress-policy.js"></script><script src="/assets/se7-ingress.js"></script>
+<script type="module" src="/assets/se7-ingress-policy.js"></script><script src="/assets/se7-ingress.js?v=prova-unica-vinculo"></script>
 <script src="/assets/se7-motion.js"></script>
 <script type="module" src="/assets/se7-class-format.js?v=calendar-schedule-1"></script>
 <script type="module" src="/assets/se7-manual-grades.js"></script>

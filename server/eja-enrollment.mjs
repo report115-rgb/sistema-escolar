@@ -143,6 +143,8 @@ export async function saveEjaEnrollment(db, body, user) {
             });
         }
         const enrollment = {...data, ...studentAddressPatch(input,old||{}), classId: chosen.id};
+        // Edição de dados pessoais da Prova Única não altera o polo histórico oculto no formulário.
+        if(single&&editing&&!changingCourse&&user.role==='master'){enrollment.poloId=old.poloId||'';enrollment.poloName=old.poloName||'';}
         if (editing) {
             tx.update(ref, enrollment);
         } else {
