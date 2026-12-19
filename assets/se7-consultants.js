@@ -332,62 +332,108 @@
  }
  function openEnrollmentBoletos(row,operation){
   const dialog=element('dialog');
-  dialog.className='consultant-artwork-dialog consultant-payout-dialog';
-  dialog.setAttribute('aria-label','Boletos da matrícula de '+row.name);
+  dialog.className='consultant-boleto-dialog';
+  dialog.setAttribute('aria-labelledby','consultant-boleto-title');
+  const icon=(name,brand=false)=>{
+   const glyph=element('i');
+   glyph.className=(brand?'fa-brands ':'fa-solid ')+'fa-'+name;
+   glyph.setAttribute('aria-hidden','true');
+   return glyph;
+  };
+
   const header=element('header');
-  header.className='consultant-artwork-toolbar';
-  header.append(element('h3','Boletos da matrícula'),action('Fechar',()=>dialog.close()));
-  dialog.append(header,element('p',row.name));
+  header.className='consultant-boleto-header';
+  const symbol=element('span');
+  symbol.className='consultant-boleto-symbol';
+  symbol.append(icon('file-invoice'));
+  const title=element('h3','Boletos da matrícula');
+  title.id='consultant-boleto-title';
+  const close=action('',()=>dialog.close());
+  close.className='consultant-boleto-close';
+  close.setAttribute('aria-label','Fechar janela de boletos');
+  close.autofocus=true;
+  close.append(icon('xmark'));
+  header.append(symbol,title,close);
+
+  const student=element('p');
+  student.className='consultant-boleto-student';
+  student.append(icon('user'),element('span',row.name));
+  const list=element('div');
+  list.className='consultant-boleto-list';
+  dialog.append(header,student,list);
   const downloadUrls=[];
+
   for(const boleto of row.boletos){
    const section=element('section');
-   const term=element('strong',boleto.term+'ª parcela');
-   const details=element('p',money(boleto.amountCents)+' · Vencimento '+compactDate(boleto.dueDate));
-   const status=element('p');
-   status.setAttribute('role','status');
+   section.className='consultant-boleto-card';
+   const term=element('h4',boleto.term+'ª parcela');
+   const details=element('dl');
+   details.className='consultant-boleto-details';
+   const amount=element('div');
+   amount.append(element('dt','Valor'),element('dd',money(boleto.amountCents)));
+   const due=element('div');
+   const dueLabel=element('dt','Vencimento');
+   dueLabel.prepend(icon('calendar-days'));
+   due.append(dueLabel,element('dd',compactDate(boleto.dueDate)));
+   details.append(amount,due);
+
+   const feedback=element('p');
+   feedback.className='consultant-boleto-feedback';
+   feedback.setAttribute('role','status');
+   const actions=element('div');
+   actions.className='consultant-boleto-actions';
    const button=action('Verificar e compartilhar PDF',async control=>{
     if(control.disabled)return;
     control.disabled=true;
-    status.textContent='Verificando a parcela e preparando o PDF…';
+    feedback.dataset.state='loading';
+    feedback.textContent='Verificando a parcela e preparando o PDF…';
     try{
      const {base64,name}=await operation('boleto-get',{studentId:row.id,term:boleto.term,format:'pdf'});
      if(!dialog.open)return;
      const bytes=Uint8Array.from(atob(base64),character=>character.charCodeAt(0));
      const file=new File([bytes],name,{type:'application/pdf'});
      const download=element('a','Baixar PDF');
-     download.className='consultant-button';
+     download.className='consultant-boleto-action consultant-boleto-download';
+     download.prepend(icon('download'));
      download.href=URL.createObjectURL(file);
      download.download=file.name;
      downloadUrls.push(download.href);
 
-     const controls=element('div');
-     controls.className='consultant-payout-actions';
      const payload={files:[file]};
+     feedback.dataset.state='ready';
      if(navigator.share&&navigator.canShare?.(payload)){
       const sharePdf=async()=>{
        try{await navigator.share(payload);}
        catch(error){
-        if(error.name!=='AbortError')status.textContent='Use Baixar PDF para anexar o arquivo no WhatsApp.';
+        if(error.name!=='AbortError'){
+         feedback.dataset.state='error';
+         feedback.textContent='Use Baixar PDF para anexar o arquivo no WhatsApp.';
+        }
        }
       };
       const share=action('Compartilhar PDF',()=>sharePdf());
-      controls.append(share,download);
-      control.replaceWith(controls);
-      status.textContent='Escolha o WhatsApp para enviar o PDF como anexo.';
+      share.className='consultant-boleto-action';
+      share.prepend(icon('whatsapp',true));
+      actions.replaceChildren(share,download);
+      feedback.textContent='Escolha o WhatsApp para enviar o PDF.';
       share.focus();
       // A consulta pode levar mais tempo que a ativação do toque original.
       if(navigator.userActivation?.isActive)void sharePdf();
      }else{
-      controls.append(download);
-      control.replaceWith(controls);
-      status.textContent='Baixe o PDF e anexe o arquivo no WhatsApp.';
+      actions.replaceChildren(download);
+      feedback.textContent='Baixe o PDF e anexe o arquivo no WhatsApp.';
       download.focus();
      }
-    }catch(error){status.textContent=error.message;}
-    finally{control.disabled=false;}
+    }catch(error){
+     feedback.dataset.state='error';
+     feedback.textContent=error.message;
+    }finally{control.disabled=false;}
    });
-   section.append(term,details,button,status);
-   dialog.append(section);
+   button.className='consultant-boleto-action';
+   button.prepend(icon('file-pdf'));
+   actions.append(button);
+   section.append(term,details,actions,feedback);
+   list.append(section);
   }
   dialog.addEventListener('close',()=>{
    downloadUrls.forEach(url=>URL.revokeObjectURL(url));
