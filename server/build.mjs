@@ -5,7 +5,7 @@ await validateDeploymentConfig();
 await validateServerDependencies(process.cwd(),['api/se7.js','api/asaas-webhook.js','api/whatsapp-webhook.js','api/eja-maintenance.js','api/eja-partner-monthly.js','api/annual-statements.js']);
 import {buildSafeHandlers} from './security-handlers.mjs';
 await buildSafeHandlers();
-const {updateVersions}=await import('./versioning.mjs');
+const {updateVersions,publishVersions}=await import('./versioning.mjs');
 await updateVersions();
 import {mkdir,copyFile,cp,rm,readFile,writeFile} from 'node:fs/promises';
 await rm('public',{recursive:true,force:true});await mkdir('public',{recursive:true});
@@ -50,3 +50,7 @@ if(sandbox){
   await writeFile(path,sandboxWebSource(await readFile(path,'utf8'),sandbox));
  }
 }
+
+// Stamp the actual published files after all aliases and welcome pages are generated.
+const release=await publishVersions('public');
+console.log('SE7 versão publicada: v'+release.release.version);
