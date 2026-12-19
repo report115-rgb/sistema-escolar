@@ -1,7 +1,7 @@
 import {partnerStudentCharge,partnerReschedulePaymentUrl} from './eja-partner-asaas.mjs';
 import {scheduleView,schedulingAction} from './eja-reschedule.mjs';
 import {readInbox,writeInbox} from './eja-inbox.mjs';
-import {isEja,isSingleExam,settings,defaultSettings,currentCashTerms,contractFor,localDate,windowFor,questionsFor,randomizedQuestions,score,validAnswers,publicAttempt} from './eja-policy.mjs';
+import {isEja,isSingleExam,settings,defaultSettings,currentOffer,contractFor,localDate,windowFor,questionsFor,randomizedQuestions,score,validAnswers,publicAttempt} from './eja-policy.mjs';
 import {initialize,queueSecond,processJob,syncPayment} from './eja-billing.mjs';
 import {assertStudent} from './polos.mjs';
 const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
@@ -13,8 +13,7 @@ async function billingSettings(db){
 }
 export async function publicConditions(db){
  const cfg=await billingSettings(db);
- const cash=currentCashTerms(cfg);
- return {active:cfg.active,cashCents:cash.cashCents,installmentCents:cfg.installmentCents,revision:cash.revision};
+ return {active:cfg.active,...currentOffer(cfg)};
 }
 export async function prepareEnrollment(db,course,data,now=new Date()){if(!isSingleExam(course))return null;const cfg=await billingSettings(db);if(!cfg.active)return null;return contractFor({paymentMode:data.ejaPaymentMode,cashPaymentType:data.ejaCashPaymentType,cardInstallments:data.ejaCardInstallments,pricingRevision:data.ejaPricingRevision},cfg,now);}
 export {initialize};
@@ -36,7 +35,7 @@ async function status(db,sid,student,now=new Date()){
  return {scheduling,reschedulePaymentUrl,instrucoesProva,isEja:true,legacy:false,paymentUrl:paymentURL(firstInvoice),secondPaymentUrl:paymentURL(secondInvoice),contract:{paymentMode:contract.paymentMode,totalCents:contract.totalCents,firstCents:contract.firstCents,secondCents:contract.secondCents,cardInstallments:contract.cardInstallments,enrollmentDate:contract.enrollmentDate,firstDueDate:contract.firstDueDate,secondDueDate:contract.secondDueDate||null,earliestExamDate:contract.earliestExamDate,paymentState:contract.paymentState,firstPaymentConfirmedAt:contract.firstPaymentConfirmedAt},materialAllowed:paid,schedulingAllowed:paid&&!attempt,exam,attempt:publicAttempt(attempt),jobs:{first:one.exists?{state:one.data().state,message:one.data().message||''}:null,second:two.exists?{state:two.data().state,message:two.data().message||''}:null},serverNow:now.toISOString()};
 }
 export async function dispatch(db,b,u){const action=b.action;
- if(action==='eja-settings-get'){if(!['master','secretaria','financeiro'].includes(u.role))fail(403,'Acesso restrito.');const cfg=await billingSettings(db);return {settings:cfg,offer:{...cfg,...currentCashTerms(cfg)},today:localDate()};}
+ if(action==='eja-settings-get'){if(!['master','secretaria','financeiro'].includes(u.role))fail(403,'Acesso restrito.');const cfg=await billingSettings(db);return {settings:cfg,offer:{...cfg,...currentOffer(cfg)},today:localDate()};}
  if(action==='eja-settings-save'){
  if(u.role!=='master')fail(403,'Somente o Master altera as condições da EJA.');if(!b.settings||typeof b.settings!=='object'||Array.isArray(b.settings))fail(400,'Informe as condições financeiras.');const ref=db.collection('config').doc('ejaBilling');await db.runTransaction(async tx=>{const old=await tx.get(ref);const cfg=settings({cashPromotion:old.data()?.cashPromotion,...b.settings});if((old.data()?.revision||0)!==cfg.revision)fail(409,'As condições mudaram. Atualize antes de salvar.');tx.set(ref,{...cfg,revision:cfg.revision+1,updatedAt:new Date().toISOString(),updatedBy:u.uid});tx.set(db.collection('systemLogs').doc(),{createdAt:new Date().toISOString(),usuario:u.name||u.email||u.uid,actorUid:u.uid,modulo:'EJA',acao:'Atualizou condições financeiras da EJA',before:old.data()||defaultSettings(),after:cfg});});return {settings:await billingSettings(db)};
  }

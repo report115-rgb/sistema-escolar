@@ -1364,6 +1364,7 @@ let cancelarIdentidadeAluno = null;
                 if([...select.options].some(option=>option.value===selected))select.value=selected;
                 atualizarDuracaoMatriculaEja();
                 renderPartnerPayment();
+                renderOwnEjaPayment();
                 updateEjaReferral();
                 updatePublicEnrollmentPolo();
             }catch(error){
@@ -1374,6 +1375,36 @@ let cancelarIdentidadeAluno = null;
         }
 
 
+        function renderOwnEjaPayment(){
+          const course=document.getElementById('mat-curso-select'),cfg=publicEnrollmentCatalog.ejaConditions;
+          let box=document.getElementById('mat-own-eja-payment');
+          if(!box){
+            box=document.createElement('div');box.id='mat-own-eja-payment';box.className='se7-eja-panel';
+            const label=document.createElement('label');label.textContent='Forma de pagamento — EJA Prova Única';
+            const field=document.createElement('select');field.id='mat-own-eja-payment-choice';field.className=course.className;label.append(field);box.append(label);
+            document.getElementById('mat-eja-modular-duration-box').after(box);
+          }
+          const visible=!enrollmentPartnerId&&publicEnrollmentCatalog.courses.some(c=>c.id===course.value&&c.isEja)&&cfg?.active;
+          box.hidden=!visible;const field=box.querySelector('select');field.required=Boolean(visible);
+          if(!visible){field.replaceChildren();return;}
+          const key=String(cfg.revision)+':'+cfg.cashCents+':'+cfg.boletoCents+':'+cfg.installmentCents;
+          if(field.dataset.quote===key&&field.options.length)return;
+          field.dataset.quote=key;
+          const money=partnerPaymentMoney, boleto=cfg.boletoCents??cfg.installmentCents;
+          field.replaceChildren(new Option('Selecione a forma de pagamento',''),
+            new Option('Pix à vista — '+money(cfg.cashCents),'pix'),new Option('Boleto à vista — '+money(cfg.cashCents),'cash'),
+            new Option('Boleto — 2 × '+money(boleto/2)+' (total '+money(boleto)+')','boleto'),
+            new Option('Cartão — '+money(cfg.installmentCents)+' em 1 vez','card1'),
+            new Option('Cartão — '+money(cfg.installmentCents)+' em 2 vezes','card2'));
+        }
+        document.getElementById('mat-curso-select').addEventListener('change',renderOwnEjaPayment);
+        function ownEjaPayment(){
+          const cfg=publicEnrollmentCatalog.ejaConditions,field=document.getElementById('mat-own-eja-payment-choice'),mode=field?.value;
+          if(!cfg?.active||!['pix','cash','boleto','card1','card2'].includes(mode))return null;
+          return {ejaPaymentMode:mode==='pix'?'cash':mode.startsWith('card')?'card':mode,
+            ...(mode==='pix'?{ejaCashPaymentType:'PIX'}:{}),
+            ejaCardInstallments:mode==='card1'?1:2,ejaPricingRevision:cfg.revision};
+        }
         let partnerPaymentSelection=null;
         const partnerPaymentMoney=cents=>(cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
         function partnerPaymentOptions(mode,months){
@@ -1645,6 +1676,9 @@ let cancelarIdentidadeAluno = null;
                 openPartnerPaymentDialog();
                 return;
             }
+            const ownEjaNeeded=!enrollmentPartnerId&&publicEnrollmentCatalog.courses.some(c=>c.id===courseId&&c.isEja)&&publicEnrollmentCatalog.ejaConditions?.active;
+            const ownChoice=ownEjaNeeded?ownEjaPayment():null;
+            if(ownEjaNeeded&&!ownChoice)return avisarValidacaoMatricula('Selecione a forma de pagamento da EJA.', 'mat-own-eja-payment-choice');
             const poloField=document.getElementById('mat-polo-select');
             if(poloField.required&&!poloField.value)return avisarValidacaoMatricula('Selecione o polo de atendimento.', 'mat-polo-select');const isModular=document.getElementById('mat-curso-select').selectedOptions[0]?.dataset.ejaMode==='modular';const ejaDurationMonths=isModular?Number(document.getElementById('mat-eja-modular-duration').value):null;if(isModular&&![3,6,9].includes(ejaDurationMonths))return avisarValidacaoMatricula('Selecione a duração do EJA Modular: 3, 6 ou 9 meses.', 'mat-eja-modular-duration');
             if (!matriculaAssistida&&(!senha || senha.length < 8)) return avisarValidacaoMatricula("Por favor, crie uma senha de acesso com no mínimo 8 caracteres.", 'mat-senha');
@@ -1693,6 +1727,7 @@ let cancelarIdentidadeAluno = null;
                     ...(isModular?{ejaDurationMonths}:{}),
                     ...(singleExam?{enrollmentSource,consultantId}:{}),
                     ...(enrollmentPartnerId?{partnerId:enrollmentPartnerId}:{}),
+                    ...(ownChoice||{}),
                     ...(enrollmentPartnerId&&!demoMatricula?{partnerPaymentChoice:partnerChoice.key,partnerQuote:partnerChoice.quote}:{}),
                     classId: "",
                     status: "Ativo",
@@ -1731,6 +1766,9 @@ let cancelarIdentidadeAluno = null;
                     accessNotice.textContent='Sua matrícula foi registrada. Para acessar o portal, entre com seu CPF e a senha que você criou.';
                     accessNotice.hidden=false;
                     document.getElementById('modal-sucesso-matricula').style.display='flex';
+                }else if(!enrollmentPartnerId&&/As condições da EJA foram atualizadas/i.test(e.message)){
+                    await carregarCursosNoSelect();
+                    mostrarAvisoMatricula('Confira as novas condições e selecione o pagamento novamente.', 'mat-own-eja-payment-choice', 'Valores atualizados');
                 }else if(enrollmentPartnerId&&!demoMatricula&&/valores foram atualizados|Preços alterados/i.test(e.message)){
                     await carregarCursosNoSelect();
                     partnerPaymentSelection=null;

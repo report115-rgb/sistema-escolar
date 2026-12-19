@@ -12,7 +12,9 @@ export function settings(input){const s={active:input?.active===true,cashCents:i
   if(endsOn!==null&&!(typeof endsOn==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(endsOn)&&
      Number.isFinite(Date.parse(endsOn))&&new Date(endsOn).toISOString().slice(0,10)===endsOn))
    fail(400,'Informe uma data de término válida ou escolha prazo indeterminado.');
-  s.cashPromotion={cashCents:promo.cashCents,endsOn};
+  const boletoCents=Object.hasOwn(promo,'boletoCents')?promo.boletoCents:(endsOn==='2026-12-19'&&promo.cashCents===120000&&s.installmentCents===150000?130000:null);
+  if(boletoCents!=null&&(!Number.isInteger(boletoCents)||boletoCents<promo.cashCents||boletoCents>=s.installmentCents||boletoCents%2))fail(400,'Informe um valor promocional de boleto inferior ao parcelado normal, com duas parcelas iguais e não inferior ao valor à vista.');
+  s.cashPromotion={cashCents:promo.cashCents,endsOn,...(boletoCents!=null?{boletoCents}:Object.hasOwn(promo,'boletoCents')?{boletoCents:null}:{})};
  }
  return s;}
 export function currentCashTerms(cfg,now=new Date()){
@@ -20,12 +22,17 @@ export function currentCashTerms(cfg,now=new Date()){
  if(!promo||(promo.endsOn&&localDate(now)>promo.endsOn))return {cashCents:cfg.cashCents,revision:cfg.revision};
  return {cashCents:promo.cashCents,revision:'promo-'+cfg.revision};
 }
+export function currentOffer(cfg,now=new Date()){
+ const cash=currentCashTerms(cfg,now),promo=cfg.cashPromotion;
+ const boletoCents=cash.revision!==cfg.revision&&promo?.boletoCents!=null?promo.boletoCents:cfg.installmentCents;
+ return {...cash,boletoCents,installmentCents:cfg.installmentCents};
+}
 export function contractFor(input,cfg,now=new Date()){
- if(!cfg.active)fail(409,'As condições da EJA ainda não foram ativadas.');if(!['cash','boleto','card'].includes(input.paymentMode))fail(400,'Escolha a forma de pagamento da EJA.');const cash=currentCashTerms(cfg,now);
+ if(!cfg.active)fail(409,'As condições da EJA ainda não foram ativadas.');if(!['cash','boleto','card'].includes(input.paymentMode))fail(400,'Escolha a forma de pagamento da EJA.');const cash=currentOffer(cfg,now);
  const matchesCashQuote=input.pricingRevision===cash.revision;
- const matchesStandardQuote=input.paymentMode!=='cash'&&input.pricingRevision===cfg.revision;
+ const matchesStandardQuote=input.paymentMode!=='cash'&&!(input.paymentMode==='boleto'&&cash.boletoCents!==cfg.installmentCents)&&input.pricingRevision===cfg.revision;
  if(!matchesCashQuote&&!matchesStandardQuote)fail(409,'As condições da EJA foram atualizadas. Confira novamente antes de concluir.');
- const date=localDate(now),parts=input.paymentMode==='card'?Number(input.cardInstallments||2):input.paymentMode==='boleto'?2:1;if(![1,2].includes(parts))fail(400,'Escolha uma ou duas parcelas no cartão.');return {version:1,paymentMode:input.paymentMode,...(input.paymentMode==='cash'&&input.cashPaymentType==='PIX'?{cashPaymentType:'PIX'}:{}),cardInstallments:input.paymentMode==='card'?parts:0,totalCents:input.paymentMode==='cash'?cash.cashCents:cfg.installmentCents,firstCents:input.paymentMode==='boleto'?cfg.installmentCents/2:input.paymentMode==='cash'?cash.cashCents:cfg.installmentCents,secondCents:input.paymentMode==='boleto'?cfg.installmentCents/2:0,enrollmentDate:date,enrollmentConfirmedAt:now.toISOString(),earliestExamDate:addDays(date,30),firstDueDate:addDays(date,2),paymentState:'pending',firstPaymentConfirmedAt:null,pricingRevision:cfg.revision};
+ const date=localDate(now),parts=input.paymentMode==='card'?Number(input.cardInstallments||2):input.paymentMode==='boleto'?2:1;if(![1,2].includes(parts))fail(400,'Escolha uma ou duas parcelas no cartão.');return {version:1,paymentMode:input.paymentMode,...(input.paymentMode==='cash'&&input.cashPaymentType==='PIX'?{cashPaymentType:'PIX'}:{}),cardInstallments:input.paymentMode==='card'?parts:0,totalCents:input.paymentMode==='cash'?cash.cashCents:input.paymentMode==='boleto'?cash.boletoCents:cfg.installmentCents,firstCents:input.paymentMode==='boleto'?cash.boletoCents/2:input.paymentMode==='cash'?cash.cashCents:cfg.installmentCents,secondCents:input.paymentMode==='boleto'?cash.boletoCents/2:0,enrollmentDate:date,enrollmentConfirmedAt:now.toISOString(),earliestExamDate:addDays(date,30),firstDueDate:addDays(date,2),paymentState:'pending',firstPaymentConfirmedAt:null,pricingRevision:cfg.revision};
 }
 export function windowFor(date){addDays(date,0);return {startAt:date+'T08:00:00-03:00',cutoffAt:date+'T20:00:00-03:00',deadlineAt:date+'T20:20:00-03:00'};}
 export function questionsFor(config){
