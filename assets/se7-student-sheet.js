@@ -36,7 +36,7 @@
  };
  copy.onclick=async()=>{try{await navigator.clipboard.writeText(accessText);accessStatus.textContent='Dados de acesso copiados.';}catch{const text=accessBody.querySelector('textarea');text?.focus();text?.select();accessStatus.textContent='Selecione o texto e pressione Ctrl+C para copiar.';}};
  const accessButton=el('button','Gerar senha temporária');accessButton.type='button';accessButton.className='se7-sheet-access-button';accessButton.onclick=openAccess;
- const labels={personal:'Dados pessoais',academic:'Dados acadêmicos',finance:'Financeiro',attendance:'Frequência',grades:'Notas'};
+ const labels={personal:'Dados pessoais',academic:'Dados acadêmicos',finance:'Financeiro',attendance:'Frequência',grades:'Notas',timeline:'Histórico'};
  async function show(tab){if(!current||!allowed()){dialog.close();return;}const state=current,s=students.find(x=>x.id===state.id);if(!s){content.replaceChildren(el('p','Aluno não encontrado.'));return;}for(const b of nav.children)b.setAttribute('aria-pressed',String(b.dataset.tab===tab));const course=courses.find(c=>c.id===s.courseId),group=classes.find(c=>c.id===s.classId);let node;
   if(tab==='personal')node=fields([['Nome completo',s.fullname],['Matrícula',s.code],['CPF',cpf(s.cpf)],['RG',s.rg],['Nascimento',br(s.dob||s.birthDate)],['Sexo',s.sexo||s.gender],['Nacionalidade',s.nacionalidade||s.nationality||'Não informada'],['WhatsApp',phone(s.whatsapp)],['E-mail',s.email],['Endereço',SE7StudentAddress.fields(SE7StudentAddress.resolve(s)).address],['CEP',s.cep],['Situação da matrícula',s.status||'Ativo']]);
   if(tab==='academic'){
@@ -47,6 +47,30 @@
    node.append(el('h3','Disciplinas previstas a partir do ingresso'),table(['Início do aluno','Disciplina','Semestre','Ingresso'],(p.planned||[]).map(g=>[br(g.entryDate||g.firstDate),g.subject,g.semester||'—',g.missedDates?.length?'A partir da 2ª aula':'A partir da 1ª aula']),'Nenhuma nova disciplina futura encontrada. Confira o calendário da turma.'));
   }
   if(tab==='finance'){try{if(!state.financePromise)state.financePromise=window.SE7Polos?.finance(s.id,true);await state.financePromise;}catch(e){state.financePromise=null;if(current===state)content.replaceChildren(el('p','Não foi possível consultar as mensalidades. Feche e tente novamente.'));return;}if(current!==state||nav.querySelector('[data-tab=finance]')?.getAttribute('aria-pressed')!=='true')return;const invoices=financeLogs.filter(f=>(f.studentId||f.alunoId)===s.id).sort((a,b)=>SE7Finance.compare(a,b));node=table(['Mensalidade','Vencimento','Situação'],invoices.map(f=>[f.description||f.descricao||'Mensalidade',br(f.date||f.vencimento||f.dueDate),/pago|quitad|paid|confirmed|received/i.test(String(f.status))?'Pago':f.status||'Pendente']),'Nenhuma mensalidade registrada.');}
+  if(tab==='timeline'){
+   content.replaceChildren(el('p','Consultando histórico da matrícula…'));
+   const active=()=>current===state&&nav.querySelector('[data-tab=timeline]')?.getAttribute('aria-pressed')==='true';
+   let financialWarning=false;
+   try{await window.SE7Polos?.finance(s.id);}catch{financialWarning=true;}
+   try{
+    const {enrollmentTimeline}=await import('/assets/se7-operational-model.js');
+    if(!active())return;
+    const invoices=financeLogs.filter(f=>(f.studentId||f.alunoId)===s.id);
+    const events=enrollmentTimeline(s,invoices,course?.subjects||[]);
+    node=el('div');
+    if(financialWarning)node.append(el('p','A consulta financeira falhou. São exibidos os pagamentos já carregados.'));
+    if(!events.length)node.append(el('p','Nenhum evento registrado.'));
+    const list=el('ol');list.className='se7-enrollment-timeline';
+    for(const item of events){
+     const event=el('li');
+     const date=item.at?new Date(item.at).toLocaleDateString('pt-BR',{timeZone:'America/Belem'}):'Data não registrada';
+     event.append(el('small',item.kind+' · '+date),el('p',item.label));
+     if(item.detail)event.append(el('p',item.detail));
+     list.append(event);
+    }
+    node.append(list);
+   }catch{if(active())content.replaceChildren(el('p','Não foi possível carregar o histórico. Tente novamente.'));return;}
+  }
   if(tab==='grades'){
    const subjects=course?.subjects||[],rules=window.SE7AttendanceRules;
    const grades=new Map(Object.entries(s.grades||{}));
@@ -93,7 +117,7 @@
   }
   if(current===state&&node){content.replaceChildren(node);content.scrollTop=0;window.SE7Motion?.enter(content);}
  }
- function open(id){if(!allowed())return;const s=students.find(x=>x.id===id);if(!s)return;sequence++;current={id};accessButton.hidden=!canReset();title.textContent=s.fullname||'Ficha do aluno';if(!dialog.open){scrollLock={html:document.documentElement.style.overflow,body:document.body.style.overflow};document.documentElement.style.overflow='hidden';document.body.style.overflow='hidden';dialog.showModal();}void show('personal');}
+ function open(id,tab='personal'){if(!allowed())return;const s=students.find(x=>x.id===id);if(!s)return;const finish=window.SE7Operations?.start('sheet');sequence++;current={id};accessButton.hidden=!canReset();title.textContent=s.fullname||'Ficha do aluno';if(!dialog.open){scrollLock={html:document.documentElement.style.overflow,body:document.body.style.overflow};document.documentElement.style.overflow='hidden';document.body.style.overflow='hidden';dialog.showModal();}void show(tab).then(()=>finish?.());}
  for(const [tab,label]of Object.entries(labels)){const b=el('button',label);b.type='button';b.dataset.tab=tab;b.onclick=()=>void show(tab);nav.append(b);}
  nav.append(accessButton);
  document.addEventListener('DOMContentLoaded',()=>{document.body.append(dialog,accessDialog);document.addEventListener('click',event=>{const button=event.target.closest('[data-student-sheet]');if(button&&button.closest('#tab-gestion-students'))open(button.dataset.studentSheet);});});

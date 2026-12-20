@@ -1,3 +1,5 @@
+import {studentModularAccess} from './eja-modular-student.mjs';
+import {partnerEnrollmentProgress} from '../assets/se7-operational-model.js';
 import {partnerPlanValues,readPartnerPlan,trialActive,trialPlan,expiredTrial,trialGraceMs} from './eja-partner-plan-values.mjs';
 import {monthlyAction} from './eja-partner-monthly.mjs';
 import {operatorAction,operatorCollection,operatorEnabled,operatorOperationAllowed} from './eja-partner-operators.mjs';
@@ -119,10 +121,10 @@ async function partnerDashboard(db,u,p){
   const rows=await db.collection('students').where('partnerId','==',u.uid).limit(500).get();
   const courseIds=[...new Set(rows.docs.map(d=>d.data().courseId).filter(Boolean))];
   const courses=new Map(await Promise.all(courseIds.map(async id=>[id,(await db.collection('courses').doc(validId(id)).get()).data()])));
-  const result=rows.docs.map(d=>{const s=d.data(),course=courses.get(s.courseId);return {id:d.id,name:s.fullname||'',courseId:s.courseId||'',mode:course?.ejaMode||'',courseName:course?.name||'',status:s.status||'',enrollmentDate:s.enrollmentDate||'',registeredAt:typeof s.createdAt==='string'?s.createdAt:'',academic:s.ejaResult?{approved:s.ejaResult.approved===true,grade:s.ejaResult.grade??null}:null,modularFinanceState:s.ejaModularFinanceState||''};});
+  const result=rows.docs.map(d=>{const s=d.data(),course=courses.get(s.courseId);return {id:d.id,name:s.fullname||'',courseId:s.courseId||'',mode:course?.ejaMode||'',courseName:course?.name||'',status:s.status||'',enrollmentDate:s.enrollmentDate||'',registeredAt:typeof s.createdAt==='string'?s.createdAt:'',academic:s.ejaResult?{approved:s.ejaResult.approved===true,grade:s.ejaResult.grade??null}:null,modularFinanceState:s.ejaModularFinanceState||'',progress:partnerEnrollmentProgress(s,course?.ejaMode,course?.nivel==='Supletivo'&&course?.ejaMode==='modular'&&course.ejaStage==='medio'&&studentModularAccess(s,{...course,id:s.courseId}).active)};});
   const capacity=quota({...p,...values},Number.isSafeInteger(p.usedSlots)?p.usedSlots:rows.size);
   if(p.commercialBillingEnabled)capacity.extraCents=catalogPlan?.studentAdmissionCents||null;
-  return {profile:{...profile,...capacity},rows:result};
+  return {profile:{...profile,...capacity},rows:result,rowsMayBeLimited:rows.size===500};
 }
 
 export async function partnerAction(db,auth,b,u){

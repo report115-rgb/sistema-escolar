@@ -607,7 +607,16 @@ function renderPartnerPlan(info,p){
 }
 
 let operationalPartner=false,partnerStaffAvailable=false;
-async function partner(dashboard){const {profile:p,rows}=dashboard||await partnerApi('dashboard');institutionLogo=p.institutionLogo||'';partnerInstitutionName=p.institutionName||p.name||'';operationalPartner=p.isOperator===true;partnerStaffAvailable=!previewPartnerId&&!p.isDemo&&['trial','active'].includes(p.state)&&!operationalPartner;demoProfile=p.isDemo===true;trialProfile=p.state==='trial';$('welcome').textContent='Bem-vindo(a), '+p.name;$('license').textContent=(labels[p.state]||p.state)+(p.state==='trial'?' até '+date(p.trialEndsAt):p.licenseEndsAt?' · Vigência até '+date(p.licenseEndsAt):'');let info=$('partner-plan');if(!info){info=node('section','');info.id='partner-plan';$('license').after(info);}renderPartnerPlan(info,p);$('demo').hidden=p.state!=='trial'&&!demoProfile;$('real').hidden=!['active','trial'].includes(p.state);$('partner-enroll').disabled=!demoProfile&&(!!previewPartnerId||p.remaining===0);$('partner-share').disabled=!demoProfile&&(p.remaining===0||!!previewPartnerId);$('enrollment-note').textContent=trialProfile?'Use dados fictícios para simular matrículas da Prova Única e do EJA Modular.':demoProfile?'Modo de teste: explore a ficha e o link. Nenhum cadastro real ou cobrança será criado.':p.remaining===0?'Limite atingido. Adquira novas vagas para matricular.':'Matrículas vinculadas exclusivamente à sua empresa. Os recebimentos reais dependem da ativação financeira.';if(demoProfile){$('demo').querySelector('p').textContent='Ambiente demonstrativo: matrículas fictícias, sem cobranças reais.';for(const id of ['single','modular'])$(id).disabled=p.remaining===0;}let quotaBox=$('partner-quota');if(!quotaBox){quotaBox=node('section','');quotaBox.id='partner-quota';$('metrics').before(quotaBox);}trialNotice(p);quotaBox.hidden=!['active','trial'].includes(p.state);quotaBox.replaceChildren();quotaVisual(quotaBox,p);if(p.remaining===0)quotaBox.append(node('p','Limite atingido. Novas matrículas bloqueadas.','quota-alert full'));else if(p.capacity&&p.used/p.capacity>=.8)quotaBox.append(node('p','Atenção: você está próximo do limite contratado.','quota-alert warning'));if(p.state==='active'&&p.extraCents>0&&!operationalPartner){const h=node('div','');const purchase=button(demoProfile?'Simular ampliação de vagas':'Adquirir novas vagas',async()=>slotDialog(p));if(previewPartnerId&&!demoProfile){purchase.disabled=true;purchase.title='Operação financeira indisponível na visualização Master';}const actions=node('div','','quota-actions');actions.append(purchase,button('Histórico de compras',()=>slotHistory(h)));quotaBox.append(actions,h);}$('link').value=location.origin+'/app-aluno.html?matricula=eja&parceiro='+encodeURIComponent(p.id)+(demoProfile||trialProfile?'&demonstracao=1':'');$('metrics').replaceChildren();for(const [label,val] of [['Matrículas exibidas',rows.length],['Alunos ativos',rows.filter(r=>r.status==='Ativo').length],['Prova Única',rows.filter(r=>r.mode==='prova-unica').length],['Modular',rows.filter(r=>r.mode==='modular').length],['Concluídos',rows.filter(r=>r.status==='Concluído').length]]){const m=node('div',label,'metric');m.append(node('strong',String(val)));$('metrics').append(m);}partnerBell?.({profile:p,rows});partnerDashboard={profile:p,rows};renderPartnerStudents(rows,p);}
+async function partner(dashboard){const {profile:p,rows,rowsMayBeLimited=false}=dashboard||await partnerApi('dashboard');institutionLogo=p.institutionLogo||'';partnerInstitutionName=p.institutionName||p.name||'';operationalPartner=p.isOperator===true;partnerStaffAvailable=!previewPartnerId&&!p.isDemo&&['trial','active'].includes(p.state)&&!operationalPartner;demoProfile=p.isDemo===true;trialProfile=p.state==='trial';$('welcome').textContent='Bem-vindo(a), '+p.name;$('license').textContent=(labels[p.state]||p.state)+(p.state==='trial'?' até '+date(p.trialEndsAt):p.licenseEndsAt?' · Vigência até '+date(p.licenseEndsAt):'');let info=$('partner-plan');if(!info){info=node('section','');info.id='partner-plan';$('license').after(info);}renderPartnerPlan(info,p);$('demo').hidden=p.state!=='trial'&&!demoProfile;$('real').hidden=!['active','trial'].includes(p.state);$('partner-enroll').disabled=!demoProfile&&(!!previewPartnerId||p.remaining===0);$('partner-share').disabled=!demoProfile&&(p.remaining===0||!!previewPartnerId);$('enrollment-note').textContent=trialProfile?'Use dados fictícios para simular matrículas da Prova Única e do EJA Modular.':demoProfile?'Modo de teste: explore a ficha e o link. Nenhum cadastro real ou cobrança será criado.':p.remaining===0?'Limite atingido. Adquira novas vagas para matricular.':'Matrículas vinculadas exclusivamente à sua empresa. Os recebimentos reais dependem da ativação financeira.';if(demoProfile){$('demo').querySelector('p').textContent='Ambiente demonstrativo: matrículas fictícias, sem cobranças reais.';for(const id of ['single','modular'])$(id).disabled=p.remaining===0;}let quotaBox=$('partner-quota');if(!quotaBox){quotaBox=node('section','');quotaBox.id='partner-quota';$('metrics').before(quotaBox);}trialNotice(p);quotaBox.hidden=!['active','trial'].includes(p.state);quotaBox.replaceChildren();quotaVisual(quotaBox,p);if(p.remaining===0)quotaBox.append(node('p','Limite atingido. Novas matrículas bloqueadas.','quota-alert full'));else if(p.capacity&&p.used/p.capacity>=.8)quotaBox.append(node('p','Atenção: você está próximo do limite contratado.','quota-alert warning'));if(p.state==='active'&&p.extraCents>0&&!operationalPartner){const h=node('div','');const purchase=button(demoProfile?'Simular ampliação de vagas':'Adquirir novas vagas',async()=>slotDialog(p));if(previewPartnerId&&!demoProfile){purchase.disabled=true;purchase.title='Operação financeira indisponível na visualização Master';}const actions=node('div','','quota-actions');actions.append(purchase,button('Histórico de compras',()=>slotHistory(h)));quotaBox.append(actions,h);}$('link').value=location.origin+'/app-aluno.html?matricula=eja&parceiro='+encodeURIComponent(p.id)+(demoProfile||trialProfile?'&demonstracao=1':'');$('metrics').replaceChildren();const real=p.state==='active'&&!demoProfile;
+ const indicators=real?[['Matrículas registradas',rows.length],['Pagamentos confirmados',rows.filter(r=>r.progress?.paymentConfirmed).length],['Acessos acadêmicos liberados',rows.filter(r=>r.progress?.accessReleased).length],['Pagamentos com liberação pendente',rows.filter(r=>r.progress?.awaitingRelease).length],['Vagas restantes',p.remaining??'Sem limite cadastrado']]:[['Matrículas exibidas',rows.length],['Alunos ativos',rows.filter(r=>r.status==='Ativo').length],['Prova Única',rows.filter(r=>r.mode==='prova-unica').length],['Modular',rows.filter(r=>r.mode==='modular').length],['Concluídos',rows.filter(r=>r.status==='Concluído').length]];
+ for(const [label,val] of indicators){const m=node('div',label,'metric');m.append(node('strong',String(val)));$('metrics').append(m);}if(real){
+  const distribution=node('details');
+  distribution.append(node('summary','Distribuição das matrículas'));
+  const counts=[['Alunos ativos',rows.filter(r=>r.status==='Ativo').length],['Prova Única',rows.filter(r=>r.mode==='prova-unica').length],['Modular',rows.filter(r=>r.mode==='modular').length],['Concluídos',rows.filter(r=>r.status==='Concluído').length]];
+  for(const [label,value] of counts)distribution.append(node('p',label+' · '+value));
+  $('metrics').append(distribution);
+ }
+ if(real&&rowsMayBeLimited)$('metrics').append(node('p','Indicadores acadêmicos e financeiros das 500 matrículas exibidas.','muted'));partnerBell?.({profile:p,rows});partnerDashboard={profile:p,rows,rowsMayBeLimited};renderPartnerStudents(rows,p);}
 let partnerDashboard,partnerBell;
 function renderPartnerStudents(rows,profile,selectedId){
  const host=$('students');
@@ -620,7 +629,11 @@ function renderPartnerStudents(rows,profile,selectedId){
  }
  state.append(new Option('Todas as situações',''));
  for(const value of [...new Set(rows.map(row=>row.status).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')))state.append(new Option(value,value));
+ const phase=node('select','');
+ phase.append(new Option('Todos os acompanhamentos',''),new Option('Aguardando pagamento','awaiting'),
+  new Option('Pagamento confirmado · liberação pendente','pending'),new Option('Acesso liberado','released'));
  filters.append(field('Buscar aluno',search),field('Modalidade',mode),field('Situação',state));
+ if(rows.some(row=>row.progress))filters.append(field('Acompanhamento',phase));
  const count=node('p','','student-list-count');count.setAttribute('role','status');
  const list=node('ul','','student-list');
  const pages=node('div','','student-list-pages');
@@ -633,7 +646,9 @@ function renderPartnerStudents(rows,profile,selectedId){
  const normalize=value=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  function draw(){
   const query=normalize(search.value.trim());
-  const filtered=sorted.filter(row=>normalize(row.name).includes(query)&&(!mode.value||row.mode===mode.value)&&(!state.value||row.status===state.value));
+  const filtered=sorted.filter(row=>normalize(row.name).includes(query)&&(!mode.value||row.mode===mode.value)&&(!state.value||row.status===state.value)&&(!phase.value||
+   (phase.value==='awaiting'&&row.progress?.paymentPending)||
+   (phase.value==='pending'&&row.progress?.awaitingRelease)||(phase.value==='released'&&row.progress?.accessReleased)));
   const start=page*pageSize;
   const visible=filtered.slice(start,start+pageSize);
   count.textContent=filtered.length===rows.length?rows.length+(rows.length===1?' aluno':' alunos'):filtered.length+' de '+rows.length+' alunos';
@@ -650,6 +665,10 @@ function renderPartnerStudents(rows,profile,selectedId){
    const enrollment=node('span',r.enrollmentDate?date(r.enrollmentDate.slice(0,10)+'T12:00:00'):'—','student-list-date');
    enrollment.setAttribute('aria-label','Matrícula: '+enrollment.textContent);
    line.append(identity,badge,enrollment);
+   if(r.progress){
+    const text=r.progress.accessReleased?'Acesso liberado':r.progress.awaitingRelease?'Liberação pendente':r.progress.paymentConfirmed?'Pagamento confirmado':r.progress.paymentPending?'Aguardando pagamento':'Pagamento sem registro';
+    identity.append(node('span',text));
+   }
    if(['active','trial'].includes(profile.state)){
     const open=button('Detalhes',async()=>{
      const existing=item.querySelector('.detail');
@@ -672,6 +691,7 @@ function renderPartnerStudents(rows,profile,selectedId){
    pages.append(prev,node('span',(start+1)+'–'+(start+visible.length)+' de '+filtered.length),next);
   }
  }
+ phase.addEventListener('change',()=>reset());
  function reset(){page=0;draw();}
  search.addEventListener('input',reset);mode.addEventListener('change',reset);state.addEventListener('change',reset);
  host.replaceChildren(filters,count,list,pages);draw();
