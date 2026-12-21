@@ -1,5 +1,5 @@
 (()=>{let catalog=null,panel=null;const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
-function button(text,fn){const b=node('button',text);b.type='button';b.className='se7-exam-button';b.onclick=async()=>{if(b.matches('#se7-material-tabs > button')){try{await fn();}catch(e){alert(e.message);}return;}if(b.disabled)return;b.disabled=true;const old=b.textContent;b.textContent='Aguarde…';try{await fn();}catch(e){alert(e.message);}finally{b.disabled=false;b.textContent=old;}};return b;}
+function button(text,fn){const b=node('button',text),label=b.firstChild;b.type='button';b.className='se7-exam-button';b.onclick=async()=>{if(b.matches('#se7-material-tabs > button')){try{await fn();}catch(e){alert(e.message);}return;}if(b.disabled)return;b.disabled=true;const old=label.data;label.data='Aguarde…';try{await fn();}catch(e){alert(e.message);}finally{b.disabled=false;label.data=old;}};return b;}
 function dialog(title){const d=node('dialog');d.className='se7-exam-dialog';d.style.overscrollBehavior='contain';d.append(node('h3',title),button('Fechar',()=>d.close()));d.addEventListener('close',()=>d.remove());document.body.append(d);d.showModal();return d;}
 function select(items,value=''){const s=node('select');s.append(new Option('Selecione…',''));for(const [id,text]of items)s.add(new Option(text,id));s.value=value;return s;}
 let fieldNumber=0;function label(text,input){const box=node('div'),l=node('label',text);input.id='se7-material-field-'+(++fieldNumber);l.htmlFor=input.id;box.append(l,input);return box;}
@@ -16,5 +16,47 @@ function studentNotice(title,message){const d=dialog(title),close=d.querySelecto
 function materialFlag(){const holder=document.getElementById('se7-material-student-action');if(!holder)return;let badge=holder.querySelector('.se7-material-alert');const available=!!studentList?.length;if(available&&!badge){badge=node('span','!');badge.className='se7-material-alert';badge.setAttribute('aria-hidden','true');holder.append(badge);}else if(!available)badge?.remove();holder.querySelector('button')?.setAttribute('aria-label','Ver apostilas da minha turma'+(available?' — apostilas disponíveis':''));}
 async function studentRefresh(force=false){if(studentLoading)return studentLoading;if(!force&&studentList&&Date.now()-studentChecked<300000){materialFlag();return studentList;}studentLoading=(async()=>{const r=await SE7.api('materials-list');if(!Array.isArray(r.materials))throw Error('Resposta de materiais inválida.');studentList=r.materials;studentChecked=Date.now();materialFlag();return studentList;})();try{return await studentLoading;}finally{studentLoading=null;}}
 async function studentOpen(){let list;try{list=await studentRefresh(true);}catch{studentNotice('Materiais de estudo','Não foi possível consultar as apostilas agora. Tente novamente em instantes.');return;}if(!list.length){studentNotice('Materiais de estudo',emptyMaterials);return;}const d=studentNotice('Materiais de estudo','Apostilas disponíveis para sua turma:');for(const m of list){const c=node('section');c.className='se7-exam-card';c.append(node('strong',m.subjectName+' — '+m.title),node('p',m.teacherName),button('Ver apostila',async()=>{try{await preview(m.id,true);}catch{studentNotice('Materiais de estudo','Não foi possível abrir esta apostila agora. Tente novamente em instantes.');}}));d.append(c);}}
-function studentMount(){if(window.se7CalendarCourse?.ejaMode==='modular'&&window.se7CalendarCourse?.modularDelivery!=='presencial'){document.getElementById('se7-student-materials')?.remove();return;}if(!window.se7CalendarCourse?.subjects?.length)return;let box=document.getElementById('se7-student-materials');if(!box){const anchor=document.getElementById('container-btn-carteirinha');if(!anchor)return;box=node('section');box.id='se7-student-materials';box.className='se7-exam-card';const holder=node('span');holder.id='se7-material-student-action';holder.style.cssText='display:inline-block;position:relative';const action=button('Ver apostilas da minha turma',studentOpen);const icon=node('i');icon.className='fa-solid fa-book-open';icon.setAttribute('aria-hidden','true');const shortLabel=node('span','Apostilas','se7-material-label-short');const fullLabel=node('span','Ver apostilas da minha turma','se7-material-label-full');action.replaceChildren(icon,shortLabel,fullLabel);holder.append(action);box.append(node('strong','Materiais de estudo'),holder);anchor.after(box);if(!document.getElementById('se7-material-alert-style')){const css=node('style');css.id='se7-material-alert-style';css.textContent='@keyframes se7-material-alert-pulse{0%,100%{background:#dc2626;box-shadow:0 0 4px #dc262680}50%{background:#ea580c;box-shadow:0 0 9px #fb923caa}}.se7-material-alert{position:absolute;top:-5px;right:-4px;display:flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;border:2px solid white;color:white;font:800 13px/1 Arial,sans-serif;pointer-events:none;animation:se7-material-alert-pulse 1.8s ease-in-out infinite}@media(prefers-reduced-motion:reduce){.se7-material-alert{animation:none;background:#dc2626}}';document.head.append(css);}}materialFlag();void studentRefresh().catch(()=>{});}
+function studentMount(){
+ const course=window.se7CalendarCourse;
+ if(course?.ejaMode==='modular'&&course.modularDelivery!=='presencial'){
+  document.getElementById('se7-student-materials')?.remove();
+  return;
+ }
+ if(!course?.subjects?.length)return;
+ let box=document.getElementById('se7-student-materials');
+ if(!box){
+  const anchor=document.getElementById('container-btn-carteirinha');
+  if(!anchor)return;
+  box=node('section');
+  box.id='se7-student-materials';
+  box.className='se7-exam-card';
+  const holder=node('span');
+  holder.id='se7-material-student-action';
+  holder.style.cssText='display:inline-block;position:relative';
+  const action=button('Ver apostilas da minha turma',studentOpen);
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('class','se7-technical-only se7-outline-icon');
+  svg.setAttribute('viewBox','0 0 24 24');
+  svg.setAttribute('aria-hidden','true');
+  svg.setAttribute('focusable','false');
+  const glyph=document.createElementNS(svg.namespaceURI,'use');
+  glyph.setAttribute('href','#se7-outline-book');
+  svg.append(glyph);
+  action.prepend(svg);
+  holder.append(action);
+  box.append(node('strong','Materiais de estudo'),holder);
+  anchor.after(box);
+  if(!document.getElementById('se7-material-alert-style')){
+   const css=node('style');
+   css.id='se7-material-alert-style';
+   css.textContent='@keyframes se7-material-alert-pulse{0%,100%{background:#dc2626;box-shadow:0 0 4px #dc262680}50%{background:#ea580c;box-shadow:0 0 9px #fb923caa}}.se7-material-alert{position:absolute;top:-5px;right:-4px;display:flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;border:2px solid white;color:white;font:800 13px/1 Arial,sans-serif;pointer-events:none;animation:se7-material-alert-pulse 1.8s ease-in-out infinite}@media(prefers-reduced-motion:reduce){.se7-material-alert{animation:none;background:#dc2626}}';
+   document.head.append(css);
+  }
+ }
+ const action=box.querySelector('button');
+ if(!action.disabled)action.lastChild.data=document.body.classList.contains('se7-technical-home')
+  ? 'Apostilas' : 'Ver apostilas da minha turma';
+ materialFlag();
+ void studentRefresh().catch(()=>{});
+}
 window.SE7Materials={mount,open,showExams,studentMount,preview};})();

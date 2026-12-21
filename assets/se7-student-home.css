@@ -17,11 +17,36 @@
 #se7-student-maintenance button:first-of-type { background: #2255ac; font-weight: 700; }
 #se7-student-maintenance button + button { margin-top: .35rem; color: #d0dded; text-decoration: underline; }
 
+.se7-outline-symbols {
+    position: absolute;
+    pointer-events: none;
+}
 body:not(.se7-technical-home) .se7-technical-only,
-.se7-technical-only[hidden],
-#se7-student-materials .se7-material-label-short,
-#se7-student-materials button > i { display: none; }
+.se7-technical-only[hidden] {
+    display: none !important;
+}
+.se7-outline-icon {
+    display: block;
+    width: 1.4rem;
+    height: 1.4rem;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.65;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
 .se7-technical-home {
+    --student-bg: #0a1729;
+    --student-panel: #102238;
+    --student-border: #364e69;
+    --student-text: #f3f7ff;
+    --student-muted: #bdcce0;
+    --student-accent: #a4baff;
+    --student-selected: #4868d1;
+    --student-avatar: #405d86;
+}
+html:not(.dark) .se7-technical-home {
     --student-bg: #f1f6fc;
     --student-panel: #fff;
     --student-border: #c9d7e8;
@@ -29,43 +54,46 @@ body:not(.se7-technical-home) .se7-technical-only,
     --student-muted: #3e5672;
     --student-accent: #245aa6;
 }
-.dark .se7-technical-home {
-    --student-bg: #0a1729;
-    --student-panel: #12243b;
-    --student-border: #34506e;
-    --student-text: #f1f6ff;
-    --student-muted: #bacbe0;
-    --student-accent: #9abbff;
+.se7-technical-home #main-app {
+    background: var(--student-bg);
+    color: var(--student-text);
 }
-.se7-technical-home #main-app { background: var(--student-bg); color: var(--student-text); }
+.se7-technical-home #main-app > .se7-ambient-layer,
 .se7-technical-home #se7-standard-header,
 .se7-technical-home #banner-padrao-home,
 .se7-technical-home #se7-student-registration h3,
-.se7-technical-home .se7-card-id-suffix { display: none !important; }
+.se7-technical-home .se7-card-id-suffix {
+    display: none !important;
+}
 .se7-technical-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: .65rem 1rem;
+    padding: .75rem 1.05rem .5rem;
     background: var(--student-bg);
     flex-shrink: 0;
     z-index: 25;
 }
-.se7-technical-brand { font-size: 1.65rem; font-weight: 850; letter-spacing: -.055em; }
+.se7-technical-brand {
+    font-size: 1.75rem;
+    font-weight: 850;
+    letter-spacing: -.06em;
+}
 #se7-technical-profile { position: relative; }
-#se7-technical-profile summary {
+#se7-technical-avatar {
     display: grid;
     place-items: center;
     width: 44px;
     height: 44px;
+    overflow: hidden;
     border-radius: 50%;
-    background: var(--student-panel);
-    border: 1px solid var(--student-border);
-    color: var(--student-accent);
-    font-weight: 700;
+    background: var(--student-avatar);
+    color: #fff;
+    font-weight: 650;
     cursor: pointer;
 }
-#se7-technical-profile summary::-webkit-details-marker,
+#se7-technical-avatar img { width: 100%; height: 100%; object-fit: cover; }
+#se7-technical-avatar::-webkit-details-marker,
 #se7-student-registration summary::-webkit-details-marker { display: none; }
 .se7-technical-profile-menu {
     position: absolute;
@@ -80,41 +108,90 @@ body:not(.se7-technical-home) .se7-technical-only,
 .se7-technical-profile-menu button { display: block; width: 100%; padding: .65rem; text-align: left; }
 .se7-technical-profile-menu button:hover { background: var(--student-bg); }
 
-.se7-technical-home #tab-home.se7-tab-ativa { display: grid !important; gap: .8rem; }
+.se7-technical-home #tab-home.se7-tab-ativa {
+    display: grid !important;
+    gap: 1rem;
+}
 .se7-technical-home #tab-home > * { margin: 0 !important; }
-.se7-technical-greeting h1 { font-size: clamp(1.4rem, 5vw, 1.8rem); font-weight: 800; }
-.se7-technical-greeting p { color: var(--student-muted); font-size: .95rem; overflow-wrap: anywhere; }
-.se7-technical-home #tab-home h2 { font-weight: 750; font-size: .98rem; }
+.se7-technical-greeting { padding: .25rem .2rem .2rem; }
+.se7-technical-greeting h1 {
+    font-size: clamp(1.45rem, 6.3vw, 1.8rem);
+    font-weight: 800;
+    line-height: 1.15;
+}
+.se7-technical-greeting p {
+    color: var(--student-muted);
+    font-size: .98rem;
+    margin-top: .18rem;
+    overflow-wrap: anywhere;
+}
+.se7-technical-home #tab-home h2,
+.se7-technical-notice-title,
+.se7-technical-home #se7-student-registration summary {
+    color: var(--student-text);
+    font-size: 1rem;
+    font-weight: 750;
+    line-height: 1.25;
+}
+.se7-technical-home #se7-technical-quick h2 { font-size: 1.18rem; padding-inline: .2rem; }
 .se7-technical-panel,
 .se7-technical-home #se7-student-registration,
-.se7-technical-home.se7-natal .se7-natal-home {
-    padding: .8rem .9rem;
+.se7-technical-home.se7-natal #tab-home .se7-natal-home {
+    padding: .75rem .85rem;
     border: 1px solid var(--student-border);
-    border-radius: .95rem;
+    border-radius: .65rem;
     background: var(--student-panel);
     color: var(--student-text);
     box-shadow: none;
 }
-#se7-technical-highlight p { color: var(--student-text); margin-top: .3rem; font-size: .95rem; }
-#se7-technical-highlight button { color: var(--student-accent); min-height: 44px; font-size: .85rem; font-weight: 700; }
+.se7-technical-row,
+.se7-technical-home.se7-natal #tab-home .se7-natal-home {
+    display: flex;
+    align-items: center;
+    gap: .85rem;
+}
+.se7-technical-row { margin-top: .65rem; }
+.se7-technical-row > .se7-outline-icon { color: var(--student-accent); width: 1.75rem; height: 1.75rem; }
+.se7-technical-row > div,
+.se7-technical-home .se7-technical-notice-copy {
+    border-left: 1px solid var(--student-border);
+    padding-left: .8rem;
+}
+#se7-technical-highlight-label { font-size: .98rem; font-weight: 700; }
+#se7-technical-highlight button {
+    color: var(--student-accent);
+    min-height: 34px;
+    font-size: .89rem;
+    font-weight: 650;
+}
 .se7-technical-home .se7-natal-home { order: 3; }
-.se7-technical-home.se7-natal .se7-natal-home { display: block; font-size: .85rem; }
-.se7-technical-notice-title { display: block; margin-bottom: .2rem; font-weight: 750; }
+.se7-technical-home .se7-technical-notice-copy {
+    font-size: .87rem;
+    font-weight: 450;
+    color: var(--student-muted);
+}
+.se7-technical-notice-title { display: block; margin-bottom: .12rem; }
+.se7-technical-home .se7-natal-star { display: none; }
 #se7-student-registration { order: 4; }
 .se7-technical-home #se7-student-registration summary {
     display: flex;
-    justify-content: space-between;
+    gap: .72rem;
     align-items: center;
-    min-height: 30px;
-    font-size: .95rem;
-    font-weight: 750;
+    min-height: 26px;
     cursor: pointer;
 }
-.se7-technical-home #se7-student-registration[open] summary i { transform: rotate(180deg); }
-.se7-technical-home #se7-student-registration .se7-student-registration-content { padding-top: .5rem; }
-.se7-technical-home #se7-technical-shortcuts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; margin-top: .4rem; }
-.se7-technical-home #se7-technical-shortcuts > :only-child { grid-column: 1 / -1; }
-.se7-technical-home #se7-technical-shortcuts #se7-student-materials {
+.se7-registration-chevron { margin-left: auto; width: 1rem; height: 1rem; }
+#se7-student-registration[open] .se7-registration-chevron { transform: rotate(90deg); }
+.se7-technical-home #se7-student-registration .se7-student-registration-content { padding-top: .65rem; }
+
+#se7-technical-shortcuts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .55rem;
+    margin-top: .65rem;
+}
+#se7-technical-shortcuts > :only-child { grid-column: 1 / -1; }
+#se7-technical-shortcuts #se7-student-materials {
     display: flex;
     padding: 0;
     margin: 0;
@@ -122,49 +199,73 @@ body:not(.se7-technical-home) .se7-technical-only,
     background: transparent;
     box-shadow: none;
 }
-.se7-technical-home #se7-student-materials > strong,
-.se7-technical-home #se7-student-materials .se7-material-label-full,
-.se7-technical-home #container-btn-carteirinha button p,
-.se7-technical-home #container-btn-carteirinha .fa-chevron-right { display: none; }
-.se7-technical-home #se7-material-student-action { width: 100%; }
-.se7-technical-home #container-btn-carteirinha button,
-.se7-technical-home #se7-student-materials button {
+#se7-technical-shortcuts #se7-student-materials > strong,
+#se7-technical-shortcuts #container-btn-carteirinha :is(i,p) { display: none; }
+#se7-technical-shortcuts #se7-material-student-action { width: 100%; }
+#se7-technical-shortcuts button {
     display: flex;
     width: 100%;
-    min-height: 84px;
+    min-height: 100px;
     height: 100%;
-    padding: .6rem .7rem;
+    padding: .85rem 1rem;
     margin: 0;
     border: 1px solid var(--student-border);
-    border-radius: .9rem;
+    border-radius: .65rem;
     background: var(--student-panel);
     color: var(--student-text);
     box-shadow: none;
     text-align: left;
+    font-size: 1.04rem;
+    font-weight: 750;
 }
-.se7-technical-home #container-btn-carteirinha button > div,
-.se7-technical-home #se7-student-materials button {
+#se7-technical-shortcuts #container-btn-carteirinha button > div,
+#se7-technical-shortcuts #se7-student-materials button {
     flex-direction: column;
     align-items: flex-start;
-    gap: .55rem;
+    gap: .45rem;
     justify-content: center;
 }
-.se7-technical-home #container-btn-carteirinha button > div > div { margin: 0; }
-.se7-technical-home #container-btn-carteirinha button > div > div:first-child {
+#se7-technical-shortcuts #container-btn-carteirinha button > div > div { margin: 0; }
+#se7-technical-shortcuts #container-btn-carteirinha button > div > div:first-child {
     width: auto;
     height: auto;
-    color: var(--student-accent);
+    color: inherit;
     background: transparent;
 }
-.se7-technical-home #se7-student-materials .se7-material-label-short,
-.se7-technical-home #se7-student-materials button > i { display: block; }
-.se7-technical-home #se7-student-materials button > i { font-size: 1.1rem; color: var(--student-accent); }
-.se7-technical-home #main-app nav { background: var(--student-panel); border-color: var(--student-border); }
-.se7-technical-home #main-app nav button { min-height: 42px; justify-content: center; }
-.se7-technical-home #main-app nav button[aria-current="page"] > i {
-    padding: .22rem .46rem;
-    border-radius: .45rem;
+#se7-technical-shortcuts h4 { font: inherit; }
+#se7-technical-shortcuts .se7-outline-icon { width: 2rem; height: 2rem; stroke-width: 1.2; }
+
+.se7-technical-home #main-nav-bar {
     background: var(--student-bg);
-    color: var(--student-accent);
+    border-color: var(--student-border);
+    padding-inline: .35rem;
+    gap: .15rem;
+    box-shadow: none;
+}
+.se7-technical-home #main-nav-bar > button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 48px;
+    justify-content: center;
+    gap: .17rem;
+    color: var(--student-text);
+    font-size: clamp(.59rem, 2.85vw, .72rem);
+    font-weight: 550;
+    white-space: nowrap;
+    border-radius: .75rem;
+}
+.se7-technical-home #main-nav-bar > button[aria-current="page"] {
+    background: var(--student-selected);
+    color: #fff;
+}
+.se7-technical-home #main-nav-bar > button :is(i, .fa-solid) { display: none; }
+.se7-technical-home #main-nav-bar .se7-outline-icon { width: 1.28rem; height: 1.28rem; }
+.se7-technical-home #main-nav-bar span[id^="badge-alerta"] {
+    top: -.2rem;
+    right: -.37rem;
+    width: .68rem;
+    height: .68rem;
+    font-size: .47rem;
+    line-height: 1;
 }
 #se7-student-exam-keys:empty { display: none; }

@@ -380,7 +380,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
     window.setInterval(updateStudentChristmasTheme,60000);
 })();
 </script>
-<link rel="stylesheet" href="/assets/se7-student-home.css">
+<link rel="stylesheet" href="/assets/se7-student-home.css?v=tecnico-2">
 </head>
 <body class="se7-suite bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans antialiased h-screen overflow-hidden flex flex-col transition-colors duration-200">
 <div id="se7-welcome" hidden role="status" aria-live="polite" aria-atomic="true">
@@ -816,12 +816,25 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
         </div>
     </div>
 
+    <svg class="se7-outline-symbols" aria-hidden="true" focusable="false" width="0" height="0">
+        <symbol id="se7-outline-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z"/></symbol>
+        <symbol id="se7-outline-wallet" viewBox="0 0 24 24"><rect x="2" y="4.5" width="20" height="15" rx="2.5"/><path d="M2 9.5h20M5.5 15h5"/></symbol>
+        <symbol id="se7-outline-notes" viewBox="0 0 24 24"><path d="M5 2.5h9l5 5v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1Z"/><path d="M14 2.5v5h5m-9 4.5h5m-5 4h5M7 12h.1M7 16h.1"/></symbol>
+        <symbol id="se7-outline-attendance" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7.5 3v4M16.5 3v4M3 10h18m-12 5 2 2 4-4"/></symbol>
+        <symbol id="se7-outline-folder" viewBox="0 0 24 24"><path d="M3 5.5h7l2 2H21a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1Z"/></symbol>
+        <symbol id="se7-outline-lessons" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13.5" rx="2"/><path d="m10 8 5 3-5 3Zm-3 13h10"/></symbol>
+        <symbol id="se7-outline-card" viewBox="0 0 24 24"><rect x="1.5" y="4.5" width="21" height="15" rx="2"/><circle cx="7.5" cy="10" r="1.9"/><path d="M4.2 16c0-1.7 1.4-2.9 3.3-2.9s3.3 1.2 3.3 2.9m3.4-6.7h5.1m-5.1 4h5.1"/></symbol>
+        <symbol id="se7-outline-book" viewBox="0 0 24 24"><path d="M12 6.5C9 4 5.8 4 2 5.5v14c3.8-1.5 7-1.5 10 1 3-2.5 6.2-2.5 10-1v-14C18.2 4 15 4 12 6.5Zm0 0v14"/></symbol>
+        <symbol id="se7-outline-notice" viewBox="0 0 24 24"><path d="M4 9h4l10-5v15l-10-5H4a2 2 0 0 1 0-5Zm3 5 2 6H6l-2-6M21 8l1-1m-1 5h2m-2 4 1 1"/></symbol>
+        <symbol id="se7-outline-person" viewBox="0 0 24 24"><circle cx="12" cy="7" r="3.5"/><path d="M4 21v-1.4a8 6 0 0 1 16 0V21Z"/></symbol>
+        <symbol id="se7-outline-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    </svg>
     <!-- APLICATIVO PRINCIPAL (DASHBOARD) COM LAYOUT FIXO E SCROLL INTERNO -->
     <div id="main-app" class="app-screen fixed inset-0 z-40 flex flex-col bg-slate-100 dark:bg-slate-950" style="display: none;">
         <header class="se7-technical-only se7-technical-header">
             <span class="se7-technical-brand">SE7</span>
             <details id="se7-technical-profile">
-                <summary aria-label="Opções do perfil" id="se7-technical-initials"></summary>
+                <summary aria-label="Opções do perfil" id="se7-technical-avatar"></summary>
                 <div class="se7-technical-profile-menu">
                     <button type="button" onclick="atualizarTelaAluno()">Atualizar</button>
                     <button type="button" onclick="alternarDarkMode()">Alternar tema</button>
@@ -872,12 +885,20 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
                 </div>
                 <section id="se7-technical-highlight" class="se7-technical-only se7-technical-panel" hidden>
                     <h2>Em destaque</h2>
-                    <p id="se7-technical-highlight-label"></p>
-                    <button type="button" onclick="mudarAba('notas')">Ver em Notas <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+                    <div class="se7-technical-row">
+                        <svg class="se7-technical-only se7-outline-icon " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-notes"></use></svg>
+                        <div>
+                            <p id="se7-technical-highlight-label"></p>
+                            <button type="button" onclick="mudarAba('notas')">Ver em Notas <span aria-hidden="true">→</span></button>
+                        </div>
+                    </div>
                 </section>
                 <div class="se7-natal-home">
-                    <span class="se7-technical-only se7-technical-notice-title">Avisos</span>
-                    <span aria-hidden="true">✦</span> Feliz Natal da equipe SE7!
+                    <svg class="se7-technical-only se7-outline-icon " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-notice"></use></svg>
+                    <div class="se7-technical-notice-copy">
+                        <span class="se7-technical-only se7-technical-notice-title">Avisos</span>
+                        <span class="se7-natal-star" aria-hidden="true">✦</span> Feliz Natal da equipe SE7!
+                    </div>
                 </div>
                 <div id="se7-legacy-home-intro" class="hidden bg-gradient-to-r from-indigo-600 to-blue-600 text-white p-4 rounded-2xl shadow-lg flex items-center justify-between gap-3"><div><span class="text-[10px] uppercase tracking-wider bg-white/20 px-2 py-0.5 rounded-full font-bold">Portal do Aluno</span><h3 class="font-bold text-base mt-1">Meu Portal</h3><p class="text-xs text-blue-100 mt-0.5">Consulte seus dados cadastrais, informações financeiras e documentos.</p></div><div class="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center text-2xl shrink-0"><i class="fa-solid fa-user-graduate" aria-hidden="true"></i></div></div>
                 <div id="banner-padrao-home" class="bg-gradient-to-r from-indigo-600 to-blue-600 text-white p-4 rounded-2xl shadow-lg flex items-center justify-between">
@@ -902,6 +923,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
                         <div class="flex items-center space-x-3">
                             <div class="w-10 h-10 bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 rounded-xl flex items-center justify-center text-lg group-hover:scale-105 transition">
                                 <i class="fa-solid fa-id-card"></i>
+                                <svg class="se7-technical-only se7-outline-icon " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-card"></use></svg>
                             </div>
                             <div class="text-left">
                                 <h4 class="font-bold text-sm">Carteirinha<span class="se7-card-id-suffix"> ID</span></h4>
@@ -913,7 +935,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
                 </div>
 
                 <details id="se7-student-registration" open class="bg-white dark:bg-slate-900 p-4 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
-                    <summary class="se7-technical-only">Meus dados <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
+                    <summary class="se7-technical-only"><svg class="se7-technical-only se7-outline-icon " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-person"></use></svg><span>Meus dados</span><svg class="se7-technical-only se7-outline-icon se7-registration-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-chevron"></use></svg></summary>
                     <div class="space-y-2 se7-student-registration-content">
                     <h3 class="font-bold text-slate-700 dark:text-slate-200 text-sm mb-2"><i class="fa-solid fa-user-shield text-blue-600 mr-1.5"></i> Meus Dados Cadastrais</h3>
                     <p class="flex justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-1.5"><strong class="text-slate-500 dark:text-slate-400">Polo:</strong><span id="info-polo" class="font-semibold text-right">Não informado</span></p>
@@ -1092,28 +1114,28 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
         <!-- Menu Inferior Estritamente Fixo na Base -->
         <nav id="main-nav-bar" class="bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-2 py-2 flex justify-around items-center absolute bottom-0 left-0 right-0 shadow-lg z-30 transition-colors duration-200">
             <button onclick="mudarAba('home')" id="nav-home" aria-current="page" class="flex flex-col items-center text-blue-600 dark:text-blue-400 text-[10px] font-bold transition">
-                <i class="fa-solid fa-id-card text-base mb-0.5"></i> Início
+                <i class="fa-solid fa-id-card text-base mb-0.5"></i><svg class="se7-technical-only se7-outline-icon " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-home"></use></svg> Início
             </button>
             <button onclick="mudarAba('financeiro')" id="nav-financeiro" class="flex flex-col items-center text-slate-400 dark:text-slate-500 text-[10px] font-bold transition relative">
                 <div class="relative">
-                    <i class="fa-solid fa-wallet text-base mb-0.5"></i>
+                    <i class="fa-solid fa-wallet text-base mb-0.5"></i><svg class="se7-technical-only se7-outline-icon " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-wallet"></use></svg>
                     <span id="badge-alerta-financeiro" class="absolute -top-1 -right-2 w-4 h-4 bg-red-500 text-white rounded-full text-[9px] font-black flex items-center justify-center animacao-piscar-alerta shadow-md" style="display: none;">!</span>
                 </div>
                 Financeiro
             </button>
             <button onclick="mudarAba('notas')" id="nav-notas" class="flex flex-col items-center text-slate-400 dark:text-slate-500 text-[10px] font-bold transition relative">
                 <div class="relative">
-                    <i class="fa-solid fa-star text-base mb-0.5"></i>
+                    <i class="fa-solid fa-star text-base mb-0.5"></i><svg class="se7-technical-only se7-outline-icon " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-notes"></use></svg>
                     <span id="badge-alerta-notas" class="absolute -top-1 -right-2 w-4 h-4 bg-red-500 text-white rounded-full text-[9px] font-black flex items-center justify-center animacao-piscar-alerta shadow-md" style="display: none;">!</span>
                 </div>
                 Notas
             </button>
             <button onclick="mudarAba('frequencia')" id="nav-frequencia" class="flex flex-col items-center text-slate-400 dark:text-slate-500 text-[10px] font-bold transition">
-                <i class="fa-solid fa-clipboard-user text-base mb-0.5"></i> Presença
+                <i class="fa-solid fa-clipboard-user text-base mb-0.5"></i><svg class="se7-technical-only se7-outline-icon " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-attendance"></use></svg> Presença
             </button>
             <button onclick="mudarAba('documentos')" id="nav-documentos" class="flex flex-col items-center text-slate-400 dark:text-slate-500 text-[10px] font-bold transition relative">
                 <div class="relative">
-                    <i class="fa-solid fa-folder-open text-base mb-0.5"></i>
+                    <i class="fa-solid fa-folder-open text-base mb-0.5"></i><svg class="se7-technical-only se7-outline-icon " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-folder"></use></svg>
                     <span id="badge-alerta-docs" class="absolute -top-1 -right-2 w-4 h-4 bg-red-500 text-white rounded-full text-[9px] font-black flex items-center justify-center animacao-piscar-alerta shadow-md" style="display: none;">!</span>
                 </div>
                 Docs
@@ -1122,7 +1144,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
                 <i class="fa-solid fa-graduation-cap text-base mb-0.5"></i>Meu Diploma
             </button>
             <button onclick="mudarAba('calendario')" id="nav-calendario" class="flex flex-col items-center text-slate-400 dark:text-slate-500 text-[10px] font-bold transition">
-                <i class="fa-solid fa-calendar-days text-base mb-0.5"></i> Aulas
+                <i class="fa-solid fa-calendar-days text-base mb-0.5"></i><svg class="se7-technical-only se7-outline-icon " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-lessons"></use></svg> Aulas
             </button>
             <button onclick="mudarAba('ava')" id="nav-ava" style="display:none" class="flex flex-col items-center text-slate-400 dark:text-slate-500 text-[10px] font-bold transition"><i class="fa-solid fa-book-open text-base mb-0.5"></i> AVA</button>
         </nav>
@@ -3012,8 +3034,24 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                 const nomes = (alunoLogado.fullname || '').trim().split(/\s+/).filter(Boolean);
                 const iniciais = nomes.slice(0, 2).map(nome => Array.from(nome)[0]).join('').toUpperCase();
                 document.getElementById('se7-technical-greeting').textContent = nomes.length ? 'Olá, ' + nomes[0] : 'Olá';
-                document.getElementById('se7-technical-initials').textContent = iniciais || '⋯';
-                document.getElementById('se7-technical-course').textContent = curso.name || 'Curso técnico';
+                const avatar = document.getElementById('se7-technical-avatar');
+                const foto = document.querySelector('#header-avatar-box img')?.cloneNode();
+                if (foto) {
+                    foto.alt = '';
+                    foto.addEventListener('error', () => {
+                        if (avatar.contains(foto)) avatar.textContent = iniciais || '⋯';
+                    }, {once: true});
+                    avatar.replaceChildren(foto);
+                    if (foto.complete && !foto.naturalWidth) avatar.textContent = iniciais || '⋯';
+                } else {
+                    avatar.textContent = iniciais || '⋯';
+                }
+                const nomeCurso = (curso.name || 'Curso técnico').trim();
+                document.getElementById('se7-technical-course').textContent = nomeCurso === nomeCurso.toLocaleUpperCase('pt-BR')
+                    ? nomeCurso.toLocaleLowerCase('pt-BR').replace(/\p{L}+/gu, palavra =>
+                        /^(em|de|da|do|das|dos|e)$/.test(palavra) ? palavra
+                            : palavra === 'tecnico' ? 'Técnico' : palavra[0].toLocaleUpperCase('pt-BR') + palavra.slice(1))
+                    : nomeCurso;
             }
         }
 
@@ -3299,7 +3337,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
     </script>
 <script src="/assets/se7-version.js"></script>
 <script src="/assets/vendor/pdf-lib.min.js"></script>
-<script src="/assets/vendor/fontkit.umd.min.js"></script><script src="/assets/se7-material-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-materials.js?v=portal-tecnico-1"></script>
+<script src="/assets/vendor/fontkit.umd.min.js"></script><script src="/assets/se7-material-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-materials.js?v=portal-tecnico-2"></script>
 <script src="/assets/se7-receipt.js?v=institucional-20261019"></script>
 <script src="/assets/se7-cancellation.js"></script>
 <script src="/assets/se7-asaas.js?v=cartao-parcelado-2"></script>
