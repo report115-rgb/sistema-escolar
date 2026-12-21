@@ -1189,8 +1189,8 @@
             void window.SE7EnrollmentAuto?.resume();
             if(dadosFinanceiroIniciados)return;
             dadosFinanceiroIniciados=true;SE7Reads.start();
+            void carregarDadosInstituicao();
             await carregarCursosTurmasMatriz();
-            await carregarDadosInstituicao();
             iniciarFaturasFinanceiro();
 
             db.collection("students").onSnapshot(snapshot => {
@@ -1204,10 +1204,9 @@
                 students.sort((a, b) => (a.fullname || '').localeCompare(b.fullname || ''));
                 relatorioAlunos='ready';
                 renderizarPagamentosMensais();
-                renderizarListaAlunos();
-
                 atualizarSeletorCursosUI();
-                renderizarNegociacoesAtivasGeral();
+                if (document.getElementById('tab-alunos').style.display !== 'none') renderizarListaAlunos();
+                if (document.getElementById('tab-negociacoes').style.display === 'block') renderizarNegociacoesAtivasGeral();
                 if(document.getElementById('tab-quitacao').style.display==='block')renderizarAlunosQuitesGeral();
                 if(alunoNegociacaoId&&!window.SE7Agreements?.isProposalOpen())selecionarAlunoNegociacao(alunoNegociacaoId);
                 renderizarFaturasDoAlunoSelecionado();
@@ -1232,7 +1231,7 @@
                 relatorioFaturas='ready';
                 renderizarPagamentosMensais();
                 renderizarFaturasDoAlunoSelecionado();
-                renderizarNegociacoesAtivasGeral();
+                if (document.getElementById('tab-negociacoes').style.display === 'block') renderizarNegociacoesAtivasGeral();
                 if(document.getElementById('tab-quitacao').style.display==='block')renderizarAlunosQuitesGeral();
                 if(alunoNegociacaoId&&!window.SE7Agreements?.isProposalOpen())selecionarAlunoNegociacao(alunoNegociacaoId);
                 if (alunoSelecionadoId && document.getElementById('tab-detalhes-aluno').style.display === 'flex') {
@@ -1349,8 +1348,13 @@
             const optionsHtml = `<option value="" disabled selected>Selecione um curso...</option>` + 
                 cursosOrdenados.map(curso => `<option value="${curso}">${curso}</option>`).join('');
 
-            if (selectCurso) selectCurso.innerHTML = optionsHtml;
-            if (selectFinCurso) selectFinCurso.innerHTML = optionsHtml;
+            for (const select of [selectCurso, selectFinCurso]) {
+                if (!select) continue;
+                const selected = select.value;
+                select.innerHTML = optionsHtml;
+                if (listaNomesUnicos.has(selected)) select.value = selected;
+                else if (selected && select === selectFinCurso) atualizarSelectAlunosFinanceiro();
+            }
         }
 
         function normalizarTexto(texto) {
@@ -1472,9 +1476,7 @@
             document.getElementById('se7-faturas-aluno-title').textContent =
                 studentsMap[alunoId]?.fullname || studentsMap[alunoId]?.name || 'Faturas do aluno';
 
-            const faturasDoAluno = financeLogs.filter(f => {
-                const pertenceAluno = (f.studentId === alunoId || f.alunoId === alunoId);
-                if (!pertenceAluno) return false;
+            const faturasDoAluno = (faturasPorAluno.get(alunoId) || []).filter(f => {
                 const status = (f.status || '').toUpperCase();
                 const descricao = (f.description || f.descricao || '').toUpperCase();
                 const ePropostaOuAcordoAndamento = status.includes("PROPOSTA") || status.includes("AGUARDANDO") || descricao.includes("PROPOSTA") || descricao.includes("TERMO DE PROPOSTA");
@@ -2637,6 +2639,7 @@
 
             if (aba === 'alunos') {
                 document.getElementById('tab-alunos').style.display = 'block';
+                renderizarListaAlunos();
                 document.getElementById('nav-btn-alunos').className = "flex flex-col items-center text-blue-600 dark:text-blue-400 text-[9px] font-bold transition";
             } else if (aba === 'financeiro') {
                 document.getElementById('tab-financeiro').style.display = 'block';

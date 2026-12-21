@@ -380,7 +380,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
     window.setInterval(updateStudentChristmasTheme,60000);
 })();
 </script>
-<link rel="stylesheet" href="/assets/se7-student-home.css?v=whatsapp-turma-1">
+<link rel="stylesheet" href="/assets/se7-student-home.css?v=calendario-tecnico">
 </head>
 <body class="se7-suite bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans antialiased h-screen overflow-hidden flex flex-col transition-colors duration-200">
 <div id="se7-welcome" hidden role="status" aria-live="polite" aria-atomic="true">
@@ -854,7 +854,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
         <symbol id="se7-outline-notes" viewBox="0 0 24 24"><path d="M5 2.5h9l5 5v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1Z"/><path d="M14 2.5v5h5m-9 4.5h5m-5 4h5M7 12h.1M7 16h.1"/></symbol>
         <symbol id="se7-outline-attendance" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7.5 3v4M16.5 3v4M3 10h18m-12 5 2 2 4-4"/></symbol>
         <symbol id="se7-outline-folder" viewBox="0 0 24 24"><path d="M3 5.5h7l2 2H21a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1Z"/></symbol>
-        <symbol id="se7-outline-lessons" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13.5" rx="2"/><path d="m10 8 5 3-5 3Zm-3 13h10"/></symbol>
+        <symbol id="se7-outline-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01M16 17h.01"/></symbol>
         <symbol id="se7-outline-card" viewBox="0 0 24 24"><rect x="1.5" y="4.5" width="21" height="15" rx="2"/><circle cx="7.5" cy="10" r="1.9"/><path d="M4.2 16c0-1.7 1.4-2.9 3.3-2.9s3.3 1.2 3.3 2.9m3.4-6.7h5.1m-5.1 4h5.1"/></symbol>
         <symbol id="se7-outline-book" viewBox="0 0 24 24"><path d="M12 6.5C9 4 5.8 4 2 5.5v14c3.8-1.5 7-1.5 10 1 3-2.5 6.2-2.5 10-1v-14C18.2 4 15 4 12 6.5Zm0 0v14"/></symbol>
         <symbol id="se7-outline-notice" viewBox="0 0 24 24"><path d="M4 9h4l10-5v15l-10-5H4a2 2 0 0 1 0-5Zm3 5 2 6H6l-2-6M21 8l1-1m-1 5h2m-2 4 1 1"/></symbol>
@@ -1187,7 +1187,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
                 <i class="fa-solid fa-graduation-cap text-base mb-0.5"></i>Meu Diploma
             </button>
             <button onclick="mudarAba('calendario')" id="nav-calendario" class="flex flex-col items-center text-slate-400 dark:text-slate-500 text-[10px] font-bold transition">
-                <i class="fa-solid fa-calendar-days text-base mb-0.5"></i><svg class="se7-technical-only se7-outline-icon " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-lessons"></use></svg> Aulas
+                <i class="fa-solid fa-calendar-days text-base mb-0.5"></i><svg class="se7-technical-only se7-outline-icon " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-calendar"></use></svg><span class="se7-technical-only">Calendário</span><span class="se7-calendar-legacy-label">Aulas</span>
             </button>
             <button onclick="mudarAba('ava')" id="nav-ava" style="display:none" class="flex flex-col items-center text-slate-400 dark:text-slate-500 text-[10px] font-bold transition"><i class="fa-solid fa-book-open text-base mb-0.5"></i> AVA</button>
             <button type="button" id="nav-class-whatsapp" class="flex flex-col items-center text-slate-400 dark:text-slate-300 text-[10px] font-bold transition">
@@ -1938,7 +1938,7 @@ let cancelarIdentidadeAluno = null;
             const mainApp = document.getElementById('main-app');
             mainApp.style.visibility='hidden';mainApp.style.display = 'flex';
             mainApp.classList.add('screen-transition');
-            try{await carregarConfiguracaoAlunoAutenticado();await registrarEventoPortal('login');acompanharControlePortal();await carregarDadosPainel();}
+            try{await carregarConfiguracaoAlunoAutenticado();void registrarEventoPortal('login');acompanharControlePortal();await carregarDadosPainel();}
             finally{mainApp.style.visibility='visible';}
         }
 
@@ -2203,7 +2203,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                 document.getElementById('welcome-screen').style.display = 'none';
                 document.getElementById('login-pass').value = '';
                 const portal=document.getElementById('main-app');portal.style.visibility='hidden';portal.style.display = 'flex';
-                try{await carregarConfiguracaoAlunoAutenticado();await registrarEventoPortal('login');acompanharControlePortal();await carregarDadosPainel();}
+                try{await carregarConfiguracaoAlunoAutenticado();void registrarEventoPortal('login');acompanharControlePortal();await carregarDadosPainel();}
                 finally{portal.style.visibility='visible';}
             } catch (e) {
                 if (boasVindas) await boasVindas;

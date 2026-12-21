@@ -629,7 +629,7 @@
         <!-- FIM DO BLOCO DA LUPA -->
 
         <div class="se7-gestion-filters">
-          <span class="text-xs text-gray-500 font-semibold" id="total-alunos-count">Total da rede: 0 alunos</span>
+          <span class="text-xs text-gray-500 font-semibold" id="total-alunos-count">Carregando alunos…</span>
           <div class="relative">
             <button type="button" id="btn-filtro-alunos" onclick="alternarFiltrosAlunos()" aria-expanded="false" aria-controls="painel-filtro-alunos" class="px-3 py-2 text-xs font-semibold rounded-lg border border-gray-300 dark:border-slate-600 bg-gray-100 dark:bg-slate-800"><i class="fa-solid fa-filter mr-1"></i> Filtros</button>
             <style id="se7-alunos-filtro-modal-style">
@@ -3789,6 +3789,7 @@ async function removerUsuarioSistemaFirebase(id){if(!confirm('Desativar esse fun
         evt.currentTarget.setAttribute('aria-selected','true');
     }
 
+    if (subtabId === 'subtab-alunos-lista' || subtabId === 'subtab-alunos-inativos') renderGestionStudentsTable();
     if(subtabId==='subtab-avisos-portal')window.SE7Notices?.admin();
     if(subtabId==='subtab-acessos-portal') carregarPainelAcessosPortal();
     if(subtabId==='subtab-manutencao-portal') void window.SE7StudentMaintenanceAdmin?.load();
@@ -3981,6 +3982,7 @@ document.getElementById('input-inst-inep').value = data.inep || '';
             });
 
             db.collection("students").onSnapshot((snapshot) => {
+                matrizEstadoAlunos = 'ready';
                 students = [];
                 snapshot.forEach(doc => {const data=doc.data();if(!data.partnerId)students.push({ id: doc.id, ...data });});
                 
@@ -3998,6 +4000,10 @@ document.getElementById('input-inst-inep').value = data.inep || '';
         const atualizado = students.find(s => s.id === alunoLogadoCache.id);
         if (atualizado) carregarDadosPortalAluno(atualizado);
     }
+}, error => {
+    if (matrizEstadoAlunos === 'loading') matrizEstadoAlunos = 'error';
+    renderGestionStudentsTable();
+    console.warn('Não foi possível carregar os alunos.', error.message);
 });
 
             db.collection("teachers").onSnapshot((snapshot) => {
@@ -4012,7 +4018,7 @@ document.getElementById('input-inst-inep').value = data.inep || '';
                 snapshot.forEach(doc => financeLogs.push({ id: doc.id, ...doc.data() }));
                 SE7Finance.sort(financeLogs);
 
-                renderFinanceStudentSelect();
+                window.SE7MatrizFinance?.refresh();
                 const selFin = document.getElementById('fin-student-select');
                 if (selFin && selFin.value) {
                     renderizarCobrancasAlunoSelecionadoFinanceiro(selFin.value);
@@ -5632,7 +5638,13 @@ function se7EhAlunoEJA(s,c=(typeof courses==='undefined'?[]:courses).find(c=>Str
 function se7EhAlunoTecnico(s,c=(typeof courses==='undefined'?[]:courses).find(c=>String(c.id)===String(s.courseId))){return !!c&&!se7EhAlunoEJA(s,c)&&(String(c.nivel||'').toLowerCase().includes('técnico')||String(c.nivel||'').toLowerCase().includes('tecnico')||/\bT[EÉ]CNIC[OA]\b/i.test(String(c.name||'')));}
 const renderedStudentRows=new WeakMap();
 function se7BuscarAlunosMedindo(){const finish=window.SE7Operations?.start('search');renderGestionStudentsTable();finish?.();}
-function renderGestionStudentsTable(){renderGestionStudentsTableGroup(false);renderGestionStudentsTableGroup(true);}
+let matrizEstadoAlunos = 'loading';
+function renderGestionStudentsTable() {
+    if (document.getElementById('tab-gestion-students').style.display === 'none') return;
+    for (const [subtabId, inactive] of [['subtab-alunos-lista', false], ['subtab-alunos-inativos', true]]) {
+        if (document.getElementById(subtabId).style.display !== 'none') renderGestionStudentsTableGroup(inactive);
+    }
+}
         // Evita o ponto decorativo legado dos badges: somente o ponto explícito permanece.
 function se7CorTextoMatricula(status){return se7CorPontoMatricula(status);}
 function se7CorPontoMatricula(status){
@@ -5648,6 +5660,10 @@ function renderGestionStudentsTableGroup(inactive=false) {
     const counter = document.getElementById(inactive?'total-alunos-inativos-count':'total-alunos-count');
     const inputBusca = document.getElementById(inactive?'input-busca-aluno-inativos':'input-busca-aluno-gestao');
     if(!tbody) return;
+    if (matrizEstadoAlunos !== 'ready') {
+        if (counter) counter.textContent = matrizEstadoAlunos === 'error' ? 'Não foi possível carregar os alunos.' : 'Carregando alunos…';
+        return;
+    }
 
     const sessaoAtual = JSON.parse(sessionStorage.getItem('usuario_logado')) || {};
     const isFinanceiro = sessaoAtual.perfil === 'financeiro';
