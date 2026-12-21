@@ -380,7 +380,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
     window.setInterval(updateStudentChristmasTheme,60000);
 })();
 </script>
-<link rel="stylesheet" href="/assets/se7-student-home.css?v=tecnico-2">
+<link rel="stylesheet" href="/assets/se7-student-home.css?v=identidade-3">
 </head>
 <body class="se7-suite bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans antialiased h-screen overflow-hidden flex flex-col transition-colors duration-200">
 <div id="se7-welcome" hidden role="status" aria-live="polite" aria-atomic="true">
@@ -405,12 +405,34 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
     </div>
 
     <!-- TELA INICIAL DE ESCOLHA (BOAS-VINDAS) -->
-    <dialog id="se7-student-maintenance" aria-labelledby="se7-maintenance-title">
-        <i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i>
-        <h1 id="se7-maintenance-title">Portal do aluno em manutenção</h1>
-        <p id="se7-maintenance-message"></p>
-        <button type="button" onclick="sairDoAvisoManutencao(true)">Continuar para entrar</button>
-        <button type="button" onclick="sairDoAvisoManutencao(false)">Voltar às opções do portal</button>
+    <dialog id="se7-student-maintenance" aria-labelledby="se7-maintenance-title" aria-describedby="se7-maintenance-message">
+        <div class="se7-maintenance-screen">
+            <header class="se7-maintenance-brand">
+                <img src="/assets/se7-brand-symbol.svg" width="68" height="40" alt="SE7 Gestão Acadêmica">
+                <span>Portal do Aluno</span>
+            </header>
+            <div class="se7-maintenance-content">
+                <section class="se7-maintenance-card">
+                    <div class="se7-maintenance-icon" aria-hidden="true">
+                        <i class="fa-solid fa-screwdriver-wrench"></i>
+                    </div>
+                    <h1 id="se7-maintenance-title" tabindex="-1" autofocus>Portal em manutenção</h1>
+                    <p id="se7-maintenance-message"></p>
+                    <div class="se7-maintenance-return">
+                        <i class="fa-regular fa-clock" aria-hidden="true"></i>
+                        <div>
+                            <span>Previsão de retorno</span>
+                            <time id="se7-maintenance-return-time" hidden></time>
+                            <strong id="se7-maintenance-return-unset" hidden>Sem horário definido</strong>
+                        </div>
+                    </div>
+                    <div class="se7-maintenance-actions">
+                        <button type="button" onclick="sairDoAvisoManutencao(true)">Continuar para entrar <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+                        <button type="button" onclick="sairDoAvisoManutencao(false)">Voltar às opções do portal</button>
+                    </div>
+                </section>
+            </div>
+        </div>
     </dialog>
 
     <div id="welcome-screen" class="app-screen student-login screen-transition">
@@ -832,7 +854,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
     <!-- APLICATIVO PRINCIPAL (DASHBOARD) COM LAYOUT FIXO E SCROLL INTERNO -->
     <div id="main-app" class="app-screen fixed inset-0 z-40 flex flex-col bg-slate-100 dark:bg-slate-950" style="display: none;">
         <header class="se7-technical-only se7-technical-header">
-            <span class="se7-technical-brand">SE7</span>
+            <img class="se7-technical-brand" src="/assets/se7-brand-symbol.svg" width="64" height="38" alt="SE7 Gestão Acadêmica">
             <details id="se7-technical-profile">
                 <summary aria-label="Opções do perfil" id="se7-technical-avatar"></summary>
                 <div class="se7-technical-profile-menu">
@@ -1983,11 +2005,22 @@ function mostrarAvisoManutencao({scope, endsAtMs}) {
         technical: 'O acesso dos alunos do Técnico está temporariamente suspenso.',
         eja: 'O acesso dos alunos da EJA está temporariamente suspenso.'
     };
-    const date = new Intl.DateTimeFormat('pt-BR', {timeZone:'America/Sao_Paulo', dateStyle:'short', timeStyle:'short'});
-    const retorno = Number.isFinite(endsAtMs) ? ' Previsão de retorno em ' + date.format(endsAtMs) + ' (horário de Brasília).'
-        : ' Tente novamente mais tarde.';
     document.getElementById('se7-maintenance-message').textContent =
-        (audience[scope] || 'O acesso está temporariamente suspenso.') + retorno;
+        audience[scope] || 'O acesso está temporariamente suspenso.';
+    const retorno = document.getElementById('se7-maintenance-return-time');
+    const temPrevisao = Number.isFinite(endsAtMs);
+    retorno.hidden = !temPrevisao;
+    document.getElementById('se7-maintenance-return-unset').hidden = temPrevisao;
+    if (temPrevisao) {
+        const date = new Intl.DateTimeFormat('pt-BR', {
+            timeZone:'America/Sao_Paulo', dateStyle:'short', timeStyle:'short'
+        });
+        retorno.dateTime = new Date(endsAtMs).toISOString();
+        retorno.textContent = date.format(endsAtMs) + ' (horário de Brasília)';
+    } else {
+        retorno.removeAttribute('datetime');
+        retorno.textContent = '';
+    }
     if (!dialog.open) dialog.showModal();
 }
 function sairDoAvisoManutencao(entrar) {

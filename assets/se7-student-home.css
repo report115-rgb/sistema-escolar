@@ -1,21 +1,112 @@
 #se7-student-maintenance {
-    width: min(90vw, 27rem);
-    max-height: 90vh;
-    margin: auto;
-    padding: 1.5rem;
-    border: 1px solid #3c5571;
-    border-radius: 1.25rem;
-    background: #10243a;
-    color: #f0f6ff;
-    text-align: center;
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: #08172a;
+    color: #f0f7ff;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    color-scheme: dark;
 }
-#se7-student-maintenance::backdrop { background: rgb(4 13 26 / 92%); }
-#se7-student-maintenance > i { font-size: 1.5rem; color: #8eb6ff; }
-#se7-student-maintenance h1 { margin-top: .75rem; font-size: 1.25rem; font-weight: 750; }
-#se7-student-maintenance p { color: #c1d1e5; margin: .5rem 0 1.25rem; }
-#se7-student-maintenance button { display: block; width: 100%; padding: .65rem; min-height: 44px; border-radius: .7rem; }
-#se7-student-maintenance button:first-of-type { background: #2255ac; font-weight: 700; }
-#se7-student-maintenance button + button { margin-top: .35rem; color: #d0dded; text-decoration: underline; }
+#se7-student-maintenance::backdrop { background: #08172a; }
+.se7-maintenance-screen {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+    padding: max(1.15rem, env(safe-area-inset-top)) clamp(1rem, 5vw, 2rem) max(1.25rem, env(safe-area-inset-bottom));
+    background:
+        radial-gradient(ellipse at 88% 0%, rgb(23 126 176 / 21%), transparent 52%),
+        linear-gradient(150deg, #0d2340, #08172a 65%);
+}
+.se7-maintenance-brand {
+    display: flex;
+    align-items: center;
+    gap: .85rem;
+    font-weight: 650;
+    color: #d7e6f6;
+}
+.se7-maintenance-brand img { display: block; width: 61px; height: auto; flex: none; }
+.se7-maintenance-brand span { border-left: 1px solid #42617e; padding-left: .85rem; }
+.se7-maintenance-content {
+    display: grid;
+    flex: 1;
+    place-items: center;
+    padding-block: 1.4rem;
+}
+.se7-maintenance-card {
+    width: min(100%, 29rem);
+    padding: clamp(1.15rem, 6vw, 2rem);
+    border: 1px solid #395776;
+    border-top: 3px solid #57c7ef;
+    border-radius: 1.15rem;
+    background: #0f2540;
+    box-shadow: 0 18px 56px rgb(1 10 24 / 36%);
+}
+.se7-maintenance-icon {
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    margin-bottom: 1rem;
+    border: 1px solid #386686;
+    border-radius: .85rem;
+    background: #163c59;
+    color: #91e5ff;
+    font-size: 1.23rem;
+}
+#se7-maintenance-title {
+    font-size: clamp(1.5rem, 6vw, 2rem);
+    font-weight: 800;
+    line-height: 1.13;
+    letter-spacing: -.025em;
+}
+#se7-maintenance-title:focus { outline: none; }
+#se7-maintenance-message {
+    margin: .6rem 0 1.15rem;
+    color: #c4d7eb;
+    font-size: .96rem;
+    line-height: 1.55;
+}
+.se7-maintenance-return {
+    display: flex;
+    gap: .7rem;
+    align-items: center;
+    padding: .7rem .8rem;
+    border: 1px solid #335776;
+    border-radius: .7rem;
+    background: #0b1e35;
+}
+.se7-maintenance-return i { color: #91d9f1; font-size: 1rem; }
+.se7-maintenance-return span { display: block; color: #b6cce2; font-size: .82rem; }
+.se7-maintenance-return :is(time,strong) { font-size: .9rem; font-weight: 700; }
+.se7-maintenance-return [hidden] { display: none; }
+.se7-maintenance-actions { display: grid; gap: .25rem; margin-top: 1.15rem; }
+.se7-maintenance-actions button {
+    min-height: 44px;
+    padding: .6rem .75rem;
+    border-radius: .68rem;
+    font-size: .88rem;
+    font-weight: 650;
+}
+.se7-maintenance-actions button:first-child {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .6rem;
+    background: #81d8f4;
+    color: #08213b;
+}
+.se7-maintenance-actions button:last-child { color: #c9dbee; }
+.se7-maintenance-actions button:focus-visible {
+    outline: 2px solid #e8f8ff;
+    outline-offset: 3px;
+}
 
 .se7-outline-symbols {
     position: absolute;
@@ -75,9 +166,15 @@ html:not(.dark) .se7-technical-home {
     z-index: 25;
 }
 .se7-technical-brand {
-    font-size: 1.75rem;
-    font-weight: 850;
-    letter-spacing: -.06em;
+    display: block;
+    width: 64px;
+    height: auto;
+    object-fit: contain;
+}
+html:not(.dark) .se7-technical-brand {
+    border-radius: .55rem;
+    padding: .3rem;
+    background: #091d34;
 }
 #se7-technical-profile { position: relative; }
 #se7-technical-avatar {
