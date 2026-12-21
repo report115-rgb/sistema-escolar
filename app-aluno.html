@@ -2496,11 +2496,31 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
             });
         }
 
+        const perfilTecnico = document.getElementById('se7-technical-profile');
+        const fotoPerfilTecnico = document.getElementById('se7-technical-avatar');
+
+        function fecharPerfilTecnico() {
+            if (!perfilTecnico.open) return false;
+            perfilTecnico.open = false;
+            return true;
+        }
+
+        document.addEventListener('click', event => {
+            if (perfilTecnico.open && !perfilTecnico.contains(event.target)) fecharPerfilTecnico();
+        }, true);
+
+        perfilTecnico.querySelector('.se7-technical-profile-menu').addEventListener('click', event => {
+            if (!event.target.closest('button')) return;
+            const devolverFoco = perfilTecnico.contains(document.activeElement);
+            if (fecharPerfilTecnico() && devolverFoco) fotoPerfilTecnico.focus({preventScroll:true});
+        });
+
         function definirNavegacaoTecnica(aberta) {
             const app = document.getElementById('main-app');
             const toggle = document.getElementById('se7-technical-nav-toggle');
             if (aberta === app.classList.contains('se7-technical-nav-open')) return false;
 
+            if (aberta) fecharPerfilTecnico();
             app.classList.toggle('se7-technical-nav-open', aberta);
             toggle.setAttribute('aria-expanded', String(aberta));
             toggle.setAttribute('aria-label', aberta ? 'Fechar opções do portal' : 'Abrir opções do portal');
@@ -2522,7 +2542,9 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
         });
         document.getElementById('se7-technical-nav-backdrop').addEventListener('click', fecharNavegacaoTecnica);
         document.getElementById('main-app').addEventListener('keydown', event => {
-            if (event.key === 'Escape') fecharNavegacaoTecnica();
+            if (event.key !== 'Escape') return;
+            if (fecharPerfilTecnico()) fotoPerfilTecnico.focus({preventScroll:true});
+            else fecharNavegacaoTecnica();
         });
 
         const classWhatsAppOption = document.getElementById('nav-class-whatsapp');
@@ -3225,7 +3247,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
             if (mudou) {
                 document.getElementById('se7-student-registration').open = !ativo;
                 organizarDadosTecnico(ativo);
-                document.getElementById('se7-technical-profile').open = false;
+                fecharPerfilTecnico();
                 if (ativo) {
                     document.getElementById('se7-technical-shortcuts').append(card);
                     if (materials) card.after(materials);
