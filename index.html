@@ -39,7 +39,7 @@
 <script src="/assets/se7-whatsapp.js"></script>
     <!-- EmailJS SDK para Disparo de E-mails -->
     
-    <link rel="stylesheet" href="/assets/se7-matriz.css?v=turmas-feedback-1">
+    <link rel="stylesheet" href="/assets/se7-matriz.css?v=turmas-cartoes-1">
     <script>try { document.documentElement.classList.toggle('dark', localStorage.getItem('se7-matriz-theme') !== 'light'); } catch {}</script>
     <style>
         ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -1789,9 +1789,9 @@ atualizarSituacaoDiplomaEJA();
 
                     <!-- SUB-SUBABA 1: TURMAS CADASTRADAS -->
                     <div id="subsubtab-turmas-cadastradas" class="subsubtab-class-content active space-y-3">
-                        <div class="flex justify-between items-center mb-2">
-                            <h4 class="font-bold text-sm text-gray-800 dark:text-white">Lista de Turmas Cadastradas</h4>
-                            <span class="text-xs text-gray-500 font-semibold" id="total-classes-count">Total: 0 turmas</span>
+                        <div class="se7-class-list-heading">
+                            <h4>Turmas cadastradas</h4>
+                            <span id="total-classes-count">0 turmas</span>
                         </div>
                         <div id="class-save-status" class="se7-class-save-status" role="status" tabindex="-1" hidden>
                             <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
@@ -1800,7 +1800,7 @@ atualizarSituacaoDiplomaEJA();
                                 <p id="class-save-detail"></p>
                             </div>
                         </div>
-                        <ul class="data-list divide-y divide-gray-200 dark:divide-slate-700" id="class-list"></ul>
+                        <ul id="class-list" class="se7-class-list"></ul>
                     </div>
 
                     <!-- SUB-SUBABA 2: CADASTRAR NOVA TURMA -->
@@ -4558,32 +4558,59 @@ async function addSubjectToCourse() {
 
         function renderClasses() {
             const list = document.getElementById('class-list');
-            const counter = document.getElementById('total-classes-count');
-            if(counter) counter.textContent = `Total: ${classes.length} turma(s)`;
-
-            if(list) {
-                list.innerHTML = '';
-                if(classes.length === 0) {
-                    list.innerHTML = `<li class="py-4 text-center text-xs text-gray-400">Nenhuma turma cadastrada.</li>`;
-                    return;
-                }
-                list.innerHTML=classes.map(c => {
-                    const curso = courses.find(curso => curso.id === c.courseId);
-                    return `
-                        <li class="py-3 text-xs flex flex-wrap gap-3 justify-between items-center border-b border-gray-100 dark:border-slate-700">
-                            <div>
-                                <strong class="text-sm text-gray-900 dark:text-white">${c.name} — ${window.SE7Polos?.name(c.poloId)||'Polo não definido'}</strong><br>
-                                <span class="text-gray-500">Código: ${c.code} &bull; Curso: ${curso ? se7EjaCourseLabel(curso) : '---'} &bull; Ingresso: ${c.entrySemester||c.semestre||'---'} &bull; Calendário: ${c.semestre||'---'}${c.stage?' &bull; Etapa: '+c.stage+'º semestre':''}${c.admissionsBlocked?' &bull; Matrículas bloqueadas':''}<br>${(c.weekdays||[]).map(d=>['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'][d]).join(', ')} ${c.startTime&&c.endTime?c.startTime+' às '+c.endTime:'Horário a definir'}</span>
-                            </div>
-                            <div class="flex gap-2 shrink-0">
-                                ${c.autoOnline?'':`<button type="button" onclick="alterarRecebimentoTurma('${c.id}',${c.admissionsBlocked===true},this)" class="px-3 py-1 rounded font-semibold border border-slate-500">${c.admissionsBlocked?'Reabrir matrículas':'Bloquear matrículas'}</button>`}
-                                <button onclick="editarTurma('${c.id}')" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-semibold shadow flex items-center gap-1"><i class="fa-solid fa-pen"></i> Editar</button>
-                                <button onclick="excluirTurma('${c.id}')" class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded font-semibold shadow flex items-center gap-1"><i class="fa-solid fa-trash"></i> Excluir</button>
-                            </div>
-                        </li>
-                    `;
-                }).join('');
+            if (!list) return;
+            const count = classes.length;
+            document.getElementById('total-classes-count').textContent = count + (count === 1 ? ' turma' : ' turmas');
+            if (!count) {
+                list.innerHTML = '<li class="se7-class-empty">Nenhuma turma cadastrada.</li>';
+                return;
             }
+            const escape = SE7Safe.escape;
+            const semester = value => String(value || '').replace(/^([0-9]{4})\.([12])$/, '$1/$2');
+            list.innerHTML = classes.map(group => {
+                const course = courses.find(item => item.id === group.courseId);
+                const polo = window.SE7Polos?.name(group.poloId) || group.poloName || 'Polo não definido';
+                const {days,hours} = SE7ClassFormat.classDetails(group);
+                const schedule = [days,hours].filter(part => part !== 'A definir').join(' · ') || 'Horário a definir';
+                const details = [
+                    ['Código', group.code !== group.name && group.code],
+                    ['Ingresso', semester(group.entrySemester || group.semestre)],
+                    ['Calendário', semester(group.semestre)],
+                    ['Etapa', group.stage && group.stage + 'º semestre']
+                ].filter(([,value]) => value).map(([label,value]) =>
+                    '<div><dt>'+label+'</dt><dd>'+escape(value)+'</dd></div>').join('');
+                const admissions = group.autoOnline ? '' :
+                    '<button type="button" data-class-action="admissions">'+(group.admissionsBlocked ? 'Reabrir matrículas' : 'Bloquear matrículas')+'</button>';
+                return `
+                    <li class="se7-class-item" data-class-id="${escape(group.id)}">
+                        <div class="se7-class-item-heading">
+                            <div>
+                                <h5>${escape(group.name || group.code || 'Turma')}</h5>
+                                <p class="se7-class-item-polo"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> ${escape(polo)}</p>
+                            </div>
+                            ${group.admissionsBlocked ? '<span class="se7-class-item-state">Matrículas bloqueadas</span>' : ''}
+                        </div>
+                        <p class="se7-class-item-course">${escape(course ? se7EjaCourseLabel(course) : 'Curso não informado')}</p>
+                        ${details ? '<dl class="se7-class-item-details">'+details+'</dl>' : ''}
+                        <p class="se7-class-item-schedule"><i class="fa-regular fa-clock" aria-hidden="true"></i> ${escape(schedule)}</p>
+                        <div class="se7-class-item-actions">
+                            <button type="button" data-class-action="edit"><i class="fa-solid fa-pen" aria-hidden="true"></i> Editar</button>
+                            <button type="button" data-class-action="delete"><i class="fa-solid fa-trash" aria-hidden="true"></i> Excluir</button>
+                            ${admissions}
+                        </div>
+                    </li>`;
+            }).join('');
+
+            list.onclick = event => {
+                const button = event.target.closest('button[data-class-action]');
+                if (!button) return;
+                const group = classes.find(item => item.id === button.closest('[data-class-id]')?.dataset.classId);
+                if (!group) return;
+                const action = button.dataset.classAction;
+                if (action === 'edit') editarTurma(group.id);
+                else if (action === 'delete') void excluirTurma(group.id);
+                else if (action === 'admissions') void alterarRecebimentoTurma(group.id, group.admissionsBlocked === true, button);
+            };
         }
 
         function opcoesCalendario(select,rows,placeholder,value=''){select.replaceChildren(new Option(placeholder,''));for(const row of rows)select.add(new Option(row.name,row.id));select.value=rows.some(row=>row.id===value)?value:'';}
