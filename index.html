@@ -2392,17 +2392,12 @@ atualizarSituacaoDiplomaEJA();
 </fieldset>
 <div id="student-eja-modular-duration-box" hidden class="p-3 rounded-xl border border-blue-300 dark:border-blue-700 bg-blue-50 dark:bg-slate-900 space-y-2"><label for="student-eja-modular-duration" class="block text-xs font-bold text-blue-700 dark:text-blue-300">Duração do EJA Modular</label><select id="student-eja-modular-duration" class="w-full px-3 py-2 rounded-lg border dark:bg-slate-900"><option value="">Selecione a duração...</option><option value="3">3 meses</option><option value="6">6 meses</option><option value="9">9 meses</option></select><p class="text-xs">Seleção em preparação: a duração será registrada quando a matrícula modular estiver habilitada.</p></div>  <div class="p-3 rounded-xl border border-blue-300 dark:border-slate-600"><label class="block text-xs font-semibold">Data da matrícula<input id="student-enrollment-date" type="date" readonly class="block mt-1 p-2 rounded border dark:bg-slate-900"></label><p id="student-ingress-preview" class="text-xs mt-2" role="status">Selecione o curso e a turma.</p></div>
 
-<!-- ADICIONE ESTE BLOCO DENTRO DA FICHA DE MATRÍCULA (modal) -->
-<h4 class="font-bold text-xs text-blue-600 dark:text-blue-400 uppercase pt-2">Biometria Facial (Foto de Rosto para o Totem)</h4>
-<div class="bg-blue-50 dark:bg-slate-900 p-4 rounded-xl border border-blue-200 dark:border-slate-700 space-y-3">
+<div id="student-profile-photo-field" hidden class="p-3 rounded-xl border border-blue-200 dark:border-slate-700">
     <div class="flex items-center gap-4">
-        <div id="preview-foto-cadastro" class="w-20 h-24 bg-gray-200 dark:bg-slate-800 rounded-lg overflow-hidden flex items-center justify-center border border-gray-300 dark:border-slate-700 shrink-0">
-            <span class="text-[10px] text-gray-400 text-center p-1">Sem Foto</span>
-        </div>
-        <div class="space-y-2 flex-1">
-            <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300">Carregar Foto do Rosto (Frente)</label>
-            <input type="file" id="input-foto-rosto-aluno" accept="image/*" onchange="processarFotoRostoAluno(event)" class="text-xs w-full">
-            <p class="text-[10px] text-gray-500">Esta foto será utilizada pelo Totem de Reconhecimento Facial para registrar a presença automaticamente.</p>
+        <div id="preview-foto-cadastro" class="w-16 h-16 rounded-xl overflow-hidden flex items-center justify-center bg-gray-200 dark:bg-slate-800 shrink-0"></div>
+        <div>
+            <h4 class="font-semibold text-sm">Foto do perfil</h4>
+            <p class="text-xs text-gray-600 dark:text-gray-300">O aluno pode adicionar ou trocar a foto pelo Portal do Aluno.</p>
         </div>
     </div>
 </div>
@@ -3851,7 +3846,7 @@ async function removerUsuarioSistemaFirebase(id){if(!confirm('Desativar esse fun
         }
 
         function openNewStudentModal() {
-            redefinirFotoCadastroAluno();
+            document.getElementById('student-profile-photo-field').hidden = true;
             document.getElementById('edit-student-id').value = "";
             document.getElementById('modal-student-title').textContent = "Nova Matrícula";
             document.getElementById('formFichaMatricula').reset();document.getElementById('student-legacy-profile').checked=false;SE7Polos.studentForm();filterTurmasByCourse();
@@ -3865,20 +3860,18 @@ async function removerUsuarioSistemaFirebase(id){if(!confirm('Desativar esse fun
         studentDialog.addEventListener('cancel', event => {
             if (salvandoCadastroAluno) event.preventDefault();
         });
-        studentDialog.addEventListener('close', () => redefinirFotoCadastroAluno());
 
         let currentLogoDataUrl = "", courses = [], classes = [], students = [], teachers = [], financeLogs = [], academicCalendars = [];
         let globalInstitutionData = {};
         let alunoLogadoCache = null;
-        let fotoRostoBase64Temp = '';
-        let leituraFotoAluno = null;
-        let versaoFotoCadastro = 0;
         let salvandoCadastroAluno = false;
 
         function mostrarFotoCadastroAluno(foto) {
             const preview = document.getElementById('preview-foto-cadastro');
             if (!preview) return;
-            preview.innerHTML = '';
+            if (preview.dataset.photo === foto) return;
+            preview.dataset.photo = foto;
+            preview.replaceChildren();
             if (foto) {
                 const imagem = document.createElement('img');
                 imagem.src = foto;
@@ -3888,42 +3881,6 @@ async function removerUsuarioSistemaFirebase(id){if(!confirm('Desativar esse fun
             } else {
                 preview.innerHTML = '<span class="text-[10px] text-gray-400 text-center p-1">Sem Foto</span>';
             }
-        }
-
-        function redefinirFotoCadastroAluno(foto = '') {
-            versaoFotoCadastro++;
-            leituraFotoAluno = null;
-            fotoRostoBase64Temp = foto;
-            const input = document.getElementById('input-foto-rosto-aluno');
-            if (input) input.value = '';
-            mostrarFotoCadastroAluno(foto);
-        }
-
-        function processarFotoRostoAluno(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-            if (salvandoCadastroAluno) return;
-            if (!file.type.startsWith('image/')) return alert('O arquivo deve ser uma imagem válida.');
-            const versao = ++versaoFotoCadastro;
-            const reader = new FileReader();
-            leituraFotoAluno = new Promise(resolve => {
-                reader.onload = evt => {
-                    if (versao !== versaoFotoCadastro) return resolve(false);
-                    const foto = evt.target.result;
-                    if (typeof foto !== 'string' || !foto.startsWith('data:image/')) {
-                        alert('Não foi possível carregar a foto. Selecione outra imagem.');
-                        return resolve(false);
-                    }
-                    fotoRostoBase64Temp = foto;
-                    mostrarFotoCadastroAluno(foto);
-                    resolve(true);
-                };
-                reader.onerror = reader.onabort = () => {
-                    if (versao === versaoFotoCadastro) alert('Não foi possível ler a foto. Selecione a imagem novamente.');
-                    resolve(false);
-                };
-                try { reader.readAsDataURL(file); } catch (_) { resolve(false); }
-            });
         }
 
 let matrizClassesCarregadas=false,matrizCursosCarregados=false,matrizClassesFalhou=false;let dadosMatrizIniciados=false;async function iniciarDadosAutenticadosMatriz(){if(!await window.SE7Polos.init())return;window.iniciarAuditoriaMovimentacoes?.();const perfil=JSON.parse(sessionStorage.getItem('usuario_logado')||'{}').perfil;if(perfil==='professor'){window.SE7Exams?.apply(perfil);window.SE7Internships?.apply(perfil);return;}if(dadosMatrizIniciados)return;dadosMatrizIniciados=true;db=SE7Reads.wrap(db);SE7Reads.start();carregarDadosDaNuvem();if(usuarioMasterAtivo()){renderizarSolicitacoesPendentes();}}
@@ -3993,6 +3950,11 @@ document.getElementById('input-inst-inep').value = data.inep || '';
                     return nomeA.localeCompare(nomeB, 'pt-BR');
                 });
 
+    if (studentDialog.open) {
+        const editId = document.getElementById('edit-student-id').value;
+        const cadastro = editId && students.find(student => student.id === editId);
+        if (cadastro) mostrarFotoCadastroAluno(cadastro.fotoAluno || '');
+    }
     void carregarAlunosSemTurma();
     renderAllIntegratedViews();
     void window.SE7Ingress?.migrate();
@@ -5306,16 +5268,13 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
 
         async function addOrUpdateStudent() {
     if (salvandoCadastroAluno) return;
-    const versao = versaoFotoCadastro;
     const botaoSalvar = document.getElementById('btn-salvar-matricula');
     salvandoCadastroAluno = true;
     const textoSalvar=botaoSalvar?.textContent||'Salvar Aluno';let pontos=0;
     if(botaoSalvar){botaoSalvar.disabled=true;botaoSalvar.setAttribute('aria-busy','true');botaoSalvar.textContent='Aguarde.';}
     const animacaoSalvar=setInterval(()=>{pontos=(pontos+1)%3;if(botaoSalvar)botaoSalvar.textContent='Aguarde'+'.'.repeat(pontos+1);},450);
     try {
-        if (leituraFotoAluno && !await leituraFotoAluno) return;
-        if (versao !== versaoFotoCadastro) return;
-        await salvarCadastroAlunoComFoto();
+        await salvarCadastroAluno();
     } catch (erro) {
         console.error('Erro ao salvar aluno:', erro);
         alert('Não foi possível salvar os dados do aluno: ' + erro.message);
@@ -5341,7 +5300,7 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
             return ref;
         }
 
-        async function salvarCadastroAlunoComFoto() {
+        async function salvarCadastroAluno() {
     const editId = document.getElementById('edit-student-id').value;
     const fullname = document.getElementById('nomeAluno').value.trim();
     const email = document.getElementById('emailAluno').value.trim();
@@ -5394,12 +5353,6 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
         return {id:saved.id};
     }
     if (editId) {
-        // Se houver uma nova foto capturada na edição, adicionamos ao objeto de atualização.
-        // Se NÃO houver, omitimos a propriedade para o Firebase PRESERVAR a foto antiga que já está lá.
-        if (typeof fotoRostoBase64Temp !== 'undefined' && fotoRostoBase64Temp) {
-            studentData.fotoAluno = fotoRostoBase64Temp;
-        }
-
         const beforeEnrollment = await db.collection('students').doc(editId).get();
         if(single&&usuarioMasterAtivo()&&courses.find(c=>c.id===beforeEnrollment.data()?.courseId)?.ejaMode==='prova-unica')Object.assign(studentData,{poloId:beforeEnrollment.data()?.poloId||'',poloName:beforeEnrollment.data()?.poloName||''});
         const hadClass = !!beforeEnrollment.data()?.classId;
@@ -5444,9 +5397,6 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
         const referral=window.SE7Consultants.enrollmentPayload(true);
         const ejaChoice=await window.SE7EjaAdmin?.newEnrollmentChoice(cursoObj);
         
-        // No cadastro novo, se tiver foto temporária, salva; senão, salva vazia
-        studentData.fotoAluno = (typeof fotoRostoBase64Temp !== 'undefined' && fotoRostoBase64Temp) ? fotoRostoBase64Temp : "";
-
         if(!presencial&&!single){const cpfNumeros=cpf.replace(/\D/g,''),cpfMascara=cpfNumeros.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/,'$1.$2.$3-$4');const existentes=await Promise.all([...new Set([cpf,cpfNumeros,cpfMascara])].map(valor=>db.collection('students').where('poloId','==',studentData.poloId).where('cpf','==',valor).limit(1).get()));if(existentes.some(s=>!s.empty))return alert('Já existe um cadastro com este CPF neste polo. Abra o aluno em Gestão de Alunos e use Editar para concluir ou corrigir a matrícula, sem criar outro cadastro.');}
         const docRef = presencial || single ? await salvarMatriculaEja() : await gravarVinculoTurma(db.collection("students").doc(),studentData,false);
         document.getElementById('edit-student-id').value=docRef.id;
@@ -5456,11 +5406,6 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
         void SE7Email.notify('email-enrollment',{studentId:novoAlunoId});
         studentDialog.close();
         
-        // Limpa a foto temporária
-        if (typeof fotoRostoBase64Temp !== 'undefined') {
-            fotoRostoBase64Temp = "";
-        }
-
         // --- GATILHO AUTOMÁTICO DE GERAÇÃO FINANCEIRA ---
         try {
             void notificarCentralWhatsAppMatriz(novoAlunoId);
@@ -5509,11 +5454,6 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
         }
     }
     
-    // Limpeza geral opcional da variável temporária da foto
-    if (typeof fotoRostoBase64Temp !== 'undefined') {
-        fotoRostoBase64Temp = "";
-    }
-
     alert("Operação realizada com sucesso!");
 }
 
@@ -5547,8 +5487,8 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
     document.getElementById('input-student-class').value = aluno.classId || '';
     const durationSelect=document.getElementById('student-eja-modular-duration');if(durationSelect){const months=Number(aluno.ejaModularDurationMonths||aluno.modularDurationMonths||aluno.academicEntry?.modularDurationMonths||0);durationSelect.value=[3,6,9].includes(months)?String(months):'';}
 
-    // Recupera a foto persistida no documento do aluno e atualiza a prévia real.
-    redefinirFotoCadastroAluno(aluno.fotoAluno || '');
+    document.getElementById('student-profile-photo-field').hidden = false;
+    mostrarFotoCadastroAluno(aluno.fotoAluno || '');
 
     document.getElementById('new-student-modal').showModal();
     window.SE7Ingress?.preview();
@@ -6169,16 +6109,6 @@ function renderFinanceStudentSelect(){const select=document.getElementById('fin-
             document.getElementById('card-aluno-mat').textContent = aluno.code;
             document.getElementById('card-aluno-curso').textContent = curso ? curso.name : '---';
             
-            const previewBox = document.getElementById('portal-foto-preview-box');
-            const cardFotoBox = document.getElementById('card-foto-box');
-            if (aluno.fotoAluno) {
-                previewBox.innerHTML = `<img src="${aluno.fotoAluno}" class="w-full h-full object-cover">`;
-                cardFotoBox.innerHTML = `<img src="${aluno.fotoAluno}" class="w-full h-full object-cover">`;
-            } else {
-                previewBox.innerHTML = `<span class="text-[10px] text-gray-400 text-center p-1">Sem Foto 3x4</span>`;
-                cardFotoBox.innerHTML = `<span id="card-foto-placeholder">FOTO 3x4</span>`;
-            }
-
             const cardInstName = document.getElementById('card-inst-name');
             const cardInstRazao = document.getElementById('card-inst-razao');
             const cardInstLogo = document.getElementById('card-inst-logo');
@@ -6245,22 +6175,6 @@ function renderFinanceStudentSelect(){const select=document.getElementById('fin-
                 notaList.innerHTML = `<li class="py-3 text-sm text-gray-500">Nenhuma disciplina cadastrada para o curso.</li>`;
             }
         } 
-
-        async function handleAlunoFotoUpload(e) {
-            const file = e.target.files[0];
-            if(!file || !alunoLogadoCache) return;
-            if(!file.type.startsWith("image/")) return alert("O arquivo enviado deve ser uma imagem.");
-
-            const reader = new FileReader();
-            reader.onload = async function(evt) {
-                const base64Foto = evt.target.result;
-                alunoLogadoCache.fotoAluno = base64Foto;
-                await db.collection("students").doc(alunoLogadoCache.id).update({ fotoAluno: base64Foto });
-                alert("Foto 3x4 atualizada com sucesso!");
-                carregarDadosPortalAluno(alunoLogadoCache);
-            };
-            reader.readAsDataURL(file);
-        }
 
         function renderizarUploadDocumentosAluno(aluno) {
             const container = document.getElementById('container-upload-documentos-aluno');

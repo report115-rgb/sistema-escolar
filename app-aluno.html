@@ -380,7 +380,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
     window.setInterval(updateStudentChristmasTheme,60000);
 })();
 </script>
-<link rel="stylesheet" href="/assets/se7-student-home.css?v=calendario-tecnico">
+<link rel="stylesheet" href="/assets/se7-student-home.css?v=foto-perfil-tecnico">
 </head>
 <body class="se7-suite bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans antialiased h-screen overflow-hidden flex flex-col transition-colors duration-200">
 <div id="se7-welcome" hidden role="status" aria-live="polite" aria-atomic="true">
@@ -835,7 +835,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
                     <img id="badge-institution-logo" alt="Logomarca da instituição" style="display:none;">
                     <span id="badge-institution-fallback">Identidade Acadêmica</span>
                 </div>
-                <div class="student-badge-photo" aria-label="Foto cadastrada pela instituição"><div id="card-avatar-box"><i class="fa-solid fa-user" aria-hidden="true"></i></div></div>
+                <div class="student-badge-photo" aria-label="Foto do aluno"><div id="card-avatar-box"><i class="fa-solid fa-user" aria-hidden="true"></i></div></div>
                 <div class="student-badge-body">
                     <h3 id="card-nome-txt">---</h3>
                     <p class="student-badge-course"><strong>Curso:</strong> <span id="card-curso-txt">---</span></p>
@@ -869,6 +869,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
             <details id="se7-technical-profile">
                 <summary aria-label="Opções do perfil" id="se7-technical-avatar"></summary>
                 <div class="se7-technical-profile-menu">
+                    <button type="button" id="se7-technical-photo-action" onclick="SE7StudentAvatar.open()" hidden>Adicionar foto</button>
                     <button type="button" onclick="atualizarTelaAluno()">Atualizar</button>
                     <button type="button" onclick="alternarDarkMode()">Alternar tema</button>
                     <button type="button" onclick="fazerLogout()">Sair</button>
@@ -878,7 +879,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
         <!-- Cabeçalho Fixo com Botão de Atualizar -->
         <header id="se7-standard-header" class="bg-blue-900 text-white p-3 flex gap-2 justify-between items-center shadow-md shrink-0 z-20">
             <div class="flex items-center gap-2 flex-1 min-w-0">
-                <div class="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center font-bold text-sm overflow-hidden border border-white/20 shrink-0" title="Foto cadastrada pela instituição">
+                <div class="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center font-bold text-sm overflow-hidden border border-white/20 shrink-0" title="Foto do perfil">
                     <div id="header-avatar-box" class="w-full h-full flex items-center justify-center">
                         <i class="fa-solid fa-user text-blue-200"></i>
                     </div>
@@ -2666,14 +2667,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                 document.getElementById('portal-whatsapp-opt-in').checked = alunoLogado.whatsappOptIn === true;
                 document.getElementById('info-endereco').textContent = formatarEnderecoCadastral(alunoLogado);
 
-                if(alunoLogado.fotoAluno) {
-                    document.getElementById('header-avatar-box').innerHTML = `<img src="${alunoLogado.fotoAluno}" class="w-full h-full object-cover">`;
-                }
-
-                else {
-                    document.getElementById('header-avatar-box').innerHTML = '<i class="fa-solid fa-user text-blue-200"></i>';
-                }
-
+                if (!alunoLogado.courseId) window.SE7StudentAvatar?.draw();
                 void SE7Cancellation.local(alunoLogado.id).catch(e=>console.warn('Conferência de cancelamento pendente:',e));
                 renderizarFrequenciaAluno();
 
@@ -3184,20 +3178,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
             }
             if (ativo) {
                 const nomes = (alunoLogado.fullname || '').trim().split(/\s+/).filter(Boolean);
-                const iniciais = nomes.slice(0, 2).map(nome => Array.from(nome)[0]).join('').toUpperCase();
                 document.getElementById('se7-technical-greeting').textContent = nomes.length ? 'Olá, ' + nomes[0] : 'Olá';
-                const avatar = document.getElementById('se7-technical-avatar');
-                const foto = document.querySelector('#header-avatar-box img')?.cloneNode();
-                if (foto) {
-                    foto.alt = '';
-                    foto.addEventListener('error', () => {
-                        if (avatar.contains(foto)) avatar.textContent = iniciais || '⋯';
-                    }, {once: true});
-                    avatar.replaceChildren(foto);
-                    if (foto.complete && !foto.naturalWidth) avatar.textContent = iniciais || '⋯';
-                } else {
-                    avatar.textContent = iniciais || '⋯';
-                }
                 const nomeCurso = (curso.name || 'Curso técnico').trim();
                 document.getElementById('se7-technical-course').textContent = nomeCurso === nomeCurso.toLocaleUpperCase('pt-BR')
                     ? nomeCurso.toLocaleLowerCase('pt-BR').replace(/\p{L}+/gu, palavra =>
@@ -3208,7 +3189,6 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
         }
 
         function adaptarPainelPorModalidadeCurso(cursoObj) {
-            window.SE7EjaAvatar?.configure(cursoObj);
             isAlunoEJA = cursoObj && (['prova-unica', 'modular'].includes(cursoObj.ejaMode) ||
                 /^(eja|supletivo)$/i.test(String(cursoObj.nivel || '').trim()) ||
                 /^eja$/i.test(String(cursoObj.sigla || '').trim()) ||
@@ -3216,6 +3196,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
             const cursoTecnico = !isAlunoEJA && (
                 /t[eé]cnico/i.test(cursoObj?.nivel || '') ||
                 /\bt[eé]cnic[oa]\b/i.test(cursoObj?.name || ''));
+            window.SE7StudentAvatar?.configure(cursoObj, cursoTecnico);
             organizarNotasDoPortal(cursoTecnico);
             
             window.cursoAtualEJA = isAlunoEJA;
@@ -3498,7 +3479,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
 <script src="/assets/se7-motion.js?v=rolagem-mobile"></script>
 <script type="module" src="/assets/se7-class-format.js?v=calendar-schedule-1"></script>
 <script src="/assets/se7-busy.js?v=feedback-3"></script>
-<script src="/assets/se7-eja-avatar.js"></script>
+<script src="/assets/se7-eja-avatar.js?v=foto-perfil-tecnico"></script>
 <script src="/assets/se7-ambient.js?v=rolagem-mobile"></script>
 <script>
 (()=>{const sections=[...document.querySelectorAll('.student-finance-sections > details')];for(const section of sections)section.addEventListener('toggle',()=>{if(section.open)for(const other of sections)if(other!==section)other.open=false;});})();
