@@ -369,6 +369,43 @@ test('registra data e comprovante no repasse e restringe download ao titular e �
  await assert.rejects(call(db,other,'payout-receipt-get',{id}),{status:404});
 });
 
+test('aviso do repasse pago busca o telefone atual e informa data, hora e comprovante',async()=>{
+ const db=await setup('cash');
+ await payment(db,1,true,'cash','PIX');
+ const {id}=await call(db,consultant,'request',{all:true,requestId:'whatsapp',expectedCents:20000});
+ await assert.rejects(call(db,financeUser,'payout-whatsapp',{id}),{status:409});
+ await assert.rejects(call(db,financeUser,'payout-whatsapp',{id:'missing'}),{status:404});
+ const file={name:'pix.pdf',mime:'application/pdf',base64:Buffer.from('%PDF-1.7 synthetic').toString('base64')};
+ await call(db,masterUser,'payout-save',{id,paymentDate:'2026-12-02',file});
+ await db.collection('se7EjaConsultants').doc(consultant.uid).update({phone:'(91) 98765-4321'});
+ const writes=db.writes.length;
+ const {number,message}=await call(db,financeUser,'payout-whatsapp',{id,phone:'11911111111',message:'texto externo'});
+ assert.equal(number,'5591987654321');
+ assert.match(message,/^\*Mensagem automática[^\n]+\*\nAviso de pagamento • \d{2}\/\d{2}\/\d{4}[^\n]*\d{2}:\d{2}/);
+ assert.match(message,/R\$\s*200,00 foi pago em 02\/12\/2026/);
+ assert.match(message,/comprovante já está disponível no seu ambiente de consultor/i);
+ assert.doesNotMatch(message,/texto externo|test@example\.test/);
+ assert.equal(db.writes.length,writes);
+ await assert.rejects(call(db,consultant,'payout-whatsapp',{id}),{status:403});
+});
+
+test('aviso de repasse antigo funciona sem telefone ou anexo',async()=>{
+ const db=await setup();
+ const id='historico';
+ db.data.set('se7EjaCommissionRequests/'+id,{
+  state:'paid',consultantId:consultant.uid,consultantName:'Consultor A',cents:10000,paidAt:at
+ });
+ const {number,message}=await call(db,masterUser,'payout-whatsapp',{id});
+ assert.equal(number,'');
+ assert.match(message,/foi pago em 02\/12\/2026/);
+ assert.match(message,/histórico de repasses/);
+ assert.doesNotMatch(message,/comprovante/i);
+ await db.collection('se7EjaConsultants').doc(consultant.uid).update({phone:'+55 (91) 98765-4321'});
+ assert.equal((await call(db,masterUser,'payout-whatsapp',{id})).number,'5591987654321');
+ await db.collection('se7EjaConsultants').doc(consultant.uid).update({phone:'12345'});
+ assert.equal((await call(db,masterUser,'payout-whatsapp',{id})).number,'');
+});
+
 test('PDF de boleto usa a cobrança existente e fica restrito à indicação',async t=>{
  const db=await setup();
  const studentId='student-a',invoiceId='eja_student-a_1',paymentId='pay_consultor';

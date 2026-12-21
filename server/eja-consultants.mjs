@@ -11,6 +11,46 @@ const profiles='se7EjaConsultants', referrals='se7EjaReferrals', requests='se7Ej
 const labels={cash:'À vista',pix:'Pix',boleto:'Boleto',card:'Cartão',PIX:'Pix',BOLETO:'Boleto',CREDIT_CARD:'Cartão'};
 const clean=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
 
+const payoutNoticeDateTime = new Intl.DateTimeFormat('pt-BR', {
+ timeZone: 'America/Fortaleza', dateStyle: 'short', timeStyle: 'short'
+});
+const payoutNoticeMoney = new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'BRL'});
+
+function payoutWhatsAppNumber(phone) {
+ const stored = typeof phone === 'string' ? phone.trim() : '';
+ if (!stored || !/^\+?[\d\s().-]+$/.test(stored)) return '';
+ const digits = stored.replace(/\D/g, '');
+ if (stored.startsWith('+') && !digits.startsWith('55')) return /^[1-9]\d{7,14}$/.test(digits) ? digits : '';
+ const national = digits.length >= 12 && digits.startsWith('55') ? digits.slice(2) : digits;
+ return /^[1-9]\d[2-9]\d{7,8}$/.test(national) ? '55' + national : '';
+}
+
+async function payoutWhatsAppNotice(db, id) {
+ const request = (await db.collection(requests).doc(validId(id)).get()).data();
+ if (!request) fail(404, 'Solicitação não encontrada.');
+ if (request.state !== 'paid') fail(409, 'O aviso fica disponível após o registro do pagamento.');
+ const profile = request.consultantId ? (await db.collection(profiles).doc(request.consultantId).get()).data() : null;
+ const name = clean(profile?.name, 120) || clean(request.consultantName, 120);
+ const date = request.paymentDate || (request.paidAt && Number.isFinite(Date.parse(request.paidAt))
+  ? localDate(new Date(request.paidAt)) : '');
+ const paidOn = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date.split('-').reverse().join('/') : '';
+ const message = [
+  '*Mensagem automática — SE7 Gestão Acadêmica*',
+  'Aviso de pagamento • ' + payoutNoticeDateTime.format(new Date()),
+  '',
+  name ? 'Olá, ' + name + '!' : 'Olá!',
+  'Seu repasse de comissões no valor de ' + payoutNoticeMoney.format(request.cents / 100) +
+   ' foi pago' + (paidOn ? ' em ' + paidOn : '') + '.',
+  request.hasReceipt === true
+   ? 'O comprovante já está disponível no seu ambiente de consultor, no histórico de repasses.'
+   : 'Você pode consultar o pagamento no histórico de repasses do seu ambiente de consultor.',
+  '',
+  'Equipe Financeira SE7'
+ ].join('\n');
+ return {number: payoutWhatsAppNumber(profile?.phone), message};
+}
+
+
 function consultantPersonalData(b){
   const cpf=typeof b.cpf==='string'?b.cpf.replace(/\D/g,''):'';
   if(!validCPF(cpf))fail(400,'Informe um CPF válido.');
@@ -421,6 +461,7 @@ export async function consultantAction(db,b,u){
  }
 
  if(!['master','financeiro'].includes(u.role))fail(403,'Acesso restrito à gestão.');
+ if(action==='eja-consultant-payout-whatsapp')return payoutWhatsAppNotice(db,b.id);
  if(action==='eja-consultant-requests'){
   const rows=await db.collection(requests).get();
   return {requests:rows.docs.map(doc=>({id:doc.id,...doc.data()})).sort((a,b)=>b.at.localeCompare(a.at))};

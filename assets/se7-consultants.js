@@ -120,6 +120,49 @@
    if(modal.open)status.textContent=download.hidden?error.message:'Prévia indisponível. Use Baixar para abrir o comprovante.';
   }
  }
+ function reserveWhatsAppTab(){
+  try{
+   const tab=window.open('about:blank','_blank');
+   if(!tab)return null;
+   tab.opener=null;
+   tab.document.title='Aviso de pagamento';
+   tab.document.body.textContent='Preparando aviso para abrir no WhatsApp…';
+   return tab;
+  }catch{return null;}
+ }
+ function showWhatsAppLink(url,number){
+  const modal=element('dialog');
+  modal.className='consultant-artwork-dialog consultant-payout-dialog';
+  modal.setAttribute('aria-label','Aviso de pagamento no WhatsApp');
+  const link=element('a','Abrir WhatsApp');
+  link.className='consultant-button';
+  link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+  const controls=element('div');
+  controls.className='consultant-payout-controls';
+  controls.append(link,action('Fechar',()=>modal.close()));
+  const guidance=number?'Confira a mensagem no WhatsApp e toque em enviar.'
+   :'Escolha o consultor no WhatsApp, confira a mensagem e toque em enviar.';
+  modal.append(element('h3','Aviso de pagamento'),element('p',guidance),controls);
+  document.body.append(modal);
+  modal.addEventListener('close',()=>modal.remove(),{once:true});
+  modal.showModal();
+ }
+ async function openPayoutWhatsApp(id,tab){
+  try{
+   const {number,message}=await SE7.api('eja-consultant-payout-whatsapp',{id});
+   const url=new URL('https://wa.me/');
+   if(number)url.pathname=number;
+   url.search='?text='+encodeURIComponent(message);
+   if(tab&&!tab.closed){
+    try{tab.location.replace(url.href);return;}
+    catch{tab.close();}
+   }
+   showWhatsAppLink(url.href,number);
+  }catch(error){
+   if(tab&&!tab.closed)tab.close();
+   throw error;
+  }
+ }
  function openPayoutRegistration(row,refresh,status){
   const modal=element('dialog');
   modal.className='consultant-artwork-dialog consultant-payout-dialog';
@@ -137,7 +180,7 @@
   feedback.setAttribute('role','status');
   const controls=element('div');
   controls.className='consultant-payout-controls';
-  const save=element('button','Salvar pagamento');
+  const save=element('button','Salvar pagamento e abrir WhatsApp');
   save.type='submit';save.className='consultant-button';save.dataset.busyManaged='';
   const close=action('Voltar',()=>modal.close());
   controls.append(save,close);
@@ -151,18 +194,28 @@
    close.disabled=true;
    void busy(save,feedback,async()=>{
     const file=fileInput.files[0];
-    let attachment;
-    if(file){
-     if(file.size>512000)throw Error('O comprovante deve ter até 500 KB.');
-     if(!['application/pdf','image/jpeg'].includes(file.type))throw Error('Envie um arquivo PDF ou JPEG.');
-     const bytes=new Uint8Array(await file.arrayBuffer());
-     let binary='';
-     for(let offset=0;offset<bytes.length;offset+=8192)binary+=String.fromCharCode(...bytes.subarray(offset,offset+8192));
-     attachment={name:file.name,mime:file.type,base64:btoa(binary)};
+    if(file?.size>512000)throw Error('O comprovante deve ter até 500 KB.');
+    if(file&&!['application/pdf','image/jpeg'].includes(file.type))throw Error('Envie um arquivo PDF ou JPEG.');
+    const tab=reserveWhatsAppTab();
+    try{
+     let attachment;
+     if(file){
+      const bytes=new Uint8Array(await file.arrayBuffer());
+      let binary='';
+      for(let offset=0;offset<bytes.length;offset+=8192)binary+=String.fromCharCode(...bytes.subarray(offset,offset+8192));
+      attachment={name:file.name,mime:file.type,base64:btoa(binary)};
+     }
+     await SE7.api('eja-consultant-payout-save',{id:row.id,paymentDate:paidOn.value,file:attachment});
+    }catch(error){
+     if(tab&&!tab.closed)tab.close();
+     throw error;
     }
-    await SE7.api('eja-consultant-payout-save',{id:row.id,paymentDate:paidOn.value,file:attachment});
     modal.close();
-    try{await refresh();}catch{status.textContent='Pagamento registrado. Atualize a lista para conferi-lo.';}
+    const [noticeResult,refreshResult]=await Promise.allSettled([openPayoutWhatsApp(row.id,tab),refresh()]);
+    const messages=['Pagamento registrado.'];
+    if(noticeResult.status==='rejected')messages.push('O aviso não abriu. Tente novamente pelo repasse pago.');
+    if(refreshResult.status==='rejected')messages.push('Atualize a lista para conferi-lo.');
+    status.textContent=messages.join(' ');
    }).finally(()=>{close.disabled=false;});
   });
   modal.showModal();
@@ -234,8 +287,12 @@
    items.append(list);detail.append(items);
    if(row.state==='paid'){
     detail.append(element('p','Pago em '+payoutDate(row)));
-    if(row.hasReceipt)detail.append(action('Ver comprovante',()=>viewPayoutReceipt(
+    const paidActions=element('div');
+    paidActions.className='consultant-payout-controls';
+    if(row.hasReceipt)paidActions.append(action('Ver comprovante',()=>viewPayoutReceipt(
      id=>SE7.api('eja-consultant-payout-receipt-get',{id}),row.id)));
+    paidActions.append(action('Avisar pelo WhatsApp',button=>busy(button,status,()=>openPayoutWhatsApp(row.id,reserveWhatsAppTab()))));
+    detail.append(paidActions);
    }
    if(row.state!=='requested')continue;
    const pix=element('div');

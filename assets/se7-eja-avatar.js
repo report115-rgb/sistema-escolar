@@ -134,37 +134,59 @@
 
         const modal = element('dialog');
         dialog = modal;
-        modal.className = 'se7-eja-dialog';
-        modal.style.maxWidth = '420px';
+        modal.className = 'se7-photo-dialog';
         modal.setAttribute('aria-labelledby', 'se7-avatar-dialog-title');
+        const initialPhoto = currentPhoto();
         const header = element('header');
-        const title = element('h2', currentPhoto() ? 'Trocar foto' : 'Adicionar foto');
+        const title = element('h2', initialPhoto ? 'Trocar foto' : 'Adicionar foto');
         title.id = 'se7-avatar-dialog-title';
-        const close = element('button', 'Fechar');
+        const close = element('button', '×');
         close.type = 'button';
-        close.className = 'se7-eja-button';
+        close.className = 'se7-photo-close';
+        close.setAttribute('aria-label', 'Fechar');
         header.append(title, close);
 
         const form = element('form');
-        const label = element('label', 'Escolha uma foto');
+        const preview = element('figure');
+        preview.className = 'se7-photo-preview';
+        const frame = element('div');
+        frame.className = 'se7-photo-frame';
+        const placeholder = icon('fa-camera');
+        const image = element('img');
+        const caption = element('figcaption');
+        function showPreview(source, selected = false) {
+            image.hidden = !source;
+            placeholder.hidden = Boolean(source);
+            caption.textContent = source ? (selected ? 'Prévia da nova foto' : 'Foto atual') : 'Sem foto';
+            image.alt = selected ? 'Prévia da nova foto' : 'Foto atual do perfil';
+            if (source) image.src = source;
+        }
+        image.addEventListener('error', () => showPreview(''));
+        frame.append(placeholder, image);
+        preview.append(frame, caption);
+        showPreview(initialPhoto);
+
+        const label = element('label');
+        label.className = 'se7-photo-picker';
+        label.append(icon('fa-image'), element('span', 'Escolher foto'));
         const file = element('input');
         file.type = 'file';
         file.accept = 'image/jpeg,image/png,image/webp';
         label.append(file);
-        const image = element('img');
-        image.alt = 'Prévia da minha foto';
-        image.style.cssText = 'width:120px;height:120px;object-fit:cover;border-radius:50%;justify-self:center';
-        image.hidden = true;
+
         const text = editingMode === 'technical'
-            ? 'A foto aparecerá no seu perfil, na carteirinha e no cadastro da instituição.'
-            : 'A foto aparecerá no seu perfil do portal.';
+            ? 'A foto aparece no perfil, na carteirinha e no cadastro da instituição.'
+            : 'A foto aparece no seu perfil do portal.';
+        const guidance = element('p', text);
+        guidance.className = 'se7-photo-guidance';
         const status = element('p');
+        status.className = 'se7-photo-status';
         status.setAttribute('role', 'status');
         const save = element('button', 'Salvar foto');
         save.type = 'submit';
-        save.className = 'se7-eja-button';
+        save.className = 'se7-photo-save';
         save.disabled = true;
-        form.append(label, image, element('p', text), status, save);
+        form.append(preview, label, guidance, status, save);
         modal.append(header, form);
 
         let photo = '';
@@ -178,22 +200,23 @@
             target?.focus();
         };
         file.onchange = async () => {
-            photo = '';
-            image.hidden = true;
-            save.disabled = true;
             const source = file.files[0];
             if (!source) return;
+            photo = '';
+            save.disabled = true;
             file.disabled = true;
+            status.dataset.state = 'loading';
             status.textContent = 'Preparando foto…';
             try {
                 photo = await preparePhoto(source, editingMode === 'technical' ? 240 : 160);
                 if (!modal.open) return;
-                image.src = photo;
-                image.hidden = false;
-                status.textContent = 'Foto pronta para salvar.';
+                showPreview(photo, true);
+                status.textContent = '';
                 save.disabled = false;
             } catch (error) {
                 file.value = '';
+                showPreview(initialPhoto);
+                status.dataset.state = 'error';
                 status.textContent = error.message;
             } finally {
                 file.disabled = false;
@@ -205,6 +228,7 @@
             saving = true;
             save.disabled = close.disabled = file.disabled = true;
             save.textContent = 'Salvando…';
+            status.textContent = '';
             try {
                 const result = await SE7.api('student-avatar-save', {studentId, photo});
                 const profile = student();
@@ -216,6 +240,7 @@
                 }
                 modal.close();
             } catch (error) {
+                status.dataset.state = 'error';
                 status.textContent = 'Não foi possível salvar a foto. ' + error.message;
             } finally {
                 saving = false;
