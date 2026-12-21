@@ -380,7 +380,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
     window.setInterval(updateStudentChristmasTheme,60000);
 })();
 </script>
-<link rel="stylesheet" href="/assets/se7-student-home.css?v=identidade-3">
+<link rel="stylesheet" href="/assets/se7-student-home.css?v=identidade-4">
 </head>
 <body class="se7-suite bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans antialiased h-screen overflow-hidden flex flex-col transition-colors duration-200">
 <div id="se7-welcome" hidden role="status" aria-live="polite" aria-atomic="true">
@@ -427,8 +427,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
                         </div>
                     </div>
                     <div class="se7-maintenance-actions">
-                        <button type="button" onclick="sairDoAvisoManutencao(true)">Continuar para entrar <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
-                        <button type="button" onclick="sairDoAvisoManutencao(false)">Voltar às opções do portal</button>
+                        <button type="button" onclick="sairDoAvisoManutencao()">Voltar às opções do portal</button>
                     </div>
                 </section>
             </div>
@@ -1296,26 +1295,23 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
                 return;
             }
             welcome.inert = true;
-            const maintenanceCheck = window.SE7Preview?.active ? Promise.resolve({scope:'off'}) : consultarManutencaoPortal();
             let denied;
-            const [authProfile, maintenance] = await Promise.all([
+            const [authProfile] = await Promise.all([
                 SE7.restore('aluno', {onDenied: error => { denied = error; }}),
-                maintenanceCheck, institutionReady
+                institutionReady
             ]);
             welcome.inert = false;
             popularSelectsDataNascimento();
             const sessao = authProfile ? JSON.stringify(authProfile) : null;
             if (!authProfile) sessionStorage.removeItem('aluno_app_logado');
             if (denied?.code === 'PORTAL_MAINTENANCE') {
-                await mostrarManutencaoAutenticada(maintenance);
+                if (parametrosMatricula.get('matricula') === 'eja') irParaTelaMatriculaSuave();
+                else await mostrarManutencaoAutenticada(await consultarManutencaoPortal());
                 return;
             }
             if (bloqueioParceiro(denied)) {
                 await mostrarBloqueioParceiro();
                 return;
-            }
-            if (!sessao && maintenance.scope !== 'off' && parametrosMatricula.get('matricula') !== 'eja') {
-                mostrarAvisoManutencao(maintenance);
             }
             if(!sessao&&new URLSearchParams(location.search).get('matricula')==='eja')irParaTelaMatriculaSuave();
             if(sessao) {
@@ -1887,7 +1883,9 @@ let cancelarIdentidadeAluno = null;
                     document.getElementById('sucesso-mat-entrar').hidden=true;
                     document.getElementById('sucesso-mat-login').hidden=false;
                     const accessNotice=document.getElementById('sucesso-mat-acesso-aviso');
-                    accessNotice.textContent='Sua matrícula foi registrada. Para acessar o portal, entre com seu CPF e a senha que você criou.';
+                    accessNotice.textContent=e.code==='PORTAL_MAINTENANCE'
+                        ? 'Sua matrícula foi registrada. Assim que a manutenção terminar, você poderá entrar com seu CPF e a senha que criou.'
+                        : 'Sua matrícula foi registrada. Para acessar o portal, entre com seu CPF e a senha que você criou.';
                     accessNotice.hidden=false;
                     document.getElementById('modal-sucesso-matricula').style.display='flex';
                 }else if(enrollmentPartnerId&&!demoMatricula&&/valores foram atualizados|Preços alterados/i.test(e.message)){
@@ -2018,11 +2016,12 @@ function mostrarAvisoManutencao({endsAtMs}) {
     }
     if (!dialog.open) dialog.showModal();
 }
-function sairDoAvisoManutencao(entrar) {
+function sairDoAvisoManutencao() {
     document.getElementById('se7-student-maintenance').close();
-    document.getElementById('welcome-screen').style.display = entrar ? 'none' : 'flex';
-    document.getElementById('login-screen').style.display = entrar ? 'flex' : 'none';
-    if (entrar) document.getElementById('login-cpf').focus();
+    document.getElementById('login-screen').style.display = 'none';
+    const opcoes = document.getElementById('welcome-screen');
+    opcoes.style.display = 'flex';
+    opcoes.querySelector('button')?.focus();
 }
 async function mostrarManutencaoAutenticada(maintenance) {
     if (saidaAlunoEmAndamento) return;
@@ -2051,7 +2050,7 @@ async function mostrarManutencaoAutenticada(maintenance) {
 }
 document.getElementById('se7-student-maintenance').addEventListener('cancel', event => {
     event.preventDefault();
-    sairDoAvisoManutencao(false);
+    sairDoAvisoManutencao();
 });
 function bloqueioParceiro(error){
  return error?.message==='Seu acesso foi bloqueado. Entre em contato com a instituição.';
