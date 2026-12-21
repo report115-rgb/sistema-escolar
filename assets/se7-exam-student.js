@@ -128,6 +128,12 @@ function semesterGroups(items){
  return [...groups].sort(([a],[b])=>a==='Semestre não informado'?1:b==='Semestre não informado'?-1:b.localeCompare(a,'pt-BR',{numeric:true})).map(([semester,items])=>({semester,items:items.sort((a,b)=>String(b.eventDate||b.correctedAt||'').localeCompare(String(a.eventDate||a.correctedAt||'')))}));
 }
 function updateSavedCount(){
+ const destaque = document.getElementById('se7-technical-highlight');
+ if (destaque) {
+  destaque.hidden = !results.length;
+  document.getElementById('se7-technical-highlight-label').textContent = results.length === 1
+   ? 'Cartão-resposta disponível' : results.length + ' cartões-resposta disponíveis';
+ }
  const count=document.getElementById('se7-saved-cards-count');
  if(count)count.textContent=results.length?results.length+' '+(results.length===1?'cartão disponível':'cartões disponíveis')+' • consulte por semestre':'Consultar avaliações por semestre';
 }
@@ -190,7 +196,7 @@ async function refreshNow(){
   const id=owner,data=await SE7.api('exam-results');if(id!==owner||id!==technicalStudentId())return;
   results=Array.isArray(data.results)?data.results:[];lastFetch=Date.now();
   let cards=document.getElementById('se7-student-exam-keys');
-  if(!cards){cards=node('section');cards.id='se7-student-exam-keys';document.getElementById('container-btn-carteirinha')?.after(cards);}
+  if(!cards){cards=node('section');cards.id='se7-student-exam-keys';(document.getElementById('se7-technical-quick')||document.getElementById('container-btn-carteirinha'))?.after(cards);}
   cards.replaceChildren();clearTimeout(expiryTimer);
   const transitions=results.flatMap(r=>[r.keyAvailableAt,r.keyExpiresAt].filter(at=>Number.isFinite(at)&&at>r.serverTime).map(at=>at-r.serverTime));
   if(transitions.length){const remaining=Math.min(...transitions);expiryTimer=setTimeout(()=>{cards.replaceChildren();document.querySelectorAll('dialog[data-exam-key]').forEach(d=>d.close());void refresh(true);},Math.max(1,Math.min(remaining+1000,2147483647)));}
