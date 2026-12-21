@@ -380,7 +380,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
     window.setInterval(updateStudentChristmasTheme,60000);
 })();
 </script>
-<link rel="stylesheet" href="/assets/se7-student-home.css?v=menu-lateral-2">
+<link rel="stylesheet" href="/assets/se7-student-home.css?v=whatsapp-turma-1">
 </head>
 <body class="se7-suite bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans antialiased h-screen overflow-hidden flex flex-col transition-colors duration-200">
 <div id="se7-welcome" hidden role="status" aria-live="polite" aria-atomic="true">
@@ -432,6 +432,17 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
                 </section>
             </div>
         </div>
+    </dialog>
+
+    <dialog id="se7-class-whatsapp-dialog" aria-labelledby="se7-class-whatsapp-title">
+        <header>
+            <i class="fa-brands fa-whatsapp" aria-hidden="true"></i>
+            <button type="button" id="se7-class-whatsapp-close" aria-label="Fechar WhatsApp da turma"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </header>
+        <h2 id="se7-class-whatsapp-title">WhatsApp da turma</h2>
+        <p id="se7-class-whatsapp-name" hidden></p>
+        <p id="se7-class-whatsapp-status" role="status"></p>
+        <a id="se7-class-whatsapp-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Entrar no grupo do WhatsApp <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
     </dialog>
 
     <div id="welcome-screen" class="app-screen student-login screen-transition">
@@ -848,6 +859,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
         <symbol id="se7-outline-book" viewBox="0 0 24 24"><path d="M12 6.5C9 4 5.8 4 2 5.5v14c3.8-1.5 7-1.5 10 1 3-2.5 6.2-2.5 10-1v-14C18.2 4 15 4 12 6.5Zm0 0v14"/></symbol>
         <symbol id="se7-outline-notice" viewBox="0 0 24 24"><path d="M4 9h4l10-5v15l-10-5H4a2 2 0 0 1 0-5Zm3 5 2 6H6l-2-6M21 8l1-1m-1 5h2m-2 4 1 1"/></symbol>
         <symbol id="se7-outline-person" viewBox="0 0 24 24"><circle cx="12" cy="7" r="3.5"/><path d="M4 21v-1.4a8 6 0 0 1 16 0V21Z"/></symbol>
+        <symbol id="se7-outline-class-chat" viewBox="0 0 24 24"><path d="M4.1 16.2A8.5 8.5 0 1 1 8 20l-4.6 1.2Z"/><path d="M8.6 9.1c.4 2.5 2.1 4.2 4.8 5.3.8.3 1.4 0 1.9-.7l.5-.8-2-1-.8.9c-1.1-.5-1.9-1.3-2.4-2.4l.7-.7-1-2-.9.4c-.6.3-.9.5-.8 1Z"/></symbol>
         <symbol id="se7-outline-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
     </svg>
     <!-- APLICATIVO PRINCIPAL (DASHBOARD) COM LAYOUT FIXO E SCROLL INTERNO -->
@@ -1178,6 +1190,9 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
                 <i class="fa-solid fa-calendar-days text-base mb-0.5"></i><svg class="se7-technical-only se7-outline-icon " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-lessons"></use></svg> Aulas
             </button>
             <button onclick="mudarAba('ava')" id="nav-ava" style="display:none" class="flex flex-col items-center text-slate-400 dark:text-slate-500 text-[10px] font-bold transition"><i class="fa-solid fa-book-open text-base mb-0.5"></i> AVA</button>
+            <button type="button" id="nav-class-whatsapp" class="flex flex-col items-center text-slate-400 dark:text-slate-300 text-[10px] font-bold transition">
+                <i class="fa-brands fa-whatsapp text-base mb-0.5" aria-hidden="true"></i><svg class="se7-technical-only se7-outline-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-class-chat"></use></svg><span>WhatsApp da turma</span>
+            </button>
         </nav>
     </div>
 
@@ -2473,6 +2488,52 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
             if (event.key === 'Escape') fecharNavegacaoTecnica();
         });
 
+        const classWhatsAppOption = document.getElementById('nav-class-whatsapp');
+        const classWhatsAppDialog = document.getElementById('se7-class-whatsapp-dialog');
+        const classWhatsAppLink = document.getElementById('se7-class-whatsapp-link');
+        const classWhatsAppName = document.getElementById('se7-class-whatsapp-name');
+        const classWhatsAppStatus = document.getElementById('se7-class-whatsapp-status');
+        let classWhatsAppRequest = 0;
+
+        classWhatsAppOption.addEventListener('click', async () => {
+            if (!alunoLogado || alunoLogado.portalMustChangePassword || classWhatsAppDialog.open) return;
+            fecharNavegacaoTecnica();
+            const request = ++classWhatsAppRequest;
+            classWhatsAppLink.hidden = true;
+            classWhatsAppLink.removeAttribute('href');
+            classWhatsAppName.hidden = true;
+            classWhatsAppStatus.textContent = 'Consultando o grupo da sua turma…';
+            classWhatsAppDialog.showModal();
+            try {
+                const {link, className} = await SE7.api('class-whatsapp-invite');
+                if (request !== classWhatsAppRequest || !classWhatsAppDialog.open) return;
+                classWhatsAppName.textContent = className;
+                classWhatsAppName.hidden = !className;
+                if (!link) {
+                    classWhatsAppStatus.textContent = className
+                        ? 'O convite para o grupo da sua turma ainda não está disponível.'
+                        : 'O grupo aparece aqui quando sua matrícula ativa estiver vinculada a uma turma com convite disponível.';
+                    return;
+                }
+                classWhatsAppStatus.textContent = 'Para entrar no grupo de WhatsApp da sua turma, toque no botão abaixo.';
+                classWhatsAppLink.href = link;
+                classWhatsAppLink.hidden = false;
+            } catch {
+                if (request === classWhatsAppRequest && classWhatsAppDialog.open) {
+                    classWhatsAppStatus.textContent = 'Não foi possível consultar o grupo agora. Feche o aviso e tente novamente.';
+                }
+            }
+        });
+        document.getElementById('se7-class-whatsapp-close').addEventListener('click', () => classWhatsAppDialog.close());
+        classWhatsAppDialog.addEventListener('close', () => {
+            if (!classWhatsAppDialog.open) classWhatsAppRequest++;
+        });
+        classWhatsAppLink.addEventListener('click', () => {
+            classWhatsAppDialog.close();
+            void mudarAba('home');
+            document.getElementById('se7-student-content').scrollTop = 0;
+        });
+
         async function mudarAba(aba) {
             const targetTab = document.getElementById(`tab-${aba}`);
             if (!targetTab || alunoLogado?.portalMustChangePassword || (legadoAtivo()&&!['home','financeiro','documentos','diploma-eja','ava'].includes(aba)) || (aba==='ava'&&!document.body.classList.contains('se7-modular-portal'))) return;
@@ -3273,6 +3334,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                             <i class="fa-solid fa-graduation-cap text-base mb-0.5"></i> Meu Diploma
                         </button>
                     `;
+                    navBar.append(classWhatsAppOption);
                 }
             }
         }
