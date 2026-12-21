@@ -380,7 +380,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
     window.setInterval(updateStudentChristmasTheme,60000);
 })();
 </script>
-<link rel="stylesheet" href="/assets/se7-student-home.css?v=identidade-4">
+<link rel="stylesheet" href="/assets/se7-student-home.css?v=menu-lateral-1">
 </head>
 <body class="se7-suite bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans antialiased h-screen overflow-hidden flex flex-col transition-colors duration-200">
 <div id="se7-welcome" hidden role="status" aria-live="polite" aria-atomic="true">
@@ -895,7 +895,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
 
 
         <!-- Conteúdo das Abas (Área que rola no meio) -->
-        <div class="flex-1 overflow-y-auto p-4 space-y-4 pb-24">
+        <div id="se7-student-content" class="flex-1 overflow-y-auto p-4 space-y-4 pb-24">
             
             <div id="tab-ava" class="space-y-4 tab-pane" style="display:none"></div>
             <!-- ABA 1: INÍCIO -->
@@ -1132,8 +1132,13 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
 
         </div>
 
-        <!-- Menu Inferior Estritamente Fixo na Base -->
-        <nav id="main-nav-bar" class="bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-2 py-2 flex justify-around items-center absolute bottom-0 left-0 right-0 shadow-lg z-30 transition-colors duration-200">
+        <!-- A aba lateral usa a navegação existente do portal no perfil Técnico. -->
+        <div id="se7-technical-nav-backdrop" class="se7-technical-only" aria-hidden="true"></div>
+        <button type="button" id="se7-technical-nav-toggle" class="se7-technical-only"
+                aria-controls="main-nav-bar" aria-expanded="false" aria-label="Abrir opções do portal">
+            <svg class="se7-outline-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-chevron"></use></svg>
+        </button>
+        <nav id="main-nav-bar" aria-label="Opções do portal" class="bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-2 py-2 flex justify-around items-center absolute bottom-0 left-0 right-0 shadow-lg z-30 transition-colors duration-200">
             <button onclick="mudarAba('home')" id="nav-home" aria-current="page" class="flex flex-col items-center text-blue-600 dark:text-blue-400 text-[10px] font-bold transition">
                 <i class="fa-solid fa-id-card text-base mb-0.5"></i><svg class="se7-technical-only se7-outline-icon " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-home"></use></svg> Início
             </button>
@@ -2026,6 +2031,7 @@ function sairDoAvisoManutencao() {
 async function mostrarManutencaoAutenticada(maintenance) {
     if (saidaAlunoEmAndamento) return;
     saidaAlunoEmAndamento = true;
+    definirNavegacaoTecnica(false);
     cancelarControlePortal?.();
     cancelarControlePortal = null;
     alunoLogado = null;
@@ -2433,6 +2439,35 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
             });
         }
 
+        function definirNavegacaoTecnica(aberta) {
+            const app = document.getElementById('main-app');
+            const toggle = document.getElementById('se7-technical-nav-toggle');
+            if (aberta === app.classList.contains('se7-technical-nav-open')) return false;
+
+            app.classList.toggle('se7-technical-nav-open', aberta);
+            toggle.setAttribute('aria-expanded', String(aberta));
+            toggle.setAttribute('aria-label', aberta ? 'Fechar opções do portal' : 'Abrir opções do portal');
+            const nav = document.getElementById('main-nav-bar');
+            nav.inert = !aberta;
+            document.getElementById('se7-student-content').inert = aberta;
+            app.querySelector('.se7-technical-header').inert = aberta;
+            if (aberta) nav.querySelector('[aria-current="page"]')?.focus({preventScroll:true});
+            return true;
+        }
+
+        const menuTecnico = document.getElementById('se7-technical-nav-toggle');
+        function fecharNavegacaoTecnica() {
+            if (definirNavegacaoTecnica(false)) menuTecnico.focus({preventScroll:true});
+        }
+        menuTecnico.addEventListener('click', () => {
+            if (menuTecnico.getAttribute('aria-expanded') === 'true') fecharNavegacaoTecnica();
+            else definirNavegacaoTecnica(true);
+        });
+        document.getElementById('se7-technical-nav-backdrop').addEventListener('click', fecharNavegacaoTecnica);
+        document.getElementById('main-app').addEventListener('keydown', event => {
+            if (event.key === 'Escape') fecharNavegacaoTecnica();
+        });
+
         async function mudarAba(aba) {
             const targetTab = document.getElementById(`tab-${aba}`);
             if (!targetTab || alunoLogado?.portalMustChangePassword || (legadoAtivo()&&!['home','financeiro','documentos','diploma-eja','ava'].includes(aba)) || (aba==='ava'&&!document.body.classList.contains('se7-modular-portal'))) return;
@@ -2451,6 +2486,12 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                         : 'flex flex-col items-center text-slate-400 dark:text-slate-500 text-[10px] font-bold transition';
                 }
             });
+
+            if (definirNavegacaoTecnica(false)) {
+                document.getElementById('se7-student-content').scrollTop = 0;
+                targetTab.setAttribute('tabindex', '-1');
+                targetTab.focus({preventScroll:true});
+            }
 
             if(aba==='diploma-eja'&&alunoLogado){
                 const estado=document.getElementById('eja-diploma-estado');
@@ -3069,9 +3110,11 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                     document.getElementById('se7-technical-shortcuts').append(card);
                     if (materials) card.after(materials);
                 } else {
+                    definirNavegacaoTecnica(false);
                     document.getElementById('se7-card-original-position').after(card);
                     if (materials) card.after(materials);
                 }
+                document.getElementById('main-nav-bar').inert = ativo;
             }
             if (ativo) {
                 const nomes = (alunoLogado.fullname || '').trim().split(/\s+/).filter(Boolean);
