@@ -39,7 +39,7 @@
 <script src="/assets/se7-whatsapp.js"></script>
     <!-- EmailJS SDK para Disparo de E-mails -->
     
-    <link rel="stylesheet" href="/assets/se7-matriz.css?v=turmas-cartoes-1">
+    <link rel="stylesheet" href="/assets/se7-matriz.css?v=aviso-inatividade">
     <script>try { document.documentElement.classList.toggle('dark', localStorage.getItem('se7-matriz-theme') !== 'light'); } catch {}</script>
     <style>
         ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -299,6 +299,16 @@
     </div>
     <div class="welcome-footer">Sistema SE7 de Gestão Acadêmica<br><span data-se7-version="matriz">v1.7.47</span> • Sistema Matriz</div>
 </div>
+
+<dialog id="matriz-aviso-inatividade" aria-labelledby="matriz-inatividade-titulo"
+        aria-describedby="matriz-inatividade-mensagem" oncancel="event.preventDefault(); continuarAposInatividadeMatriz()">
+    <img src="/assets/se7-brand-light.svg" alt="SE7 Gestão Acadêmica" width="122" height="34">
+    <span class="matriz-inatividade-icone" aria-hidden="true"><i class="fa-solid fa-clock"></i></span>
+    <h2 id="matriz-inatividade-titulo">Sessão encerrada</h2>
+    <p id="matriz-inatividade-mensagem">Após 10 minutos sem interação, sua sessão foi encerrada. Entre novamente para continuar.</p>
+    <p id="matriz-inatividade-status" role="status"></p>
+    <button id="matriz-inatividade-continuar" type="button" onclick="continuarAposInatividadeMatriz()" disabled>Encerrando sessão…</button>
+</dialog>
 
 <!-- TELA DE LOGIN / ACESSO INSTITUCIONAL -->
 <div id="login-modal" class="se7-login" role="dialog" aria-modal="true" aria-labelledby="login-box-title">
@@ -2458,6 +2468,41 @@ atualizarSituacaoDiplomaEJA();
         // ==========================================
         const tempoInatividadeMinutos = 10;
         let temporizadorInatividade;
+        const chaveInatividadeMatriz = 'se7_matriz_sessao_inativa';
+
+        function mostrarAvisoInatividadeMatriz(estado) {
+            const modal = document.getElementById('matriz-aviso-inatividade');
+            const botao = document.getElementById('matriz-inatividade-continuar');
+            const status = document.getElementById('matriz-inatividade-status');
+            modal.dataset.estado = estado;
+            botao.disabled = estado === 'encerrando';
+            botao.textContent = estado === 'pronto' ? 'Entrar novamente'
+                : estado === 'erro' ? 'Tentar novamente' : 'Encerrando sessão…';
+            status.textContent = estado === 'erro' ? 'A saída ainda não foi concluída. Tente novamente.' : '';
+            if (!modal.open) modal.showModal();
+            if (!botao.disabled) botao.focus();
+        }
+
+        async function encerrarSessaoInativaMatriz() {
+            mostrarAvisoInatividadeMatriz('encerrando');
+            try {
+                await SE7.logout();
+            } catch {
+                mostrarAvisoInatividadeMatriz('erro');
+            }
+        }
+
+        function continuarAposInatividadeMatriz() {
+            const modal = document.getElementById('matriz-aviso-inatividade');
+            if (modal.dataset.estado === 'erro') {
+                void encerrarSessaoInativaMatriz();
+            } else if (modal.dataset.estado === 'pronto') {
+                sessionStorage.removeItem(chaveInatividadeMatriz);
+                modal.close();
+                document.getElementById('login-user').focus();
+            }
+        }
+
 
         function resetarTemporizadorInatividade() {
             clearTimeout(temporizadorInatividade);
@@ -2468,9 +2513,9 @@ atualizarSituacaoDiplomaEJA();
             if (sessao) {
                 temporizadorInatividade = setTimeout(() => {
                     sessionStorage.removeItem('usuario_logado');
-                    registrarLogAuditoria("Sistema bloqueado por inatividade superior a 10 minutos", "Inatividade");
-                    alert("Sua sessão foi encerrada por inatividade (10 minutos sem interação). Faça login novamente.");
-                    SE7.logout();
+                    sessionStorage.setItem(chaveInatividadeMatriz, '1');
+                    void registrarLogAuditoria("Sistema bloqueado por inatividade superior a 10 minutos", "Inatividade");
+                    void encerrarSessaoInativaMatriz();
                 }, tempoInatividadeMinutos * 60 * 1000);
             }
         }
@@ -3550,6 +3595,15 @@ async function rejeitarSolicitacaoFirebase(id) {
 
             const loginModal = document.getElementById('login-modal');
             const status = document.getElementById('matriz-session-status');
+            if (sessionStorage.getItem(chaveInatividadeMatriz)) {
+                mostrarAvisoInatividadeMatriz('encerrando');
+                await SE7.ready();
+                if (firebase.auth().currentUser) {
+                    void encerrarSessaoInativaMatriz();
+                    return;
+                }
+                mostrarAvisoInatividadeMatriz('pronto');
+            }
             const restoring = sessionStorage.getItem('usuario_logado');
             if (restoring && loginModal && status) {
                 loginModal.setAttribute('data-restoring-session','');
