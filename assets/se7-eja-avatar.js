@@ -40,11 +40,12 @@
 
         const summary = byId('se7-technical-avatar');
         const action = byId('se7-technical-photo-action');
-        if (!summary || !action) return;
+        const actionLabel = byId('se7-technical-photo-label');
+        if (!summary || !action || !actionLabel) return;
         const canEdit = mode === 'technical' && editable();
         action.hidden = !canEdit;
         function setPlaceholder() {
-            action.textContent = 'Adicionar foto';
+            actionLabel.textContent = 'Adicionar foto';
             summary.setAttribute('aria-label', canEdit ? 'Opções do perfil, adicionar foto' : 'Opções do perfil');
             if (canEdit) {
                 const camera = icon('fa-camera');
@@ -58,7 +59,7 @@
             }
         }
         if (photo) {
-            action.textContent = 'Trocar foto';
+            actionLabel.textContent = 'Trocar foto';
             summary.setAttribute('aria-label', 'Opções do perfil');
             const avatar = image.cloneNode();
             avatar.alt = '';
