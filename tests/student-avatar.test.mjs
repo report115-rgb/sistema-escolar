@@ -48,6 +48,7 @@ test('envio do EJA preserva a foto anterior do cadastro e o comportamento do per
 test('funcionário, outro aluno, sessão alterada e foto inválida não gravam dados', async () => {
     const {db, writes} = fixture(technical);
     await assert.rejects(saveStudentAvatar(db, {photo}, {...user, role: 'master'}), /exclusivo/);
+    await assert.rejects(saveStudentAvatar(db, {photo}, {...user, adminActor: {uid: 'master'}}), /exclusivo/);
     await assert.rejects(saveStudentAvatar(db, {photo, studentId: 's2'}, user), /própria/);
     await assert.rejects(saveStudentAvatar(db, {photo}, {...user, portalVersion: 1}), /Acesso alterado/);
     await assert.rejects(saveStudentAvatar(db, {photo}, {...user, uid: 'outro'}), /Acesso alterado/);

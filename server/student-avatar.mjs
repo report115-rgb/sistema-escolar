@@ -17,7 +17,7 @@ function eligibleTechnicalAvatar(course) {
 }
 
 export async function saveStudentAvatar(db, body, user) {
-    if (user.role !== 'aluno' || !user.uid || !user.studentId || user.student?.portalMustChangePassword)
+    if (user.role !== 'aluno' || user.adminActor || !user.uid || !user.studentId || user.student?.portalMustChangePassword)
         fail(403, 'Acesso exclusivo do aluno.');
     if (body.studentId && body.studentId !== user.studentId)
         fail(403, 'Você só pode alterar a própria foto.');
