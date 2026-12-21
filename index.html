@@ -32,6 +32,7 @@
 <script src="/assets/vendor/firebase-auth-compat.js"></script>
 <script src="/assets/se7-grade-format.js?v=20261219"></script><script type="module" src="/assets/se7-student-address.js?v=20261219"></script><script src="/assets/se7-auth.js?v=perfis-2"></script>
 <script src="/assets/se7-drive-upload.js?v=1"></script>
+<script defer src="/assets/se7-student-maintenance-admin.js"></script>
 <script src="/assets/se7-portal-admin.js?v=portal-negociacao-6"></script>
 <script src="/assets/se7-portal-preview.js"></script>
 <script src="/assets/se7-email.js?v=fila-e-historico-1"></script>
@@ -1551,8 +1552,35 @@ atualizarSituacaoDiplomaEJA();
             <div class="flex flex-wrap gap-2 border-b border-gray-200 dark:border-slate-700 pb-3 mb-4">
 <button id="btn-avisos-portal" style="display:none;" class="subtab-button px-4 py-2 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" onclick="openSubTab(event,'subtab-avisos-portal')">Avisos do Portal</button>
 <button id="btn-acessos-portal" class="subtab-button px-4 py-2 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" style="display:none;" onclick="openSubTab(event,'subtab-acessos-portal')">Acessos ao Portal</button>
+<button type="button" id="btn-manutencao-portal" class="subtab-button px-4 py-2 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300" style="display:none;" onclick="openSubTab(event,'subtab-manutencao-portal')">Manutenção</button>
+
             </div>
 <div id="subtab-avisos-portal" class="subtab-content" style="display:none;"><section id="se7-notices-manager" class="se7-work-panel"></section></div>
+
+<div id="subtab-manutencao-portal" class="subtab-content space-y-4" style="display:none">
+  <h2 class="text-xl font-bold">Manutenção do Portal do Aluno</h2>
+  <p class="text-sm">Escolha quais alunos da Matriz verão o aviso de manutenção. A exceção entra com o CPF e a senha da própria conta.</p>
+  <form hidden class="space-y-4 max-w-lg">
+    <label class="block text-sm font-semibold">Quem verá a manutenção
+      <select name="scope" class="mt-1 w-full rounded-lg border p-2 dark:bg-slate-900">
+        <option value="off">Manutenção desativada</option>
+        <option value="all">Todos os alunos da Matriz</option>
+        <option value="technical">Alunos do Técnico</option>
+        <option value="eja">Alunos da EJA</option>
+      </select>
+    </label>
+    <label class="block text-sm font-semibold">Aluno com acesso de teste
+      <input name="student" autocomplete="off" placeholder="Buscar nome ou matrícula" class="mt-1 w-full rounded-lg border p-2 dark:bg-slate-900">
+    </label>
+    <div data-student-results class="max-h-48 overflow-y-auto"></div>
+    <div class="flex items-center gap-2 text-sm">
+      <span data-student-selected></span>
+      <button type="button" data-student-clear hidden class="underline">Remover exceção</button>
+    </div>
+    <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white disabled:opacity-60">Salvar manutenção</button>
+  </form>
+  <p role="status" class="text-sm"></p>
+</div>
 <div id="subtab-acessos-portal" class="subtab-content space-y-4" style="display:none;"><h2 class="text-xl font-bold">Acessos ao Portal do Aluno</h2><p class="text-sm">Entradas, atividades e abas mais acessadas desde a atualização do aplicativo. Senhas pessoais não são exibidas. Administração restrita ao master.</p><div class="flex gap-2"><input id="portal-acessos-busca" placeholder="Buscar nome ou matrícula" oninput="renderizarPainelAcessosPortal()" class="flex-1 border rounded-lg p-2 dark:bg-slate-900"><button onclick="carregarPainelAcessosPortal()" class="bg-blue-600 text-white rounded-lg px-4">Atualizar</button></div><div id="portal-acessos-lista" class="space-y-3"></div><div id="portal-acessos-historico" class="p-4 rounded-xl bg-gray-50 dark:bg-slate-900 space-y-1"></div></div>
         </section></div>
 
@@ -3425,6 +3453,7 @@ async function rejeitarSolicitacaoFirebase(id) {
 
     // 2. Controle dos botões de topo baseados no perfil Master
     document.getElementById('btn-acessos-portal').style.display=acessoMaster?'inline-block':'none';
+    document.getElementById('btn-manutencao-portal').style.display=acessoMaster?'inline-block':'none';
     if (btnAccessControl) btnAccessControl.style.display = (perfil === 'master') ? 'inline-flex' : 'none';
     if (btnSwitchUser) btnSwitchUser.style.display = (perfil === 'master') ? 'inline-flex' : 'none';
     if (navBtnSettings) navBtnSettings.style.display = (perfil === 'master') ? 'flex' : 'none';
@@ -3701,6 +3730,7 @@ async function removerUsuarioSistemaFirebase(id){if(!confirm('Desativar esse fun
 
     if(subtabId==='subtab-avisos-portal')window.SE7Notices?.admin();
     if(subtabId==='subtab-acessos-portal') carregarPainelAcessosPortal();
+    if(subtabId==='subtab-manutencao-portal') void window.SE7StudentMaintenanceAdmin?.load();
     // Execuções específicas de renderização ao abrir certas subabas
     if(subtabId === 'subtab-calendar') setTimeout(renderizarCalendarioSemestralAdmin, 200);
     if(subtabId === 'subtab-portal-calendario') setTimeout(renderizarCalendarioSemestralPortalAluno, 200);

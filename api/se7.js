@@ -41,6 +41,7 @@ import {materials} from '../server/materials.mjs';
 import {justification as attendanceJustification} from '../server/attendance-justification.mjs';
 import {attendancePolo} from '../server/attendance-polo.mjs';
 import {save as saveLessonRealization} from '../server/lesson-realization.mjs';
+import {assertStudentMaintenance, readMaintenance, saveMaintenance} from '../server/student-maintenance.mjs';
 import * as portalAdmin from '../server/portal-admin.mjs';
 import {cardPrepare,cardPay} from '../server/card-payment.mjs';
 import {annualAction,verifyAnnual} from '../server/annual-statements.mjs';
@@ -116,6 +117,7 @@ async function identity(auth,db,req){
  const sid=user.studentId;if(!sid)fail(403,'Conta sem permissão. Contate o master.');
  const doc=await db.collection('students').doc(validId(sid)).get();const s=doc.exists?doc.data():null;
  if(!s||s.se7AuthUid!==user.uid||s.portalBlocked||s.se7AuthLock||(s.portalSessionVersion||0)!==(user.portalVersion||0))fail(403,'Acesso alterado. Entre novamente ou contate a instituição.');
+ await assertStudentMaintenance(db,sid,s);
  await assertTrialStudentAccess(db,s);
  if(s.portalMustChangePassword&&(!s.portalTemporaryExpiresAt||Date.parse(s.portalTemporaryExpiresAt)<Date.now()))fail(403,'Senha temporária expirada.');
  return polos.activeAccess(db,{...user,role:'aluno',studentId:sid,student:s});
@@ -145,7 +147,7 @@ async function loginStudent(auth,db,req,b){
   await doc.ref.update({se7AuthUid:uid,senhaAluno:F.delete(),portalCredential:F.delete(),...(b.password.length<6?{portalMustChangePassword:true,portalTemporaryExpiresAt:new Date(Date.now()+86400000).toISOString()}: {})});
   await db.collection('se7Credentials').doc(doc.id).delete();
  }else {if(user.disabled||!await authPassword(alias(doc.id),b.password))fail(401,'CPF ou senha inválidos.');await claims(auth,uid,{role:'aluno',studentId:doc.id,portalVersion:s.portalSessionVersion||0});}
- const fresh=await doc.ref.get();await assertTrialStudentAccess(db,fresh.data());await polos.activeAccess(db,{role:'aluno',student:fresh.data()});if(fresh.data().portalBlocked||fresh.data().se7AuthLock)fail(403,'Acesso alterado. Tente novamente.');return {customToken:await auth.createCustomToken(uid,{role:'aluno',studentId:doc.id,portalVersion:fresh.data().portalSessionVersion||0})};
+ const fresh=await doc.ref.get();await assertStudentMaintenance(db,doc.id,fresh.data());await assertTrialStudentAccess(db,fresh.data());await polos.activeAccess(db,{role:'aluno',student:fresh.data()});if(fresh.data().portalBlocked||fresh.data().se7AuthLock)fail(403,'Acesso alterado. Tente novamente.');return {customToken:await auth.createCustomToken(uid,{role:'aluno',studentId:doc.id,portalVersion:fresh.data().portalSessionVersion||0})};
 }
 async function lockStudent(db,id){const ref=db.collection('students').doc(id);const lock=randomBytes(12).toString('hex');await db.runTransaction(async tx=>{const d=await tx.get(ref);if(!d.exists)fail(404,'Aluno não encontrado.');if(d.data().se7AuthLock)fail(409,'Outra operação de acesso está em andamento.');tx.update(ref,{se7AuthLock:lock});});return {ref,lock};}
 async function unlock(ref,lock){await ref.firestore.runTransaction(async tx=>{const d=await tx.get(ref);if(d.exists&&d.data().se7AuthLock===lock)tx.update(ref,{se7AuthLock:F.delete()});});}
@@ -160,6 +162,7 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
  if(action==='financial-agreement-verify'){academicDocuments.publicLimit(req);const {verify}=await import('../server/financial-document-validation.mjs');return verify(db,b);}
  if(action==='academic-document-verify'){academicDocuments.publicLimit(req);return academicDocuments.verify(db,b);}
  if(action==='public-info')return publicInfo(db);
+ if(action==='student-maintenance-status')return {scope:(await readMaintenance(db)).scope};
  if(action==='partner-enrollment-offer'){await limits(db,req,action);return partnerEnrollmentOffer(db,validId(b.partnerId),{demo:b.demonstration===true});}
  if(action==='catalog'){
   const [courses,polosSnapshot,classes]=await Promise.all([
@@ -239,6 +242,10 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
    await publishMatrizPayment(db,auth,invoice.id+':'+row.dataPagamento,row);
   }
   return {ok:true};
+ }
+ if(action==='student-maintenance-read'||action==='student-maintenance-save'){
+  master(u);
+  return action==='student-maintenance-read' ? readMaintenance(db) : saveMaintenance(db,b,u.uid);
  }
  if(action.startsWith('matriz-push-'))return matrizPushAction(db,b,u);
  if(u.role==='consultor'&&action==='session')return {role:u.role,profile:{uid:u.uid,nome:u.profile.name,perfil:u.role,photo:u.profile.photo||''}};

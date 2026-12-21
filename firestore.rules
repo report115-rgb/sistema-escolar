@@ -34,11 +34,33 @@ service cloud.firestore {
       (! (p.get('trialEndsAt',null) is string) || request.time.toMillis() < legacyTrialBlockAt(p.trialEndsAt)));
   }
   function studentPartnerId(){return get(/databases/$(database)/documents/students/$(studentId())).data.get('partnerId',null);}
+  function maintenanceText(course,key){let value=course.get(key,'');return value is string ? value : ''; }
+  function maintenanceTargetsCourse(scope, courseId){
+   let path=/databases/$(database)/documents/courses/$(courseId);
+   let course=exists(path) ? get(path).data : {};
+   let eja=course.get('ejaMode','') in ['prova-unica','modular']
+    || maintenanceText(course,'nivel').matches('(?i)\\s*(eja|supletivo)\\s*')
+    || maintenanceText(course,'sigla').matches('(?i)\\s*eja\\s*')
+    || maintenanceText(course,'name').matches('(?i).*(eja|supletivo).*');
+   return scope == 'eja' ? eja : scope == 'technical' && !eja
+    && (maintenanceText(course,'nivel').matches('(?i).*t[eé]cnico.*')
+     || maintenanceText(course,'name').matches('(?i).*\\bt[eé]cnic[oa]\\b.*'));
+  }
+  function maintenanceAllowsStudent(student){
+   let path=/databases/$(database)/documents/se7PortalControls/maintenance;
+   let policy=exists(path) ? get(path).data : {};
+   let scope=policy.get('scope','off');
+   let courseId=student.get('courseId','');
+   return scope == 'off' || policy.get('exceptionId','') == studentId()
+    || (scope != 'all' && (courseId == '' || !maintenanceTargetsCourse(scope,courseId)));
+  }
   function studentActive(){
    return signed() && studentId() != '' && exists(/databases/$(database)/documents/students/$(studentId()))
     && get(/databases/$(database)/documents/students/$(studentId())).data.get('se7AuthUid','') == request.auth.uid
     && (get(/databases/$(database)/documents/students/$(studentId())).data.get('poloId','') == '' || activePolo(get(/databases/$(database)/documents/students/$(studentId())).data.get('poloId','')))
     && (studentPartnerId() == null || studentPartnerId() == '' || partnerStudentAllowed(studentPartnerId()))
+    && ((studentPartnerId() != null && studentPartnerId() != '')
+     || maintenanceAllowsStudent(get(/databases/$(database)/documents/students/$(studentId())).data))
     && get(/databases/$(database)/documents/students/$(studentId())).data.get('portalBlocked',false) == false
     && get(/databases/$(database)/documents/students/$(studentId())).data.get('portalMustChangePassword',false) == false
     && get(/databases/$(database)/documents/students/$(studentId())).data.get('se7AuthLock',null) == null

@@ -35,7 +35,7 @@
     <script src="/assets/vendor/firebase-app-compat.js"></script>
     <script src="/assets/vendor/firebase-firestore-compat.js"></script>
 <script src="/assets/vendor/firebase-auth-compat.js"></script>
-<script src="/assets/se7-grade-format.js?v=20261219"></script><script type="module" src="/assets/se7-student-address.js?v=20261219"></script><script src="/assets/se7-auth.js?v=portal-negociacao-6"></script>
+<script src="/assets/se7-grade-format.js?v=20261219"></script><script type="module" src="/assets/se7-student-address.js?v=20261219"></script><script src="/assets/se7-auth.js?v=portal-manutencao-1"></script>
 <script src="/assets/se7-drive-upload.js?v=1"></script>
 <script src="/assets/se7-portal-admin.js?v=portal-negociacao-6"></script>
 <script src="/assets/se7-portal-preview.js"></script>
@@ -380,6 +380,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
     window.setInterval(updateStudentChristmasTheme,60000);
 })();
 </script>
+<link rel="stylesheet" href="/assets/se7-student-home.css">
 </head>
 <body class="se7-suite bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans antialiased h-screen overflow-hidden flex flex-col transition-colors duration-200">
 <div id="se7-welcome" hidden role="status" aria-live="polite" aria-atomic="true">
@@ -404,6 +405,14 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
     </div>
 
     <!-- TELA INICIAL DE ESCOLHA (BOAS-VINDAS) -->
+    <dialog id="se7-student-maintenance" aria-labelledby="se7-maintenance-title">
+        <i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i>
+        <h1 id="se7-maintenance-title">Portal do aluno em manutenção</h1>
+        <p id="se7-maintenance-message"></p>
+        <button type="button" onclick="sairDoAvisoManutencao(true)">Continuar para entrar</button>
+        <button type="button" onclick="sairDoAvisoManutencao(false)">Voltar às opções do portal</button>
+    </dialog>
+
     <div id="welcome-screen" class="app-screen student-login screen-transition">
         <div class="se7-natal-snow" aria-hidden="true">
             <span style="--x:2%;--size:7px;--duration:13s;--delay:-0.00s;--drift:9px">❄</span>
@@ -809,8 +818,19 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
 
     <!-- APLICATIVO PRINCIPAL (DASHBOARD) COM LAYOUT FIXO E SCROLL INTERNO -->
     <div id="main-app" class="app-screen fixed inset-0 z-40 flex flex-col bg-slate-100 dark:bg-slate-950" style="display: none;">
+        <header class="se7-technical-only se7-technical-header">
+            <span class="se7-technical-brand">SE7</span>
+            <details id="se7-technical-profile">
+                <summary aria-label="Opções do perfil" id="se7-technical-initials"></summary>
+                <div class="se7-technical-profile-menu">
+                    <button type="button" onclick="atualizarTelaAluno()">Atualizar</button>
+                    <button type="button" onclick="alternarDarkMode()">Alternar tema</button>
+                    <button type="button" onclick="fazerLogout()">Sair</button>
+                </div>
+            </details>
+        </header>
         <!-- Cabeçalho Fixo com Botão de Atualizar -->
-        <header class="bg-blue-900 text-white p-3 flex gap-2 justify-between items-center shadow-md shrink-0 z-20">
+        <header id="se7-standard-header" class="bg-blue-900 text-white p-3 flex gap-2 justify-between items-center shadow-md shrink-0 z-20">
             <div class="flex items-center gap-2 flex-1 min-w-0">
                 <div class="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center font-bold text-sm overflow-hidden border border-white/20 shrink-0" title="Foto cadastrada pela instituição">
                     <div id="header-avatar-box" class="w-full h-full flex items-center justify-center">
@@ -846,7 +866,19 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
             <div id="tab-ava" class="space-y-4 tab-pane" style="display:none"></div>
             <!-- ABA 1: INÍCIO -->
             <div id="tab-home" class="space-y-4 tab-pane se7-tab-ativa">
-                <div class="se7-natal-home"><span aria-hidden="true">✦</span> Feliz Natal da equipe SE7!</div>
+                <div class="se7-technical-only se7-technical-greeting">
+                    <h1 id="se7-technical-greeting"></h1>
+                    <p id="se7-technical-course"></p>
+                </div>
+                <section id="se7-technical-highlight" class="se7-technical-only se7-technical-panel" hidden>
+                    <h2>Em destaque</h2>
+                    <p id="se7-technical-highlight-label"></p>
+                    <button type="button" onclick="mudarAba('notas')">Ver em Notas <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+                </section>
+                <div class="se7-natal-home">
+                    <span class="se7-technical-only se7-technical-notice-title">Avisos</span>
+                    <span aria-hidden="true">✦</span> Feliz Natal da equipe SE7!
+                </div>
                 <div id="se7-legacy-home-intro" class="hidden bg-gradient-to-r from-indigo-600 to-blue-600 text-white p-4 rounded-2xl shadow-lg flex items-center justify-between gap-3"><div><span class="text-[10px] uppercase tracking-wider bg-white/20 px-2 py-0.5 rounded-full font-bold">Portal do Aluno</span><h3 class="font-bold text-base mt-1">Meu Portal</h3><p class="text-xs text-blue-100 mt-0.5">Consulte seus dados cadastrais, informações financeiras e documentos.</p></div><div class="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center text-2xl shrink-0"><i class="fa-solid fa-user-graduate" aria-hidden="true"></i></div></div>
                 <div id="banner-padrao-home" class="bg-gradient-to-r from-indigo-600 to-blue-600 text-white p-4 rounded-2xl shadow-lg flex items-center justify-between">
                     <div>
@@ -860,6 +892,11 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
                 </div>
 
                 <div id="se7-student-internship-card" hidden class="se7-int-card"></div>
+                <section id="se7-technical-quick" class="se7-technical-only">
+                    <h2>Acesso rápido</h2>
+                    <div id="se7-technical-shortcuts"></div>
+                </section>
+                <span id="se7-card-original-position" hidden></span>
                 <div id="container-btn-carteirinha">
                     <button onclick="abrirModalCarteirinha()" class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500 text-slate-800 dark:text-slate-100 p-4 rounded-2xl shadow-sm flex items-center justify-between transition group active:scale-[0.99]">
                         <div class="flex items-center space-x-3">
@@ -867,7 +904,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
                                 <i class="fa-solid fa-id-card"></i>
                             </div>
                             <div class="text-left">
-                                <h4 class="font-bold text-sm">Carteirinha ID</h4>
+                                <h4 class="font-bold text-sm">Carteirinha<span class="se7-card-id-suffix"> ID</span></h4>
                                 <p class="text-[10px] text-slate-500 dark:text-slate-400">Exibir QR Code e Credencial</p>
                             </div>
                         </div>
@@ -875,7 +912,9 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
                     </button>
                 </div>
 
-                <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
+                <details id="se7-student-registration" open class="bg-white dark:bg-slate-900 p-4 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
+                    <summary class="se7-technical-only">Meus dados <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
+                    <div class="space-y-2 se7-student-registration-content">
                     <h3 class="font-bold text-slate-700 dark:text-slate-200 text-sm mb-2"><i class="fa-solid fa-user-shield text-blue-600 mr-1.5"></i> Meus Dados Cadastrais</h3>
                     <p class="flex justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-1.5"><strong class="text-slate-500 dark:text-slate-400">Polo:</strong><span id="info-polo" class="font-semibold text-right">Não informado</span></p>
                     <p class="flex justify-between border-b border-slate-100 dark:border-slate-800 pb-1.5"><strong class="text-slate-500 dark:text-slate-400">Matrícula:</strong> <span id="info-mat" class="font-semibold">---</span></p>
@@ -894,7 +933,8 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
 <p id="se7-row-horario-aula" class="flex justify-between gap-3 border-b border-slate-100 dark:border-slate-800 py-1.5"><strong class="text-slate-500 dark:text-slate-400">Horário de aula:</strong><span id="info-horario-aula" class="font-semibold text-right">---</span></p>
 <p class="flex justify-between gap-3 border-b border-slate-100 dark:border-slate-800 py-1.5"><strong class="text-slate-500 dark:text-slate-400">Semestre atual:</strong><span id="info-etapa-curso" class="font-semibold text-right">---</span></p>
 
-                </div>
+                    </div>
+                </details>
             </div>
 
             <!-- ABA 2: FINANCEIRO -->
@@ -1051,7 +1091,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
 
         <!-- Menu Inferior Estritamente Fixo na Base -->
         <nav id="main-nav-bar" class="bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-2 py-2 flex justify-around items-center absolute bottom-0 left-0 right-0 shadow-lg z-30 transition-colors duration-200">
-            <button onclick="mudarAba('home')" id="nav-home" class="flex flex-col items-center text-blue-600 dark:text-blue-400 text-[10px] font-bold transition">
+            <button onclick="mudarAba('home')" id="nav-home" aria-current="page" class="flex flex-col items-center text-blue-600 dark:text-blue-400 text-[10px] font-bold transition">
                 <i class="fa-solid fa-id-card text-base mb-0.5"></i> Início
             </button>
             <button onclick="mudarAba('financeiro')" id="nav-financeiro" class="flex flex-col items-center text-slate-400 dark:text-slate-500 text-[10px] font-bold transition relative">
@@ -1202,11 +1242,37 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
                 }
                 return;
             }
-            await carregarConfiguracaoInstituicao();
+            const welcome = document.getElementById('welcome-screen');
+            const institutionReady = carregarConfiguracaoInstituicao();
+            if(demoMatricula){
+                await institutionReady;
+                popularSelectsDataNascimento();
+                document.getElementById('mat-ficha-instrucoes').textContent='AMBIENTE DEMONSTRATIVO — utilize apenas informações fictícias. Nenhum cadastro real ou cobrança será criado.';
+                irParaTelaMatriculaSuave();
+                return;
+            }
+            welcome.inert = true;
+            const maintenanceCheck = window.SE7Preview?.active ? Promise.resolve('off') : consultarManutencaoPortal();
+            let denied;
+            const [authProfile, maintenanceScope] = await Promise.all([
+                SE7.restore('aluno', {onDenied: error => { denied = error; }}),
+                maintenanceCheck, institutionReady
+            ]);
+            welcome.inert = false;
             popularSelectsDataNascimento();
-
-            if(demoMatricula){document.getElementById('mat-ficha-instrucoes').textContent='AMBIENTE DEMONSTRATIVO — utilize apenas informações fictícias. Nenhum cadastro real ou cobrança será criado.';irParaTelaMatriculaSuave();return;}
-            const authProfile=await SE7.restore('aluno',{onDenied:erro=>{if(bloqueioParceiro(erro))void mostrarBloqueioParceiro();}});const sessao=authProfile?JSON.stringify(authProfile):null;if(!authProfile)sessionStorage.removeItem('aluno_app_logado');
+            const sessao = authProfile ? JSON.stringify(authProfile) : null;
+            if (!authProfile) sessionStorage.removeItem('aluno_app_logado');
+            if (denied?.code === 'PORTAL_MAINTENANCE') {
+                await mostrarManutencaoAutenticada(maintenanceScope);
+                return;
+            }
+            if (bloqueioParceiro(denied)) {
+                await mostrarBloqueioParceiro();
+                return;
+            }
+            if (!sessao && maintenanceScope !== 'off' && parametrosMatricula.get('matricula') !== 'eja') {
+                mostrarAvisoManutencao(maintenanceScope);
+            }
             if(!sessao&&new URLSearchParams(location.search).get('matricula')==='eja')irParaTelaMatriculaSuave();
             if(sessao) {
                 alunoLogado = JSON.parse(sessao);
@@ -1881,6 +1947,60 @@ let cancelarIdentidadeAluno = null;
 
 let cancelarControlePortal=null;
 let saidaAlunoEmAndamento=false;
+async function consultarManutencaoPortal() {
+    try {
+        const {scope} = await SE7.api('student-maintenance-status', {}, false);
+        return scope;
+    } catch {
+        return 'off';
+    }
+}
+function mostrarAvisoManutencao(scope) {
+    const dialog = document.getElementById('se7-student-maintenance');
+    const audience = {
+        all: 'O acesso dos alunos da Matriz está temporariamente suspenso.',
+        technical: 'O acesso dos alunos do Técnico está temporariamente suspenso.',
+        eja: 'O acesso dos alunos da EJA está temporariamente suspenso.'
+    };
+    document.getElementById('se7-maintenance-message').textContent =
+        (audience[scope] || 'O acesso está temporariamente suspenso.') + ' Tente novamente mais tarde.';
+    if (!dialog.open) dialog.showModal();
+}
+function sairDoAvisoManutencao(entrar) {
+    document.getElementById('se7-student-maintenance').close();
+    document.getElementById('welcome-screen').style.display = entrar ? 'none' : 'flex';
+    document.getElementById('login-screen').style.display = entrar ? 'flex' : 'none';
+    if (entrar) document.getElementById('login-cpf').focus();
+}
+async function mostrarManutencaoAutenticada(scope) {
+    if (saidaAlunoEmAndamento) return;
+    saidaAlunoEmAndamento = true;
+    cancelarControlePortal?.();
+    cancelarControlePortal = null;
+    alunoLogado = null;
+    sessionStorage.removeItem('aluno_app_logado');
+    pararQRCodeCarteirinha();
+    for (const id of ['main-app', 'welcome-screen', 'login-screen', 'modal-troca-portal', 'modal-carteirinha']) {
+        document.getElementById(id).style.display = 'none';
+    }
+    document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
+    document.getElementById('login-pass').value = '';
+    mostrarAvisoManutencao(scope);
+    try {
+        const user = firebase.auth().currentUser;
+        if ((await user?.getIdTokenResult())?.claims.studentId && firebase.auth().currentUser === user) {
+            await firebase.auth().signOut();
+        }
+    } catch {
+        // O servidor continua aplicando a restrição à sessão.
+    } finally {
+        saidaAlunoEmAndamento = false;
+    }
+}
+document.getElementById('se7-student-maintenance').addEventListener('cancel', event => {
+    event.preventDefault();
+    sairDoAvisoManutencao(false);
+});
 function bloqueioParceiro(error){
  return error?.message==='Seu acesso foi bloqueado. Entre em contato com a instituição.';
 }
@@ -1895,7 +2015,10 @@ async function mostrarBloqueioParceiro(){
  await firebase.auth().signOut().catch(()=>{});
 }
 let se7LastGradesSignature=null;function acompanharControlePortal(){if(window.SE7Preview?.active||window.SE7AdminPortal?.active)return;if(cancelarControlePortal)cancelarControlePortal();if(!alunoLogado?.id||alunoLogado.portalMustChangePassword)return;const partnerId=alunoLogado.partnerId;const stop=db.collection('students').doc(alunoLogado.id).onSnapshot(doc=>{if(saidaAlunoEmAndamento||!alunoLogado||doc.metadata.hasPendingWrites||doc.metadata.fromCache)return;const d=doc.exists?doc.data():null;if(d&&JSON.stringify(d.documentos||{})!==JSON.stringify(alunoLogado.documentos||{})){alunoLogado.documentos=d.documentos||{};guardarSessaoPortal(alunoLogado);renderizarDocumentosObrigatorios();verificarPendenciaDocumentos();}const attendanceSignature=JSON.stringify(d?.attendance||{});if(d&&attendanceSignature!==JSON.stringify(alunoLogado.attendance||{})){alunoLogado.attendance=d.attendance||{};alunoLogado.attendanceFailures=d.attendanceFailures||{};if(window.se7CalendarCourse){renderizarFrequenciaAluno();window.SE7AttendanceRules?.applyPortal(alunoLogado,window.se7CalendarCourse,eventosCalendarioCache);}}const signature=JSON.stringify(d?.grades||{});if(se7LastGradesSignature!==null&&signature!==se7LastGradesSignature)void window.SE7ExamsStudent?.refresh(true);se7LastGradesSignature=signature;if(!d||d.portalBlocked||(d.portalSessionVersion||0)!==(alunoLogado.portalSessionVersion||0)){alert('Seu acesso foi alterado. Entre novamente.');SE7.logout();}},async e=>{if(saidaAlunoEmAndamento||!firebase.auth().currentUser)return;if(e.code==='permission-denied'){
- if(partnerId)try{await SE7.api('session');}catch(error){if(bloqueioParceiro(error)){await mostrarBloqueioParceiro();return;}}
+ try{await SE7.api('session');}catch(error){
+  if(error.code==='PORTAL_MAINTENANCE'){await mostrarManutencaoAutenticada(await consultarManutencaoPortal());return;}
+  if(bloqueioParceiro(error)){await mostrarBloqueioParceiro();return;}
+ }
  alert('Sessão sem acesso. Entre novamente.');SE7.logout();
  }else console.warn(e.message);});
  const timer=partnerId?setInterval(async()=>{
@@ -1993,7 +2116,8 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                 finally{portal.style.visibility='visible';}
             } catch (e) {
                 if (boasVindas) await boasVindas;
-                if(bloqueioParceiro(e))await mostrarBloqueioParceiro();
+                if(e.code==='PORTAL_MAINTENANCE')await mostrarManutencaoAutenticada(await consultarManutencaoPortal());
+                else if(bloqueioParceiro(e))await mostrarBloqueioParceiro();
                 else if(!boasVindas&&/^CPF ou senha inv[aá]lidos\.?$/i.test(e.message||'')){
                     mostrarAvisoLoginAluno({title:'Confira seu CPF e sua senha',
                         message:'CPF ou senha inválidos. Confira os dados informados ou recupere sua senha.',
@@ -2255,6 +2379,8 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                 const elNav = document.getElementById(`nav-${a}`);
                 if (elTab) { elTab.classList.toggle('se7-tab-ativa',a===aba); elTab.style.display=(a===aba)?'block':'none'; }
                 if (elNav) {
+                    if (a === aba) elNav.setAttribute('aria-current','page');
+                    else elNav.removeAttribute('aria-current');
                     elNav.className = (a === aba) 
                         ? 'flex flex-col items-center text-blue-600 dark:text-blue-400 text-[10px] font-bold transition' 
                         : 'flex flex-col items-center text-slate-400 dark:text-slate-500 text-[10px] font-bold transition';
@@ -2389,6 +2515,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                     if(courseDoc.exists) {
                         const curso = courseDoc.data();window.se7CalendarCourse=curso;
                         adaptarPainelPorModalidadeCurso(curso);
+                        configurarInicioTecnico(!technicalNotes.hidden && !legadoAtivo(), curso);
                         document.getElementById('main-app').style.visibility='visible';
                         renderizarDocumentosObrigatorios();
                         void verificarTodasPendencias().catch(e=>console.warn('Consulta de pendências pendente:',e));
@@ -2865,6 +2992,31 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
             }
         }
 
+        function configurarInicioTecnico(ativo, curso) {
+            const mudou = document.body.classList.contains('se7-technical-home') !== ativo;
+            document.body.classList.toggle('se7-technical-home', ativo);
+            const card = document.getElementById('container-btn-carteirinha');
+            const materials = document.getElementById('se7-student-materials');
+            if (mudou) {
+                document.getElementById('se7-student-registration').open = !ativo;
+                document.getElementById('se7-technical-profile').open = false;
+                if (ativo) {
+                    document.getElementById('se7-technical-shortcuts').append(card);
+                    if (materials) card.after(materials);
+                } else {
+                    document.getElementById('se7-card-original-position').after(card);
+                    if (materials) card.after(materials);
+                }
+            }
+            if (ativo) {
+                const nomes = (alunoLogado.fullname || '').trim().split(/\s+/).filter(Boolean);
+                const iniciais = nomes.slice(0, 2).map(nome => Array.from(nome)[0]).join('').toUpperCase();
+                document.getElementById('se7-technical-greeting').textContent = nomes.length ? 'Olá, ' + nomes[0] : 'Olá';
+                document.getElementById('se7-technical-initials').textContent = iniciais || '⋯';
+                document.getElementById('se7-technical-course').textContent = curso.name || 'Curso técnico';
+            }
+        }
+
         function adaptarPainelPorModalidadeCurso(cursoObj) {
             window.SE7EjaAvatar?.configure(cursoObj);
             isAlunoEJA = cursoObj && (['prova-unica', 'modular'].includes(cursoObj.ejaMode) ||
@@ -2964,7 +3116,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                 const navBar = document.getElementById('main-nav-bar');
                 if (navBar) {
                     navBar.innerHTML = `
-                        <button onclick="mudarAba('home')" id="nav-home" class="flex flex-col items-center text-blue-600 dark:text-blue-400 text-[10px] font-bold transition">
+                        <button onclick="mudarAba('home')" id="nav-home" aria-current="page" class="flex flex-col items-center text-blue-600 dark:text-blue-400 text-[10px] font-bold transition">
                             <i class="fa-solid fa-id-card text-base mb-0.5"></i> Início
                         </button>
                         <button onclick="mudarAba('financeiro')" id="nav-financeiro" class="flex flex-col items-center text-slate-400 dark:text-slate-500 text-[10px] font-bold transition relative">
@@ -3147,11 +3299,11 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
     </script>
 <script src="/assets/se7-version.js"></script>
 <script src="/assets/vendor/pdf-lib.min.js"></script>
-<script src="/assets/vendor/fontkit.umd.min.js"></script><script src="/assets/se7-material-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-materials.js?v=navegacao-5"></script>
+<script src="/assets/vendor/fontkit.umd.min.js"></script><script src="/assets/se7-material-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-materials.js?v=portal-tecnico-1"></script>
 <script src="/assets/se7-receipt.js?v=institucional-20261019"></script>
 <script src="/assets/se7-cancellation.js"></script>
 <script src="/assets/se7-asaas.js?v=cartao-parcelado-2"></script>
-<link rel="stylesheet" href="/assets/se7-exams.css?v=cartoes-por-semestre"><script src="/assets/se7-exam-student.js?v=cartoes-por-curso"></script><script type="module" src="/assets/se7-ingress-policy.js"></script>
+<link rel="stylesheet" href="/assets/se7-exams.css?v=cartoes-por-semestre"><script src="/assets/se7-exam-student.js?v=portal-tecnico-1"></script><script type="module" src="/assets/se7-ingress-policy.js"></script>
 <script src="/assets/se7-motion.js?v=rolagem-mobile"></script>
 <script type="module" src="/assets/se7-class-format.js?v=calendar-schedule-1"></script>
 <script src="/assets/se7-busy.js?v=feedback-3"></script>
