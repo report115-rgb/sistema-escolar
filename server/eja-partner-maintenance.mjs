@@ -18,7 +18,7 @@ export async function assertPartnerAvailable(db,partnerId,reader=null){
  if(item)fail(503,item.message);
 }
 
-function parseTime(value){
+export function parseTime(value){
  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value))fail(400,'Informe uma data e hora válidas.');
  const ms=Date.parse(value+zone);
  if(!Number.isFinite(ms)||new Date(ms-10800000).toISOString().slice(0,16)!==value)fail(400,'Informe uma data e hora válidas.');

@@ -51,7 +51,10 @@ service cloud.firestore {
    let policy=exists(path) ? get(path).data : {};
    let scope=policy.get('scope','off');
    let courseId=student.get('courseId','');
-   return scope == 'off' || policy.get('exceptionId','') == studentId()
+   let now = request.time.toMillis();
+   let end = policy.get('endsAtMs',null);
+   return scope == 'off' || now < policy.get('startsAtMs',0)
+    || (end != null && now >= end) || policy.get('exceptionId','') == studentId()
     || (scope != 'all' && (courseId == '' || !maintenanceTargetsCourse(scope,courseId)));
   }
   function studentActive(){
@@ -69,6 +72,7 @@ service cloud.firestore {
   function schoolCollection(c){return c in ['courses','classes','academicCalendars','config','teachers','teacherManualLogs','attendance','attendanceRecords','attendanceLocks','employeeLogs','pendingUsers','systemUsers'];}
   // Master can manage existing school data, but credentials, identities and permission assignments are server-only.
   match /{c}/{doc}/{rest=**} {allow read,write: if master() && schoolCollection(c);}
+  match /se7PortalControls/maintenance {allow get: if master();}
   match /students/{id} {
    allow get: if finance() || ownPolo(resource.data) || (studentActive() && id == studentId());
    allow list: if finance() || ownPolo(resource.data);

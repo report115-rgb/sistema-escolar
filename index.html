@@ -32,7 +32,7 @@
 <script src="/assets/vendor/firebase-auth-compat.js"></script>
 <script src="/assets/se7-grade-format.js?v=20261219"></script><script type="module" src="/assets/se7-student-address.js?v=20261219"></script><script src="/assets/se7-auth.js?v=perfis-2"></script>
 <script src="/assets/se7-drive-upload.js?v=1"></script>
-<script defer src="/assets/se7-student-maintenance-admin.js"></script>
+<script defer src="/assets/se7-student-maintenance-admin.js?v=programada-1"></script>
 <script src="/assets/se7-portal-admin.js?v=portal-negociacao-6"></script>
 <script src="/assets/se7-portal-preview.js"></script>
 <script src="/assets/se7-email.js?v=fila-e-historico-1"></script>
@@ -1559,25 +1559,48 @@ atualizarSituacaoDiplomaEJA();
 
 <div id="subtab-manutencao-portal" class="subtab-content space-y-4" style="display:none">
   <h2 class="text-xl font-bold">Manutenção do Portal do Aluno</h2>
-  <p class="text-sm">Escolha quais alunos da Matriz verão o aviso de manutenção. A exceção entra com o CPF e a senha da própria conta.</p>
+  <div class="rounded-xl border border-slate-300 p-3 dark:border-slate-700">
+    <strong data-maintenance-state>Carregando manutenção…</strong>
+    <p data-maintenance-period class="mt-1 text-sm"></p>
+  </div>
   <form hidden class="space-y-4 max-w-lg">
-    <label class="block text-sm font-semibold">Quem verá a manutenção
-      <select name="scope" class="mt-1 w-full rounded-lg border p-2 dark:bg-slate-900">
-        <option value="off">Manutenção desativada</option>
-        <option value="all">Todos os alunos da Matriz</option>
-        <option value="technical">Alunos do Técnico</option>
-        <option value="eja">Alunos da EJA</option>
-      </select>
-    </label>
-    <label class="block text-sm font-semibold">Aluno com acesso de teste
-      <input name="student" autocomplete="off" placeholder="Buscar nome ou matrícula" class="mt-1 w-full rounded-lg border p-2 dark:bg-slate-900">
-    </label>
-    <div data-student-results class="max-h-48 overflow-y-auto"></div>
-    <div class="flex items-center gap-2 text-sm">
-      <span data-student-selected></span>
-      <button type="button" data-student-clear hidden class="underline">Remover exceção</button>
+    <fieldset class="space-y-4">
+      <legend class="mb-2 font-semibold">Programação</legend>
+      <label class="block text-sm font-semibold">Abrangência
+        <select name="scope" class="mt-1 w-full rounded-lg border p-2 dark:bg-slate-900">
+          <option value="all">Todos os alunos da Matriz</option>
+          <option value="technical">Alunos do Técnico</option>
+          <option value="eja">Alunos da EJA</option>
+        </select>
+      </label>
+      <fieldset class="space-y-2 text-sm">
+        <legend class="mb-2 font-semibold">Tipo de manutenção</legend>
+        <label class="flex items-center gap-2"><input type="radio" name="mode" value="indefinite" checked> Iniciar agora por tempo indeterminado</label>
+        <label class="flex items-center gap-2"><input type="radio" name="mode" value="immediate"> Iniciar agora com término definido</label>
+        <label class="flex items-center gap-2"><input type="radio" name="mode" value="scheduled"> Agendar início e término</label>
+      </fieldset>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <label data-maintenance-start hidden class="text-sm font-semibold">Início
+          <input type="datetime-local" name="startsAt" class="mt-1 w-full rounded-lg border p-2 dark:bg-slate-900">
+        </label>
+        <label data-maintenance-end hidden class="text-sm font-semibold">Término
+          <input type="datetime-local" name="endsAt" class="mt-1 w-full rounded-lg border p-2 dark:bg-slate-900">
+        </label>
+      </div>
+      <p class="text-sm">Horário de Brasília.</p>
+      <label class="block text-sm font-semibold">Aluno com acesso de teste
+        <input name="student" autocomplete="off" placeholder="Buscar nome ou matrícula" class="mt-1 w-full rounded-lg border p-2 dark:bg-slate-900">
+      </label>
+      <div data-student-results class="max-h-48 overflow-y-auto"></div>
+      <div class="flex items-center gap-2 text-sm">
+        <span data-student-selected></span>
+        <button type="button" data-student-clear hidden class="underline">Remover exceção</button>
+      </div>
+    </fieldset>
+    <div class="flex flex-wrap gap-2">
+      <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white disabled:opacity-60">Ativar manutenção</button>
+      <button type="button" data-maintenance-stop hidden class="rounded-lg border border-red-400 px-4 py-2 font-semibold text-red-700 dark:text-red-200 disabled:opacity-60">Desativar manutenção</button>
     </div>
-    <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white disabled:opacity-60">Salvar manutenção</button>
   </form>
   <p role="status" class="text-sm"></p>
 </div>
@@ -2451,6 +2474,17 @@ atualizarSituacaoDiplomaEJA();
  const readSet=key=>{try{return new Set(JSON.parse(localStorage.getItem(key)||'[]'));}catch{return new Set();}};
  const storeSet=(key,set)=>{try{localStorage.setItem(key,JSON.stringify([...set]));}catch(e){console.warn('Não foi possível memorizar notificações.',e);}};
  let pushRows=[],pushFeedChecked=0,pushFeedBusy=false;
+ let maintenance=null,maintenanceUnsubscribe;
+ const maintenanceLabels={all:'Todos os alunos da Matriz',technical:'Alunos do Técnico',eja:'Alunos da EJA'};
+ const maintenanceDate=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'});
+ const maintenanceRoute={tab:'tab-portal-admin',sub:'subtab-manutencao-portal'};
+ function maintenanceNotice(){
+  const now=Date.now();
+  if(!maintenanceLabels[maintenance?.scope] || (maintenance.endsAtMs!=null&&now>=maintenance.endsAtMs))return '';
+  if(maintenance.startsAtMs>now)return 'Manutenção agendada · '+maintenanceLabels[maintenance.scope]+' · '+maintenanceDate.format(maintenance.startsAtMs);
+  const deadline=maintenance.endsAtMs==null?'até desativar':'até '+maintenanceDate.format(maintenance.endsAtMs);
+  return 'Manutenção ativa · '+maintenanceLabels[maintenance.scope]+' · '+deadline;
+ }
  let ejaNotifications=[],payments=[],cleared={},stateRef,stateUnsubscribe,paymentsUnsubscribe,uid='',loaded=false,saving=false,paymentsDay='';
  const paymentDay=value=>{
   const raw=String(value||''),br=raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
@@ -2467,11 +2501,17 @@ atualizarSituacaoDiplomaEJA();
    return;
   }
   stateUnsubscribe?.();stateUnsubscribe=null;
+  maintenanceUnsubscribe?.();maintenanceUnsubscribe=null;maintenance=null;
   paymentsUnsubscribe?.();paymentsUnsubscribe=null;paymentsDay='';payments=[];
   document.body.classList.remove('se7-has-pending-payouts');
   uid=current;pushRows=[];pushFeedChecked=0;cleared={};loaded=false;stateRef=null;
   if(!uid)return;
   watchPayments();
+  maintenanceUnsubscribe=db.collection('se7PortalControls').doc('maintenance').onSnapshot(snapshot=>{
+   if(uid!==current)return;
+   maintenance=snapshot.data()||null;
+   update();
+  },error=>console.warn('Não foi possível consultar a manutenção do portal.',error));
   stateRef=db.collection('config').doc('masterAlertState_'+uid);
   stateUnsubscribe=stateRef.onSnapshot(snapshot=>{
    if(uid!==current)return;
@@ -2580,6 +2620,8 @@ atualizarSituacaoDiplomaEJA();
    item.type='button';item.className='se7-master-alert-item';item.textContent=title;
    item.addEventListener('click',action);list.append(item);
   }
+  const notice=maintenanceNotice();
+  if(notice)itemButton(notice,()=>navigate(maintenanceRoute));
   for(const item of pending)itemButton(item.title,()=>navigate(item));
   for(const {payment,key} of newPayments){
    const studentName=payment.studentName||payment.alunoNome||payment.nomeAluno||students.find(student=>student.id===(payment.studentId||payment.alunoId))?.fullname||'Aluno';
@@ -2589,7 +2631,7 @@ atualizarSituacaoDiplomaEJA();
   for(const n of ejaPending)itemButton('EJA · '+(n.studentName||'Aluno')+' · '+(n.message||'Novo aviso'),()=>dismiss(ejaKey(n)));
   const feed=pushRows.filter(item=>item.at>(cleared.before||'')&&!localSeen.has(item.id));
   for(const item of feed)itemButton(item.title,()=>{dismiss(item.id);openPush(item.category);});
-  const qty=pending.length+newPayments.length+ejaPending.length+feed.length;
+  const qty=pending.length+newPayments.length+ejaPending.length+feed.length+(notice?1:0);
   if(!qty){const empty=document.createElement('p');empty.textContent='Nenhuma nova notificação.';list.append(empty);}
   count.hidden=!qty;count.textContent=String(qty);button.classList.toggle('se7-has-master-alerts',qty>0);
   button.setAttribute('aria-label','Central de notificações Master'+(qty?' · '+qty+' nova(s) notificação(ões)':''));

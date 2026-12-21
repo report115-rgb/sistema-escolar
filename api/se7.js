@@ -41,7 +41,7 @@ import {materials} from '../server/materials.mjs';
 import {justification as attendanceJustification} from '../server/attendance-justification.mjs';
 import {attendancePolo} from '../server/attendance-polo.mjs';
 import {save as saveLessonRealization} from '../server/lesson-realization.mjs';
-import {assertStudentMaintenance, readMaintenance, saveMaintenance} from '../server/student-maintenance.mjs';
+import {assertStudentMaintenance, publicMaintenance, readMaintenance, saveMaintenance} from '../server/student-maintenance.mjs';
 import * as portalAdmin from '../server/portal-admin.mjs';
 import {cardPrepare,cardPay} from '../server/card-payment.mjs';
 import {annualAction,verifyAnnual} from '../server/annual-statements.mjs';
@@ -162,7 +162,7 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
  if(action==='financial-agreement-verify'){academicDocuments.publicLimit(req);const {verify}=await import('../server/financial-document-validation.mjs');return verify(db,b);}
  if(action==='academic-document-verify'){academicDocuments.publicLimit(req);return academicDocuments.verify(db,b);}
  if(action==='public-info')return publicInfo(db);
- if(action==='student-maintenance-status')return {scope:(await readMaintenance(db)).scope};
+ if(action==='student-maintenance-status')return publicMaintenance(db);
  if(action==='partner-enrollment-offer'){await limits(db,req,action);return partnerEnrollmentOffer(db,validId(b.partnerId),{demo:b.demonstration===true});}
  if(action==='catalog'){
   const [courses,polosSnapshot,classes]=await Promise.all([

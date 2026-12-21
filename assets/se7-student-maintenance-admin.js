@@ -2,6 +2,15 @@
     const panel = document.getElementById('subtab-manutencao-portal');
     const form = panel.querySelector('form');
     const scope = form.elements.scope;
+    const mode = form.elements.mode;
+    const start = form.elements.startsAt;
+    const end = form.elements.endsAt;
+    const startField = panel.querySelector('[data-maintenance-start]');
+    const endField = panel.querySelector('[data-maintenance-end]');
+    const state = panel.querySelector('[data-maintenance-state]');
+    const period = panel.querySelector('[data-maintenance-period]');
+    const stop = panel.querySelector('[data-maintenance-stop]');
+    const date = new Intl.DateTimeFormat('pt-BR', {timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short'});
     const search = form.elements.student;
     const results = panel.querySelector('[data-student-results]');
     const selection = panel.querySelector('[data-student-selected]');
@@ -10,7 +19,7 @@
     const save = form.querySelector('[type=submit]');
     let configuration;
     let exceptionId = '';
-    let studentsRequest;
+    let studentsRequest, boundaryTimer, busy;
 
     function students() {
         if (!studentsRequest) {
@@ -35,13 +44,43 @@
         results.replaceChildren();
     }
 
+    function showFields() {
+        startField.hidden = start.disabled = mode.value !== 'scheduled';
+        endField.hidden = end.disabled = mode.value === 'indefinite';
+        start.required = !start.disabled;
+        end.required = !end.disabled;
+        save.textContent = mode.value === 'scheduled' ? 'Agendar manutenção' : 'Ativar manutenção';
+    }
+
+    function renderState() {
+        clearTimeout(boundaryTimer);
+        const {scope: audience, startsAtMs, endsAtMs} = configuration;
+        const now = Date.now();
+        const off = audience === 'off' || (endsAtMs !== null && endsAtMs <= now);
+        const scheduled = !off && startsAtMs > now;
+        state.textContent = off ? 'Manutenção desativada' : scheduled ? 'Manutenção agendada' : 'Manutenção ativa';
+        stop.hidden = off;
+        stop.textContent = scheduled ? 'Cancelar agendamento' : 'Desativar manutenção';
+        const label = Array.from(scope.options).find(option => option.value === audience)?.textContent;
+        period.textContent = off ? '' : [
+            label,
+            scheduled && 'Início ' + date.format(startsAtMs),
+            endsAtMs !== null ? 'Término ' + date.format(endsAtMs) : 'Por tempo indeterminado'
+        ].filter(Boolean).join(' · ');
+        const next = scheduled ? startsAtMs : off ? null : endsAtMs;
+        if (next !== null) boundaryTimer = setTimeout(renderState, Math.min(next - now + 100, 2147483647));
+    }
+
     async function load() {
+        if (busy) return;
         form.hidden = true;
         status.textContent = 'Carregando manutenção…';
         try {
             configuration = await SE7.api('student-maintenance-read');
-            scope.value = configuration.scope;
+            scope.value = configuration.scope === 'off' ? 'all' : configuration.scope;
             selectStudent(configuration.exceptionId);
+            showFields();
+            renderState();
             form.hidden = false;
             status.textContent = '';
             if (exceptionId) {
@@ -81,26 +120,36 @@
         }
     });
     clear.addEventListener('click', () => selectStudent(''));
-    form.addEventListener('submit', async event => {
-        event.preventDefault();
-        if (!configuration || save.disabled) return;
-        const nextScope = scope.value;
-        const nextException = exceptionId;
-        if (nextScope !== 'off' && nextScope !== configuration.scope
-            && !confirm('Ativar manutenção para: ' + scope.selectedOptions[0].textContent + '?')) return;
-        save.disabled = scope.disabled = search.disabled = clear.disabled = true;
+    form.addEventListener('change', event => {
+        if (event.target.name === 'mode') showFields();
+    });
+
+    async function changeMaintenance(disable) {
+        if (!configuration || busy) return;
+        const request = disable ? {scope: 'off', exceptionId: configuration.exceptionId} : {
+            scope: scope.value, exceptionId, mode: mode.value, startsAt: start.value, endsAt: end.value
+        };
+        const fields = form.querySelector('fieldset');
+        busy = save.disabled = stop.disabled = fields.disabled = true;
         results.replaceChildren();
-        status.textContent = 'Salvando…';
+        status.textContent = 'Atualizando manutenção…';
         try {
             configuration = await SE7.api('student-maintenance-save', {
-                scope: nextScope, exceptionId: nextException, revision: configuration.revision
+                ...request, revision: configuration.revision
             });
-            status.textContent = nextScope === 'off' ? 'Manutenção desativada.' : 'Manutenção ativa.';
+            renderState();
+            status.textContent = '';
         } catch (error) {
             status.textContent = error.message;
         } finally {
-            save.disabled = scope.disabled = search.disabled = clear.disabled = false;
+            busy = save.disabled = stop.disabled = fields.disabled = false;
         }
+    }
+
+    form.addEventListener('submit', event => {
+        event.preventDefault();
+        void changeMaintenance(false);
     });
+    stop.addEventListener('click', () => void changeMaintenance(true));
     window.SE7StudentMaintenanceAdmin = {load};
 })();

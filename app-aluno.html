@@ -35,7 +35,7 @@
     <script src="/assets/vendor/firebase-app-compat.js"></script>
     <script src="/assets/vendor/firebase-firestore-compat.js"></script>
 <script src="/assets/vendor/firebase-auth-compat.js"></script>
-<script src="/assets/se7-grade-format.js?v=20261219"></script><script type="module" src="/assets/se7-student-address.js?v=20261219"></script><script src="/assets/se7-auth.js?v=portal-manutencao-1"></script>
+<script src="/assets/se7-grade-format.js?v=20261219"></script><script type="module" src="/assets/se7-student-address.js?v=20261219"></script><script src="/assets/se7-auth.js?v=portal-manutencao-2"></script>
 <script src="/assets/se7-drive-upload.js?v=1"></script>
 <script src="/assets/se7-portal-admin.js?v=portal-negociacao-6"></script>
 <script src="/assets/se7-portal-preview.js"></script>
@@ -1274,9 +1274,9 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
                 return;
             }
             welcome.inert = true;
-            const maintenanceCheck = window.SE7Preview?.active ? Promise.resolve('off') : consultarManutencaoPortal();
+            const maintenanceCheck = window.SE7Preview?.active ? Promise.resolve({scope:'off'}) : consultarManutencaoPortal();
             let denied;
-            const [authProfile, maintenanceScope] = await Promise.all([
+            const [authProfile, maintenance] = await Promise.all([
                 SE7.restore('aluno', {onDenied: error => { denied = error; }}),
                 maintenanceCheck, institutionReady
             ]);
@@ -1285,15 +1285,15 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
             const sessao = authProfile ? JSON.stringify(authProfile) : null;
             if (!authProfile) sessionStorage.removeItem('aluno_app_logado');
             if (denied?.code === 'PORTAL_MAINTENANCE') {
-                await mostrarManutencaoAutenticada(maintenanceScope);
+                await mostrarManutencaoAutenticada(maintenance);
                 return;
             }
             if (bloqueioParceiro(denied)) {
                 await mostrarBloqueioParceiro();
                 return;
             }
-            if (!sessao && maintenanceScope !== 'off' && parametrosMatricula.get('matricula') !== 'eja') {
-                mostrarAvisoManutencao(maintenanceScope);
+            if (!sessao && maintenance.scope !== 'off' && parametrosMatricula.get('matricula') !== 'eja') {
+                mostrarAvisoManutencao(maintenance);
             }
             if(!sessao&&new URLSearchParams(location.search).get('matricula')==='eja')irParaTelaMatriculaSuave();
             if(sessao) {
@@ -1971,21 +1971,23 @@ let cancelarControlePortal=null;
 let saidaAlunoEmAndamento=false;
 async function consultarManutencaoPortal() {
     try {
-        const {scope} = await SE7.api('student-maintenance-status', {}, false);
-        return scope;
+        return await SE7.api('student-maintenance-status', {}, false);
     } catch {
-        return 'off';
+        return {scope:'off'};
     }
 }
-function mostrarAvisoManutencao(scope) {
+function mostrarAvisoManutencao({scope, endsAtMs}) {
     const dialog = document.getElementById('se7-student-maintenance');
     const audience = {
         all: 'O acesso dos alunos da Matriz está temporariamente suspenso.',
         technical: 'O acesso dos alunos do Técnico está temporariamente suspenso.',
         eja: 'O acesso dos alunos da EJA está temporariamente suspenso.'
     };
+    const date = new Intl.DateTimeFormat('pt-BR', {timeZone:'America/Sao_Paulo', dateStyle:'short', timeStyle:'short'});
+    const retorno = Number.isFinite(endsAtMs) ? ' Previsão de retorno em ' + date.format(endsAtMs) + ' (horário de Brasília).'
+        : ' Tente novamente mais tarde.';
     document.getElementById('se7-maintenance-message').textContent =
-        (audience[scope] || 'O acesso está temporariamente suspenso.') + ' Tente novamente mais tarde.';
+        (audience[scope] || 'O acesso está temporariamente suspenso.') + retorno;
     if (!dialog.open) dialog.showModal();
 }
 function sairDoAvisoManutencao(entrar) {
@@ -1994,7 +1996,7 @@ function sairDoAvisoManutencao(entrar) {
     document.getElementById('login-screen').style.display = entrar ? 'flex' : 'none';
     if (entrar) document.getElementById('login-cpf').focus();
 }
-async function mostrarManutencaoAutenticada(scope) {
+async function mostrarManutencaoAutenticada(maintenance) {
     if (saidaAlunoEmAndamento) return;
     saidaAlunoEmAndamento = true;
     cancelarControlePortal?.();
@@ -2007,7 +2009,7 @@ async function mostrarManutencaoAutenticada(scope) {
     }
     document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
     document.getElementById('login-pass').value = '';
-    mostrarAvisoManutencao(scope);
+    mostrarAvisoManutencao(maintenance);
     try {
         const user = firebase.auth().currentUser;
         if ((await user?.getIdTokenResult())?.claims.studentId && firebase.auth().currentUser === user) {
@@ -2036,18 +2038,32 @@ async function mostrarBloqueioParceiro(){
  mostrarAvisoMatricula('Entre em contato com a instituição.','','Seu acesso foi bloqueado');
  await firebase.auth().signOut().catch(()=>{});
 }
-let se7LastGradesSignature=null;function acompanharControlePortal(){if(window.SE7Preview?.active||window.SE7AdminPortal?.active)return;if(cancelarControlePortal)cancelarControlePortal();if(!alunoLogado?.id||alunoLogado.portalMustChangePassword)return;const partnerId=alunoLogado.partnerId;const stop=db.collection('students').doc(alunoLogado.id).onSnapshot(doc=>{if(saidaAlunoEmAndamento||!alunoLogado||doc.metadata.hasPendingWrites||doc.metadata.fromCache)return;const d=doc.exists?doc.data():null;if(d&&JSON.stringify(d.documentos||{})!==JSON.stringify(alunoLogado.documentos||{})){alunoLogado.documentos=d.documentos||{};guardarSessaoPortal(alunoLogado);renderizarDocumentosObrigatorios();verificarPendenciaDocumentos();}const attendanceSignature=JSON.stringify(d?.attendance||{});if(d&&attendanceSignature!==JSON.stringify(alunoLogado.attendance||{})){alunoLogado.attendance=d.attendance||{};alunoLogado.attendanceFailures=d.attendanceFailures||{};if(window.se7CalendarCourse){renderizarFrequenciaAluno();window.SE7AttendanceRules?.applyPortal(alunoLogado,window.se7CalendarCourse,eventosCalendarioCache);}}const signature=JSON.stringify(d?.grades||{});if(se7LastGradesSignature!==null&&signature!==se7LastGradesSignature)void window.SE7ExamsStudent?.refresh(true);se7LastGradesSignature=signature;if(!d||d.portalBlocked||(d.portalSessionVersion||0)!==(alunoLogado.portalSessionVersion||0)){alert('Seu acesso foi alterado. Entre novamente.');SE7.logout();}},async e=>{if(saidaAlunoEmAndamento||!firebase.auth().currentUser)return;if(e.code==='permission-denied'){
+let se7LastGradesSignature=null;function acompanharControlePortal(){if(window.SE7Preview?.active||window.SE7AdminPortal?.active)return;if(cancelarControlePortal)cancelarControlePortal();if(!alunoLogado?.id||alunoLogado.portalMustChangePassword)return;const {id,partnerId}=alunoLogado;const stop=db.collection('students').doc(id).onSnapshot(doc=>{if(saidaAlunoEmAndamento||!alunoLogado||doc.metadata.hasPendingWrites||doc.metadata.fromCache)return;const d=doc.exists?doc.data():null;if(d&&JSON.stringify(d.documentos||{})!==JSON.stringify(alunoLogado.documentos||{})){alunoLogado.documentos=d.documentos||{};guardarSessaoPortal(alunoLogado);renderizarDocumentosObrigatorios();verificarPendenciaDocumentos();}const attendanceSignature=JSON.stringify(d?.attendance||{});if(d&&attendanceSignature!==JSON.stringify(alunoLogado.attendance||{})){alunoLogado.attendance=d.attendance||{};alunoLogado.attendanceFailures=d.attendanceFailures||{};if(window.se7CalendarCourse){renderizarFrequenciaAluno();window.SE7AttendanceRules?.applyPortal(alunoLogado,window.se7CalendarCourse,eventosCalendarioCache);}}const signature=JSON.stringify(d?.grades||{});if(se7LastGradesSignature!==null&&signature!==se7LastGradesSignature)void window.SE7ExamsStudent?.refresh(true);se7LastGradesSignature=signature;if(!d||d.portalBlocked||(d.portalSessionVersion||0)!==(alunoLogado.portalSessionVersion||0)){alert('Seu acesso foi alterado. Entre novamente.');SE7.logout();}},async e=>{if(saidaAlunoEmAndamento||!firebase.auth().currentUser)return;if(e.code==='permission-denied'){
  try{await SE7.api('session');}catch(error){
   if(error.code==='PORTAL_MAINTENANCE'){await mostrarManutencaoAutenticada(await consultarManutencaoPortal());return;}
   if(bloqueioParceiro(error)){await mostrarBloqueioParceiro();return;}
  }
  alert('Sessão sem acesso. Entre novamente.');SE7.logout();
  }else console.warn(e.message);});
- const timer=partnerId?setInterval(async()=>{
-  if(saidaAlunoEmAndamento||!alunoLogado||document.visibilityState==='hidden')return;
-  try{await SE7.api('session');}catch(error){if(bloqueioParceiro(error))await mostrarBloqueioParceiro();}
- },30000):null;
- cancelarControlePortal=()=>{stop();clearInterval(timer);};
+ let checking=false;
+ async function verificarControlePortal(){
+  if(checking||saidaAlunoEmAndamento||alunoLogado?.id!==id||document.hidden)return;
+  checking=true;
+  try{
+   const maintenance=partnerId?null:await consultarManutencaoPortal();
+   if(alunoLogado?.id!==id||!partnerId&&maintenance.scope==='off')return;
+   try{await SE7.api('session');}catch(error){
+    if(alunoLogado?.id!==id)return;
+    if(error.code==='PORTAL_MAINTENANCE')await mostrarManutencaoAutenticada(maintenance||await consultarManutencaoPortal());
+    else if(bloqueioParceiro(error))await mostrarBloqueioParceiro();
+   }
+  }finally{checking=false;}
+ }
+ const timer=setInterval(verificarControlePortal,30000);
+ document.addEventListener('visibilitychange',verificarControlePortal);
+ cancelarControlePortal=()=>{
+  stop();clearInterval(timer);document.removeEventListener('visibilitychange',verificarControlePortal);
+ };
 }
 let abaPortalAtual = null;
 function guardarSessaoPortal(aluno) {
