@@ -341,7 +341,7 @@ html:not(.se7-natal) .se7-natal-brand{display:contents}
 #mat-partner-payment .mat-payment-prompt {margin:8px 0 0;font-size:13px;color:#b8cee3;}
 #mat-partner-payment button {margin-top:8px;min-height:44px;}
 </style>
-<script defer src="/assets/se7-notices.js"></script>
+<script defer src="/assets/se7-notices.js?v=nota-tecnico"></script>
 <link rel="icon" type="image/svg+xml" href="/assets/se7-brand-icon.svg">
 <link rel="stylesheet" href="/assets/se7-brand.css">
 <script defer src="/assets/se7-brand.js"></script>
@@ -380,7 +380,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
     window.setInterval(updateStudentChristmasTheme,60000);
 })();
 </script>
-<link rel="stylesheet" href="/assets/se7-student-home.css?v=icones-perfil-tecnico">
+<link rel="stylesheet" href="/assets/se7-student-home.css?v=nota-tecnico">
 </head>
 <body class="se7-suite bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans antialiased h-screen overflow-hidden flex flex-col transition-colors duration-200">
 <div id="se7-welcome" hidden role="status" aria-live="polite" aria-atomic="true">
@@ -443,6 +443,21 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
         <p id="se7-class-whatsapp-name" hidden></p>
         <p id="se7-class-whatsapp-status" role="status"></p>
         <a id="se7-class-whatsapp-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Entrar no grupo do WhatsApp <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+    </dialog>
+
+    <dialog id="se7-technical-release" data-release="portal-tecnico-2026-12" aria-labelledby="se7-technical-release-title">
+        <header class="se7-technical-release-heading">
+            <img src="/assets/se7-brand-symbol.svg" alt="SE7" width="44" height="27">
+            <h2 id="se7-technical-release-title">Novidades no Portal do Técnico</h2>
+        </header>
+        <ul>
+            <li><strong>Menu lateral</strong> com Calendário e Atualização documental.</li>
+            <li><strong>Meus dados</strong> separados em pessoais e acadêmicos.</li>
+            <li><strong>Foto do perfil</strong> que você pode adicionar ou trocar.</li>
+            <li><strong>WhatsApp da turma</strong> no menu, quando o grupo estiver disponível.</li>
+            <li><strong>Carteirinha e Apostilas</strong> em Acesso rápido. A carteirinha tem QR Code para registrar presença.</li>
+        </ul>
+        <button type="button" id="se7-technical-release-close">Fechar</button>
     </dialog>
 
     <div id="welcome-screen" class="app-screen student-login screen-transition">
@@ -2388,6 +2403,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
             versaoAberturaCarteirinha++;
             pararQRCodeCarteirinha();
             document.getElementById('modal-carteirinha').style.display='none';
+            window.SE7TechnicalRelease?.offer();
         }
 
         async function executarRedefinicaoSenha() {if(window.SE7AdminPortal?.active){alert('A senha do aluno deve ser administrada pelo Matriz.');return;}if(window.SE7Preview?.active){alert('Modo de visualização: alterações e envios desativados.');return;}
@@ -2747,6 +2763,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                         adaptarPainelPorModalidadeCurso(curso);
                         configurarInicioTecnico(!technicalNotes.hidden && !legadoAtivo(), curso);
                         document.getElementById('main-app').style.visibility='visible';
+                        window.SE7TechnicalRelease?.offer();
                         renderizarDocumentosObrigatorios();
                         void verificarTodasPendencias().catch(e=>console.warn('Consulta de pendências pendente:',e));
 
@@ -3562,6 +3579,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
 <script type="module" src="/assets/se7-class-format.js?v=calendar-schedule-1"></script>
 <script src="/assets/se7-busy.js?v=feedback-3"></script>
 <script src="/assets/se7-eja-avatar.js?v=icones-perfil-tecnico"></script>
+<script src="/assets/se7-student-technical-release.js"></script>
 <script src="/assets/se7-ambient.js?v=rolagem-mobile"></script>
 <script>
 (()=>{const sections=[...document.querySelectorAll('.student-finance-sections > details')];for(const section of sections)section.addEventListener('toggle',()=>{if(section.open)for(const other of sections)if(other!==section)other.open=false;});})();

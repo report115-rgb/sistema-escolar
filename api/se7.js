@@ -49,6 +49,7 @@ import {issuePayrollReport,verifyPayrollReport} from '../server/payroll-report.m
 import {dispatchPayment} from '../server/payroll-payments.mjs';
 import {dispatchReceipt} from '../server/payroll-receipt.mjs';
 import {saveStudentAvatar} from '../server/student-avatar.mjs';
+import {studentTechnicalRelease} from '../server/student-technical-release.mjs';
 import {readProfile,saveProfile,staffProfile} from '../server/user-profile.mjs';
 import * as eja from '../server/eja-workflow.mjs';
 import {isEja,isSingleExam} from '../server/eja-policy.mjs';
@@ -297,6 +298,7 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
  if(['payroll-save','payroll-reverse'].includes(action))return dispatchPayment(db,b,u);
  if(action.startsWith('payroll-receipt-'))return dispatchReceipt(db,b,u);
  if(action==='student-avatar-save')return saveStudentAvatar(db,b,u);
+ if(action==='student-technical-release')return studentTechnicalRelease(db,b,u);
  if(action==='eja-single-class-reconcile'){
   if(u.role!=='master')fail(403,'Acesso restrito ao master.');
   return reconcileSingleExamClass(db,b.studentId);

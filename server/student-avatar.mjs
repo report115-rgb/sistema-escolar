@@ -9,7 +9,7 @@ export function eligibleEjaAvatar(course) {
     );
 }
 
-function eligibleTechnicalAvatar(course) {
+export function eligibleTechnicalAvatar(course) {
     return !['prova-unica', 'modular'].includes(course?.ejaMode) &&
         !eligibleEjaAvatar(course) && !/eja|supletivo/i.test(course?.name || '') &&
         !/^eja$/i.test(String(course?.sigla || '').trim()) &&
