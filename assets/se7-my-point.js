@@ -1,0 +1,276 @@
+(() => {
+ const get = id => document.getElementById(id);
+ const labels = {entrada:'Entrada', saida_intervalo:'Saída para intervalo', retorno:'Retorno do intervalo', saida:'Saída'};
+ const locationLabels = {inside:'Dentro da área informada', outside:'Fora da área informada', uncertain:'Localização imprecisa', unavailable:'GPS indisponível', unconfigured:'Área do polo sem configuração'};
+ const format = new Intl.DateTimeFormat('pt-BR', {dateStyle:'short', timeStyle:'medium', timeZone:'America/Fortaleza'});
+ const dateKey = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Fortaleza'});
+ const clock = new Intl.DateTimeFormat('pt-BR',{timeStyle:'medium',timeZone:'America/Fortaleza'});
+ const dialog = get('my-point-dialog');
+ if (!dialog) return;
+ const button = get('my-point-open');
+ const submit = get('my-point-submit');
+ const kindDisplay = get('my-point-kind');
+ const gpsButton = get('my-point-gps');
+ const confirmStatus = get('my-point-confirm-status');
+ let location, expirationTimer, saving = false;
+ let requestId, nextKind, historyVersion = 0, viewVersion = 0, previewUid;
+
+ function render(list, marks) {
+  list.replaceChildren();
+  if (!marks.length) {
+   const empty = document.createElement('li');
+   empty.textContent = 'Nenhuma marcação registrada.';
+   list.append(empty);
+   return;
+  }
+  for (const [day,dayMarks] of groupMarks(marks)) {
+   const entry = document.createElement('li');
+   entry.className = 'se7-point-day';
+   const date = document.createElement('time');
+   date.className = 'se7-point-day-date';
+   date.dateTime = day;
+   date.textContent = displayDay(day);
+   const events = document.createElement('ol');
+   events.className = 'se7-point-day-events';
+   for (const mark of dayMarks) {
+    events.append(renderMark(mark));
+   }
+   const total = document.createElement('p');
+   total.className = 'se7-point-day-total';
+   total.textContent = 'Carga horária do dia · ' + workedTime(dayMarks);
+   entry.append(date,events,total);
+   list.append(entry);
+  }
+ }
+ const displayDay = day => day.split('-').reverse().join('/');
+ function groupMarks(marks) {
+  const days = new Map();
+  for (const mark of marks) {
+   const day = mark.date || dateKey.format(new Date(mark.at));
+   if (!days.has(day)) days.set(day,[]);
+   days.get(day).push(mark);
+  }
+  return [...days.entries()].sort(([a],[b])=>b.localeCompare(a))
+   .map(([day,entries])=>[day,entries.sort((a,b)=>Date.parse(a.at)-Date.parse(b.at))]);
+ }
+
+ function workedTime(marks) {
+  let startedAt = null, expected = 'entrada', elapsed = 0;
+  for (const {kind,at} of marks) {
+   const instant = Date.parse(at);
+   if (!Number.isFinite(instant)) return 'Pendente';
+   if (kind === expected && (kind === 'entrada' || kind === 'retorno')) {
+    startedAt = instant;
+    expected = 'encerrar';
+   } else if (expected === 'encerrar' && (kind === 'saida_intervalo' || kind === 'saida') && instant >= startedAt) {
+    elapsed += instant - startedAt;
+    expected = kind === 'saida' ? 'concluído' : 'retorno';
+   } else return 'Pendente';
+  }
+  if (expected !== 'concluído') return 'Pendente';
+  const minutes = Math.floor(elapsed / 60000);
+  return Math.floor(minutes / 60)+'h '+String(minutes % 60).padStart(2,'0')+'min';
+ }
+
+ async function downloadHistory(data,name) {
+  const {createWriter}=await import('/assets/se7-document-design.js');
+  const writer=await createWriter(globalInstitutionData,{label:'REGISTRO DE PONTO'});
+  writer.heading('Histórico de marcações');
+  writer.fields([['Colaborador',name],['Polo do vínculo',data.poloName]]);
+  const kinds=Object.keys(labels);
+  const headings=['Data','Entrada','Saída para intervalo','Retorno do intervalo','Saída','Carga horária'];
+  const values=groupMarks(data.marks).map(([day,marks])=>[displayDay(day),
+   ...kinds.map(kind=>marks.filter(mark=>mark.kind===kind).map(mark=>clock.format(new Date(mark.at))).join(' / ')||'—'),workedTime(marks)
+  ]);
+  writer.table(headings,values,[76,66,108,110,65,98]);
+  const url=URL.createObjectURL(await writer.finish());
+  const link=document.createElement('a');
+  link.href=url;link.download='historico-ponto-SE7.pdf';link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+ }
+
+ function renderMark(mark) {
+   const row = document.createElement('li');
+   const title = document.createElement('strong');
+   title.textContent = labels[mark.kind];
+   const time = document.createElement('time');
+   time.dateTime = mark.at;
+   time.textContent = clock.format(new Date(mark.at));
+   const event = document.createElement('div');
+   event.className = 'se7-point-mark-event';
+   event.append(title,time);
+   const context = document.createElement('div');
+   context.className = 'se7-point-mark-context';
+   if (mark.poloName) {
+    const polo = document.createElement('small');
+    polo.textContent = mark.poloName;
+    context.append(polo);
+   }
+   if (locationLabels[mark.location]) {
+    const badge = document.createElement('span');
+    badge.className = 'se7-point-badge';
+    badge.dataset.location = mark.location;
+    badge.textContent = mark.gpsException ? 'GPS impreciso · liberação automática' : locationLabels[mark.location];
+    context.append(badge);
+   }
+   row.append(event,context);
+   return row;
+ }
+ async function open({targetUid, confirmation = ''} = {}) {
+  const version = ++viewVersion;
+  previewUid = targetUid;
+  const status = get('my-point-status');
+  const schedule = get('my-point-schedule');
+  const mode = get('my-point-mode');
+  const next = get('my-point-next');
+  const polo = get('my-point-polo');
+  get('my-point-preview').hidden = !targetUid;
+  button.hidden = !!targetUid;
+  mode.hidden = true;
+  polo.textContent = '';
+  next.textContent = '—';
+  button.disabled = true;
+  status.textContent = 'Carregando marcações…';
+  schedule.textContent = '—';
+  get('my-point-history').replaceChildren();
+  try {
+   const data = targetUid ? await SE7.api('employee-point-preview', {targetUid}) : await SE7.api('employee-point-mine', {});
+   if (version !== viewVersion) return;
+   polo.textContent = data.poloName;
+   mode.textContent = {special:'Escala especial',recess:'Recesso'}[data.scheduleKind] || '';
+   mode.hidden = !mode.textContent;
+   schedule.textContent = data.periods.length
+    ? data.periods.map(period=>period.start+'–'+period.end).join(' / ')
+    : 'Sem horário previsto';
+   render(get('my-point-history'), data.marks);
+   nextKind = data.nextKind;
+   next.textContent = data.ready ? labels[nextKind] || 'Jornada encerrada' : 'Indisponível';
+   button.disabled = !data.ready || !nextKind || !!targetUid;
+   status.textContent = data.ready ? confirmation : 'O vínculo ainda não está pronto. Confira a data de início, o polo e a jornada.';
+  } catch (error) { if (version === viewVersion) status.textContent = error.message; }
+ }
+ function clearLocation() {
+  clearTimeout(expirationTimer);
+  location = null;
+  submit.disabled = true;
+ }
+ button.onclick = () => {
+  kindDisplay.textContent = labels[nextKind] || 'Jornada encerrada';
+  requestId = crypto.randomUUID();
+  clearLocation();
+  gpsButton.disabled = !!previewUid;
+  confirmStatus.textContent = 'Ative o GPS e permita a localização precisa para registrar o ponto.';
+  dialog.showModal();
+ };
+ gpsButton.onclick = async () => {
+  clearLocation();
+  const currentRequest = requestId;
+  gpsButton.disabled = true;
+  confirmStatus.textContent = 'Consultando a localização do celular…';
+  try {
+   let reading;
+   if (/\bSE7MeuPonto\/1\b/.test(navigator.userAgent)) {
+    reading = JSON.parse(window.prompt('SE7_POINT_GPS_V1') || 'null');
+   } else if (navigator.geolocation) {
+    reading = await new Promise((resolve,reject) => navigator.geolocation.getCurrentPosition(
+     ({coords,timestamp}) => resolve({latitude:coords.latitude,longitude:coords.longitude,accuracy:coords.accuracy,capturedAt:timestamp}),
+     reject,{enableHighAccuracy:true,maximumAge:0,timeout:12000}
+    ));
+   }
+   if (currentRequest !== requestId || !dialog.open) return;
+   const age = Date.now() - reading?.capturedAt;
+   if (!Number.isFinite(reading?.latitude) || !Number.isFinite(reading?.longitude) ||
+       !Number.isFinite(reading?.accuracy) || reading.accuracy < 1 || reading.accuracy > 100 ||
+       !Number.isFinite(age) || age < -5000 || age >= 20000)
+    throw Error('Localização indisponível ou imprecisa.');
+   let validation;
+   try {
+    validation = await SE7.api('employee-point-location-check', {location:reading,requestId:currentRequest});
+   } catch (error) {
+    if (currentRequest === requestId && dialog.open) confirmStatus.textContent = error.message;
+    return;
+   }
+   if (currentRequest !== requestId || !dialog.open) return;
+   if (validation.status === 'uncertain') {
+    confirmStatus.textContent = 'GPS ativo, mas a posição ainda é imprecisa para validar o polo. Precisão do celular: ' +
+     Math.ceil(reading.accuracy) + ' m. Raio do polo: ' + validation.radius +
+     ' m. ' + (validation.eligible ? 'Toque em Ativar GPS novamente para confirmar sua posição no polo.' : 'Aproxime-se do ponto de referência do polo e tente novamente.');
+    return;
+   }
+   if (validation.status !== 'inside') {
+    confirmStatus.textContent = validation.message;
+    return;
+   }
+   const remaining = 20000 - (Date.now() - reading.capturedAt);
+   if (remaining <= 0) {
+    confirmStatus.textContent = 'A localização expirou. Toque em Ativar GPS para obter uma nova posição.';
+    return;
+   }
+   location = reading;
+   submit.disabled = false;
+   confirmStatus.textContent = validation.released ? 'Marcação liberada após a segunda leitura dentro do raio. Confirme para registrar.' : 'Localização validada no polo. Confirme a marcação.';
+   expirationTimer = setTimeout(()=>{
+    clearLocation();
+    confirmStatus.textContent = 'A localização expirou. Toque em Ativar GPS para obter uma nova posição.';
+   },remaining);
+  } catch {
+   if (currentRequest === requestId && dialog.open) {
+    confirmStatus.textContent = 'O ponto continua bloqueado. Ative o GPS nas configurações do celular, permita a localização precisa para este site ou app e tente novamente.';
+   }
+  } finally {
+   if (currentRequest === requestId && dialog.open) gpsButton.disabled = false;
+  }
+ };
+ get('my-point-cancel').onclick = () => { if (!saving) dialog.close(); };
+ dialog.addEventListener('cancel',event=>{if(saving)event.preventDefault();});
+ dialog.addEventListener('close',clearLocation);
+ get('my-point-form').onsubmit = async event => {
+  event.preventDefault();
+  if (submit.disabled || previewUid || saving || !location) return;
+  if (Date.now()-location.capturedAt >= 20000) {
+   clearLocation();
+   confirmStatus.textContent = 'A localização expirou. Toque em Ativar GPS para obter uma nova posição.';
+   return;
+  }
+  const reading=location;
+  clearLocation();
+  saving=true;
+  gpsButton.disabled=true;
+  confirmStatus.textContent = 'Validando a área do polo e registrando…';
+  try {
+   const {mark} = await SE7.api('employee-point-punch', {kind:nextKind,requestId,location:reading});
+   dialog.close();
+   await open({confirmation:labels[mark.kind] + ' registrada em ' + format.format(new Date(mark.at)) + '.'});
+  } catch (error) { confirmStatus.textContent = error.message; }
+  finally { saving=false;gpsButton.disabled=false; }
+ };
+ const manager = get('employee-point-history-dialog');
+ get('employee-point-history-close').onclick = () => manager.close();
+ async function history(employeeId, name) {
+  const version = ++historyVersion;
+  const status = get('employee-point-history-status');
+  const list = get('employee-point-history-list');
+  const pdf = get('employee-point-history-pdf');
+  pdf.disabled=true;
+  pdf.onclick=null;
+  get('employee-point-history-title').textContent = 'Marcações de ' + name;
+  status.textContent = 'Carregando marcações…';
+  list.replaceChildren();
+  manager.showModal();
+  try {
+   const data = await SE7.api('employee-point-history', {employeeId});
+   if (version !== historyVersion) return;
+   render(list, data.marks);
+   status.textContent = '';
+   pdf.disabled=!data.marks.length;
+   pdf.onclick=async()=>{
+    pdf.disabled=true;
+    status.textContent='Gerando PDF…';
+    try{await downloadHistory(data,name);if(version===historyVersion)status.textContent='';}
+    catch(error){if(version===historyVersion)status.textContent=error.message;}
+    finally{if(version===historyVersion)pdf.disabled=false;}
+   };
+  } catch (error) { if (version === historyVersion) status.textContent = error.message; }
+ }
+ window.SE7MyPoint = {open, history};
+})();

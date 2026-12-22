@@ -1,0 +1,31 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {saveCollaborator} from '../server/collaborators.mjs';import {financeFixture,masterUser as u} from './finance-fixture.mjs';
+const payload={requestId:'a'.repeat(32),fullname:'Novo Colaborador',cargo:'Professor',formation:'Enfermagem',council:'COREN 123',courseId:'c',pin:'COLAB-900',poloIds:['p','q']};
+test('professor mantém curso/conselho e vários polos; sem horários de secretaria',async()=>{const db=financeFixture();const r=await saveCollaborator(db,payload,u);const t=db.data.get('teachers/'+r.id);assert.deepEqual(t.poloIds,['p','q']);assert.equal(t.courseId,'c');assert.equal(t.council,'COREN 123');assert.equal(t.horarios,null);await saveCollaborator(db,payload,u);assert.equal([...db.data.keys()].filter(k=>k.startsWith('teachers/')).length,5);});
+test('secretaria e limpeza só têm um polo; horários só para secretaria',async()=>{const db=financeFixture(),hours={entrada1:'08:00',saida1:'12:00',entrada2:'14:00',saida2:'18:00'};await assert.rejects(saveCollaborator(db,{...payload,cargo:'Secretaria',horarios:hours},u),/exatamente um polo/);await saveCollaborator(db,{...payload,cargo:'Secretaria',poloIds:['p'],horarios:hours},u);const t=db.data.get('teachers/'+payload.requestId);assert.equal(t.courseId,'');assert.equal(t.council,'');assert.deepEqual(t.horarios,hours);const db2=financeFixture();await saveCollaborator(db2,{...payload,cargo:'Limpeza',poloIds:['p'],horarios:hours},u);assert.equal(db2.data.get('teachers/'+payload.requestId).horarios,null);});
+test('coordenação e financeiro abrangem a rede sem curso, conselho ou polo',async()=>{for(const cargo of ['Coordenação','Financeiro']){const db=financeFixture();await saveCollaborator(db,{...payload,cargo,poloIds:[]},u);const t=db.data.get('teachers/'+payload.requestId);assert.equal(t.scope,'network');assert.deepEqual(t.poloIds,[]);assert.equal(t.courseId,'');assert.equal(t.council,'');assert.equal(t.horarios,null);}});
+test('edição preserva foto e sincroniza polos do acesso vinculado',async()=>{const db=financeFixture();db.data.get('teachers/t1').pin='COLAB-001';db.data.get('teachers/t1').profilePhoto='foto-existente';db.data.set('se7Staff/auth1',{perfil:'professor',teacherId:'t1',disabled:false,poloIds:['p']});await saveCollaborator(db,{...payload,id:'t1',pin:'COLAB-001',poloIds:['q']},u);assert.equal(db.data.get('teachers/t1').profilePhoto,'foto-existente');assert.deepEqual(db.data.get('se7Staff/auth1').poloIds,['q']);await assert.rejects(saveCollaborator(db,payload,{role:'financeiro'}),e=>e.status===403);});
+
+test('somente coordenação vincula perfil docente, com remuneração e acesso independentes',async()=>{
+ const db=financeFixture();
+ const source='coordenador', staffKey='se7Staff/coord-login';
+ const salary={kind:'salary',amountCents:180000,from:'2026-11',dueDay:10};
+ const coordinator={fullname:'Coordenação SE7',cargo:'Coordenação técnica',roles:['Coordenação técnica'],courseId:'c',pin:'COORD-1',cpf:'52998224725',contactEmail:'coord@example.test',active:true,compensationHistory:[salary]};
+ const staff={perfil:'secretaria',teacherId:source,disabled:false,poloIds:['p'],accessAuthorized:true};
+ db.data.set('teachers/'+source,coordinator);
+ db.data.set(staffKey,staff);
+ const link={...payload,linkedCoordinatorId:source,cpf:coordinator.cpf,compensation:{amountCents:3500,from:'2026-11',dueDay:10}};
+ await assert.rejects(saveCollaborator(db,{...link,contactEmail:coordinator.contactEmail},u),/acesso cadastrado|colaborador com este e-mail/);
+ const created=await saveCollaborator(db,link,u),record=db.data.get('teachers/'+created.id);
+ assert.equal(record.linkedCoordinatorId,source);
+ assert.equal(record.fullname,coordinator.fullname);
+ assert.equal(record.cpf,'');
+ assert.equal(record.compensationHistory[0].kind,'hourly');
+ assert.equal(db.data.get('teachers/'+source).teachingProfileId,created.id);
+ assert.deepEqual(db.data.get('teachers/'+source).compensationHistory,[salary]);
+ assert.deepEqual(db.data.get(staffKey),staff);
+ assert.equal((await saveCollaborator(db,link,u)).id,created.id);
+ await assert.rejects(saveCollaborator(db,{...link,requestId:'b'.repeat(32),pin:'COLAB-901'},u),/já possui um cadastro docente/);
+ await assert.rejects(saveCollaborator(db,{...link,linkedCoordinatorId:'t1'},u),/coordenador técnico ou acadêmico/);
+ await saveCollaborator(db,{id:source,cargo:'Coordenação técnica',courseId:'c',pin:'COORD-1',fullname:'Nome atualizado',cpf:coordinator.cpf,contactEmail:coordinator.contactEmail},u);
+ assert.equal(db.data.get('teachers/'+created.id).fullname,'Nome atualizado');
+});
