@@ -25,21 +25,21 @@ export async function publicMaintenance(db) {
 
 export async function assertStudentMaintenance(db, studentId, student, now = Date.now()) {
     if (student.partnerId) return;
-    const {scope, exceptionId, state} = await readMaintenance(db, now);
+    const {scope, exceptionId, state, endsAtMs} = await readMaintenance(db, now);
     if (state !== 'active' || exceptionId === studentId) return;
-    if (scope !== 'all') {
-        const course = student.courseId
-            ? (await db.collection('courses').doc(student.courseId).get()).data() || {}
-            : {};
-        const eja = ['prova-unica', 'modular'].includes(course.ejaMode)
-            || /^\s*(eja|supletivo)\s*$/i.test(course.nivel || '')
-            || /^\s*eja\s*$/i.test(course.sigla || '')
-            || /eja|supletivo/i.test(course.name || '');
-        const technical = !eja && (/t[eé]cnico/i.test(course.nivel || '')
-            || /\bt[eé]cnic[oa]\b/i.test(course.name || ''));
-        if (scope === 'eja' ? !eja : !technical) return;
-    }
-    throw error(403, 'Portal do aluno em manutenção. Tente novamente mais tarde.', 'PORTAL_MAINTENANCE');
+    const course = student.courseId
+        ? (await db.collection('courses').doc(student.courseId).get()).data() || {}
+        : {};
+    const eja = ['prova-unica', 'modular'].includes(course.ejaMode)
+        || /^\s*(eja|supletivo)\s*$/i.test(course.nivel || '')
+        || /^\s*eja\s*$/i.test(course.sigla || '')
+        || /eja|supletivo/i.test(course.name || '');
+    const technical = !eja && (/t[eé]cnico/i.test(course.nivel || '')
+        || /\bt[eé]cnic[oa]\b/i.test(course.name || ''));
+    if (scope === 'eja' && !eja || scope === 'technical' && !technical) return;
+    throw Object.assign(error(403, 'Portal do aluno em manutenção. Tente novamente mais tarde.', 'PORTAL_MAINTENANCE'), {
+        maintenance: {scope, endsAtMs, audience: technical ? 'technical' : eja ? 'eja' : 'other'}
+    });
 }
 
 export async function saveMaintenance(db, {

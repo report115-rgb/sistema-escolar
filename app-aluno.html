@@ -35,7 +35,7 @@
     <script src="/assets/vendor/firebase-app-compat.js"></script>
     <script src="/assets/vendor/firebase-firestore-compat.js"></script>
 <script src="/assets/vendor/firebase-auth-compat.js"></script>
-<script src="/assets/se7-grade-format.js?v=20261219"></script><script type="module" src="/assets/se7-student-address.js?v=20261219"></script><script src="/assets/se7-auth.js?v=portal-manutencao-2"></script>
+<script src="/assets/se7-grade-format.js?v=20261219"></script><script type="module" src="/assets/se7-student-address.js?v=20261219"></script><script src="/assets/se7-auth.js?v=retorno-manutencao"></script>
 <script src="/assets/se7-drive-upload.js?v=1"></script>
 <script src="/assets/se7-portal-admin.js?v=portal-negociacao-6"></script>
 <script src="/assets/se7-portal-preview.js"></script>
@@ -380,7 +380,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
     window.setInterval(updateStudentChristmasTheme,60000);
 })();
 </script>
-<link rel="stylesheet" href="/assets/se7-student-home.css?v=nota-tecnico">
+<link rel="stylesheet" href="/assets/se7-student-home.css?v=retorno-manutencao">
 </head>
 <body class="se7-suite bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans antialiased h-screen overflow-hidden flex flex-col transition-colors duration-200">
 <div id="se7-welcome" hidden role="status" aria-live="polite" aria-atomic="true">
@@ -425,6 +425,10 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
                             <time id="se7-maintenance-return-time" hidden></time>
                             <strong id="se7-maintenance-return-unset" hidden>Sem horário definido</strong>
                         </div>
+                    </div>
+                    <div id="se7-maintenance-recheck" hidden>
+                        <p id="se7-maintenance-recheck-status" role="status"></p>
+                        <button type="button" id="se7-maintenance-recheck-button">Verificar agora</button>
                     </div>
                     <div class="se7-maintenance-actions">
                         <button type="button" onclick="sairDoAvisoManutencao()">Voltar às opções do portal</button>
@@ -1383,7 +1387,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
             if (!authProfile) sessionStorage.removeItem('aluno_app_logado');
             if (denied?.code === 'PORTAL_MAINTENANCE') {
                 if (parametrosMatricula.get('matricula') === 'eja') irParaTelaMatriculaSuave();
-                else await mostrarManutencaoAutenticada(await consultarManutencaoPortal());
+                else await mostrarManutencaoAutenticada(denied.maintenance || await consultarManutencaoPortal());
                 return;
             }
             if (bloqueioParceiro(denied)) {
@@ -2073,10 +2077,13 @@ async function consultarManutencaoPortal() {
         return {scope:'off'};
     }
 }
-function mostrarAvisoManutencao({endsAtMs}) {
-    const dialog = document.getElementById('se7-student-maintenance');
-    document.getElementById('se7-maintenance-message').textContent =
-        'Olá! Estamos atualizando o visual do Portal do Aluno para tornar sua experiência mais agradável. Voltaremos em breve!';
+const avisoManutencaoAluno = document.getElementById('se7-student-maintenance');
+const retornoManutencaoAluno = document.getElementById('se7-maintenance-recheck');
+const statusRetornoManutencao = document.getElementById('se7-maintenance-recheck-status');
+const botaoRetornoManutencao = document.getElementById('se7-maintenance-recheck-button');
+let esperaManutencaoAluno = null;
+
+function atualizarPrevisaoManutencao(endsAtMs) {
     const retorno = document.getElementById('se7-maintenance-return-time');
     const temPrevisao = Number.isFinite(endsAtMs);
     retorno.hidden = !temPrevisao;
@@ -2091,16 +2098,87 @@ function mostrarAvisoManutencao({endsAtMs}) {
         retorno.removeAttribute('datetime');
         retorno.textContent = '';
     }
-    if (!dialog.open) dialog.showModal();
 }
+
+function cancelarEsperaManutencaoAluno() {
+    if (!esperaManutencaoAluno) return;
+    clearInterval(esperaManutencaoAluno.timer);
+    esperaManutencaoAluno.login = null;
+    esperaManutencaoAluno = null;
+}
+
+async function verificarRetornoManutencaoAluno() {
+    const espera = esperaManutencaoAluno;
+    if (!espera || espera.checking || !avisoManutencaoAluno.open || saidaAlunoEmAndamento) return;
+    espera.checking = true;
+    botaoRetornoManutencao.disabled = true;
+    try {
+        const maintenance = await SE7.api('student-maintenance-status', {}, false);
+        if (espera !== esperaManutencaoAluno || !avisoManutencaoAluno.open) return;
+        if (!['off', 'eja'].includes(maintenance.scope)) {
+            atualizarPrevisaoManutencao(maintenance.endsAtMs);
+            statusRetornoManutencao.textContent = espera.mensagem;
+            return;
+        }
+
+        const login = espera.login;
+        cancelarEsperaManutencaoAluno();
+        avisoManutencaoAluno.close();
+        document.getElementById('welcome-screen').style.display = 'none';
+        document.getElementById('login-screen').style.display = 'flex';
+        if (login) void fazerLoginAluno(login);
+        else document.getElementById('login-cpf').focus();
+    } catch {
+        if (espera === esperaManutencaoAluno)
+            statusRetornoManutencao.textContent = 'Não foi possível verificar agora. Tentaremos novamente.';
+    } finally {
+        espera.checking = false;
+        if (espera === esperaManutencaoAluno) botaoRetornoManutencao.disabled = false;
+    }
+}
+
+function mostrarAvisoManutencao(maintenance, login = null) {
+    document.getElementById('se7-maintenance-message').textContent =
+        'Olá! Estamos atualizando o visual do Portal do Aluno para tornar sua experiência mais agradável. Voltaremos em breve!';
+    atualizarPrevisaoManutencao(maintenance.endsAtMs);
+    cancelarEsperaManutencaoAluno();
+    const tecnico = (maintenance.audience || maintenance.scope) === 'technical';
+    retornoManutencaoAluno.hidden = !tecnico;
+    if (tecnico) {
+        const mensagem = login
+            ? 'A cada 5 segundos, verificamos se o portal voltou para concluir sua entrada.'
+            : 'A cada 5 segundos, verificamos se o portal voltou para abrir a tela de login.';
+        statusRetornoManutencao.textContent = mensagem;
+        botaoRetornoManutencao.disabled = false;
+        esperaManutencaoAluno = {login, mensagem, checking: false, timer: setInterval(verificarRetornoManutencaoAluno, 5000)};
+    }
+    if (!avisoManutencaoAluno.open) avisoManutencaoAluno.showModal();
+}
+
+botaoRetornoManutencao.addEventListener('click', verificarRetornoManutencaoAluno);
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) void verificarRetornoManutencaoAluno();
+});
+window.addEventListener('online', verificarRetornoManutencaoAluno);
+window.addEventListener('pagehide', () => {
+    if (!esperaManutencaoAluno) return;
+    esperaManutencaoAluno.login = null;
+    esperaManutencaoAluno.mensagem = 'A cada 5 segundos, verificamos se o portal voltou para abrir a tela de login.';
+    statusRetornoManutencao.textContent = esperaManutencaoAluno.mensagem;
+});
+window.addEventListener('pageshow', verificarRetornoManutencaoAluno);
+avisoManutencaoAluno.addEventListener('close', () => {
+    if (!avisoManutencaoAluno.open) cancelarEsperaManutencaoAluno();
+});
 function sairDoAvisoManutencao() {
-    document.getElementById('se7-student-maintenance').close();
+    cancelarEsperaManutencaoAluno();
+    avisoManutencaoAluno.close();
     document.getElementById('login-screen').style.display = 'none';
     const opcoes = document.getElementById('welcome-screen');
     opcoes.style.display = 'flex';
     opcoes.querySelector('button')?.focus();
 }
-async function mostrarManutencaoAutenticada(maintenance) {
+async function mostrarManutencaoAutenticada(maintenance, login = null) {
     if (saidaAlunoEmAndamento) return;
     saidaAlunoEmAndamento = true;
     definirNavegacaoTecnica(false);
@@ -2114,7 +2192,7 @@ async function mostrarManutencaoAutenticada(maintenance) {
     }
     document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
     document.getElementById('login-pass').value = '';
-    mostrarAvisoManutencao(maintenance);
+    mostrarAvisoManutencao(maintenance, login);
     try {
         const user = firebase.auth().currentUser;
         if ((await user?.getIdTokenResult())?.claims.studentId && firebase.auth().currentUser === user) {
@@ -2145,7 +2223,7 @@ async function mostrarBloqueioParceiro(){
 }
 let se7LastGradesSignature=null;function acompanharControlePortal(){if(window.SE7Preview?.active||window.SE7AdminPortal?.active)return;if(cancelarControlePortal)cancelarControlePortal();if(!alunoLogado?.id||alunoLogado.portalMustChangePassword)return;const {id,partnerId}=alunoLogado;const stop=db.collection('students').doc(id).onSnapshot(doc=>{if(saidaAlunoEmAndamento||!alunoLogado||doc.metadata.hasPendingWrites||doc.metadata.fromCache)return;const d=doc.exists?doc.data():null;if(d&&JSON.stringify(d.documentos||{})!==JSON.stringify(alunoLogado.documentos||{})){alunoLogado.documentos=d.documentos||{};guardarSessaoPortal(alunoLogado);renderizarDocumentosObrigatorios();verificarPendenciaDocumentos();}const attendanceSignature=JSON.stringify(d?.attendance||{});if(d&&attendanceSignature!==JSON.stringify(alunoLogado.attendance||{})){alunoLogado.attendance=d.attendance||{};alunoLogado.attendanceFailures=d.attendanceFailures||{};if(window.se7CalendarCourse){renderizarFrequenciaAluno();window.SE7AttendanceRules?.applyPortal(alunoLogado,window.se7CalendarCourse,eventosCalendarioCache);}}const signature=JSON.stringify(d?.grades||{});if(se7LastGradesSignature!==null&&signature!==se7LastGradesSignature)void window.SE7ExamsStudent?.refresh(true);se7LastGradesSignature=signature;if(!d||d.portalBlocked||(d.portalSessionVersion||0)!==(alunoLogado.portalSessionVersion||0)){alert('Seu acesso foi alterado. Entre novamente.');SE7.logout();}},async e=>{if(saidaAlunoEmAndamento||!firebase.auth().currentUser)return;if(e.code==='permission-denied'){
  try{await SE7.api('session');}catch(error){
-  if(error.code==='PORTAL_MAINTENANCE'){await mostrarManutencaoAutenticada(await consultarManutencaoPortal());return;}
+  if(error.code==='PORTAL_MAINTENANCE'){await mostrarManutencaoAutenticada(error.maintenance || await consultarManutencaoPortal());return;}
   if(bloqueioParceiro(error)){await mostrarBloqueioParceiro();return;}
  }
  alert('Sessão sem acesso. Entre novamente.');SE7.logout();
@@ -2159,7 +2237,7 @@ let se7LastGradesSignature=null;function acompanharControlePortal(){if(window.SE
    if(alunoLogado?.id!==id||!partnerId&&maintenance.scope==='off')return;
    try{await SE7.api('session');}catch(error){
     if(alunoLogado?.id!==id)return;
-    if(error.code==='PORTAL_MAINTENANCE')await mostrarManutencaoAutenticada(maintenance||await consultarManutencaoPortal());
+    if(error.code==='PORTAL_MAINTENANCE')await mostrarManutencaoAutenticada(error.maintenance || maintenance || await consultarManutencaoPortal());
     else if(bloqueioParceiro(error))await mostrarBloqueioParceiro();
    }
   }finally{checking=false;}
@@ -2231,9 +2309,9 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
             dialog.showModal();
         }
 
-        async function fazerLoginAluno() {
-            const cpf = document.getElementById('login-cpf').value.replace(/\D/g,'');
-            const pass = document.getElementById('login-pass').value;
+        async function fazerLoginAluno(retomada = null) {
+            const cpf = retomada?.cpf ?? document.getElementById('login-cpf').value.replace(/\D/g,'');
+            const pass = retomada?.password ?? document.getElementById('login-pass').value;
             const btn = document.querySelector('#student-login-form button[type="submit"]');
             if (btn?.disabled) return;
             if (!cpf || !pass) return mostrarAvisoLoginAluno({
@@ -2259,7 +2337,9 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                 finally{portal.style.visibility='visible';}
             } catch (e) {
                 if (boasVindas) await boasVindas;
-                if(e.code==='PORTAL_MAINTENANCE')await mostrarManutencaoAutenticada(await consultarManutencaoPortal());
+                if(e.code==='PORTAL_MAINTENANCE')await mostrarManutencaoAutenticada(
+                    e.maintenance || await consultarManutencaoPortal(), {cpf, password: pass}
+                );
                 else if(bloqueioParceiro(e))await mostrarBloqueioParceiro();
                 else if(!boasVindas&&/^CPF ou senha inv[aá]lidos\.?$/i.test(e.message||'')){
                     mostrarAvisoLoginAluno({title:'Confira seu CPF e sua senha',
