@@ -13,6 +13,9 @@
 
     const editable = () => Boolean(mode && student() && !student().portalMustChangePassword &&
         !window.SE7Preview?.active && !window.SE7AdminPortal?.active);
+    const canPreview = () => mode === 'technical' && Boolean(
+        window.SE7AdminPortal?.active && student()?.id && !student().portalMustChangePassword
+    );
     const currentPhoto = () => {
         const profile = student();
         return (mode === 'eja' && profile?.ejaAvatarPhoto) || profile?.fotoAluno || '';
@@ -42,12 +45,12 @@
         const action = byId('se7-technical-photo-action');
         const actionLabel = byId('se7-technical-photo-label');
         if (!summary || !action || !actionLabel) return;
-        const canEdit = mode === 'technical' && editable();
-        action.hidden = !canEdit;
+        const showPhotoAction = mode === 'technical' && (editable() || canPreview());
+        action.hidden = !showPhotoAction;
         function setPlaceholder() {
             actionLabel.textContent = 'Adicionar foto';
-            summary.setAttribute('aria-label', canEdit ? 'Opções do perfil, adicionar foto' : 'Opções do perfil');
-            if (canEdit) {
+            summary.setAttribute('aria-label', showPhotoAction ? 'Opções do perfil, adicionar foto' : 'Opções do perfil');
+            if (showPhotoAction) {
                 const camera = icon('fa-camera');
                 camera.classList.add('se7-avatar-camera');
                 const caption = element('span', 'Adicionar foto');
@@ -127,7 +130,8 @@
     }
 
     function open() {
-        if (!editable() || dialog) return;
+        const previewOnly = canPreview();
+        if (dialog || (!editable() && !previewOnly)) return;
         const editingMode = mode;
         const studentId = student().id;
         const profileMenu = byId('se7-technical-profile');
@@ -175,9 +179,11 @@
         file.accept = 'image/jpeg,image/png,image/webp';
         label.append(file);
 
-        const text = editingMode === 'technical'
-            ? 'A foto aparece no perfil, na carteirinha e no cadastro da instituição.'
-            : 'A foto aparece no seu perfil do portal.';
+        const text = previewOnly
+            ? 'Prévia pelo Matriz. Para salvar a foto no cadastro, o aluno precisa acessar a própria conta.'
+            : editingMode === 'technical'
+                ? 'A foto aparece no perfil, na carteirinha e no cadastro da instituição.'
+                : 'A foto aparece no seu perfil do portal.';
         const guidance = element('p', text);
         guidance.className = 'se7-photo-guidance';
         const status = element('p');
@@ -213,7 +219,7 @@
                 if (!modal.open) return;
                 showPreview(photo, true);
                 status.textContent = '';
-                save.disabled = false;
+                save.disabled = previewOnly;
             } catch (error) {
                 file.value = '';
                 showPreview(initialPhoto);
@@ -225,7 +231,7 @@
         };
         form.onsubmit = async event => {
             event.preventDefault();
-            if (saving || !photo || !editable() || student()?.id !== studentId) return;
+            if (previewOnly || saving || !photo || !editable() || student()?.id !== studentId) return;
             saving = true;
             save.disabled = close.disabled = file.disabled = true;
             save.textContent = 'Salvando…';
