@@ -61,7 +61,7 @@ async function open(id,key=false){
  try{
   const requestedOwner=technicalStudentId();
   if(!requestedOwner)return;
-  const {result,image,questions}=await SE7.api('exam-result',{id});
+  const {result,image,questions,markedAnswers}=await SE7.api('exam-result',{id});
   if(requestedOwner!==technicalStudentId())return;
   const dialog=node('dialog');
   dialog.className='se7-exam-dialog se7-result-dialog';
@@ -101,7 +101,9 @@ async function open(id,key=false){
   }
   if(rows.childElementCount)disciplines.append(rows);
   else disciplines.append(node('p','Nenhuma nota por disciplina disponível.'));
-  body.append(metadata,disciplines,cardViewer(image));
+  body.append(metadata,disciplines);
+  if(window.SE7ExamAnswers)body.append(SE7ExamAnswers.render(markedAnswers));
+  body.append(cardViewer(image));
   if(key&&questions){
    body.append(node('h4','Gabarito da minha versão'));
    questions.forEach((q,i)=>{

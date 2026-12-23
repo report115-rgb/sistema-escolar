@@ -389,7 +389,7 @@ async function progress(e){
  }
  const body=E('div');body.className='se7-correction-body';
  body.append(summary);
- if(pendingReview.length)body.append(E('p','Revise os cartões registrados antes da conferência obrigatória. Priorize os que apresentam marcações em branco, múltiplas ou duvidosas; leia novamente o cartão físico no corretor para revisar a nota.'));
+ if(pendingReview.length)body.append(E('p','Revise os cartões registrados antes da conferência obrigatória. Priorize os que apresentam marcações em branco, múltiplas ou duvidosas. Abra o cartão salvo para conferir a foto e as respostas registradas.'));
  if(!total)body.append(E('p','Nenhum aluno encontrado nesta turma.'));
  else {
   const list=E('ul');list.className='se7-correction-list';
@@ -399,7 +399,9 @@ async function progress(e){
    const ignored=new Set((record?.annulledQuestions||[]).map(q=>q.index));
    const suspect=(record?.answers||[]).filter((a,i)=>!ignored.has(i)&&a.type!=='single').length;
    const state=E('span',needsReview?(suspect?'Conferir ('+suspect+' marcações)':'Conferir registro anterior'):done?'Conferido':'Pendente');state.className='se7-assessment-badge '+(done&&!needsReview?'is-ready':'is-pending');
-   row.append(E('span',student.name),state);list.append(row);
+   row.append(E('span',student.name),state);
+   if(record)row.append(button('Ver cartão',()=>openCorrectionCard(e.id,record.id)));
+   list.append(row);
   }
   body.append(list);
  }
@@ -407,9 +409,21 @@ async function progress(e){
  footer.append(button('Abrir Corretor de Provas',()=>openCorrector(e.id)));
  dialog.replaceChildren(header,body,footer);
 }
-function openCorrector(examId=''){
+async function openCorrectionCard(examId,resultId){
+ const {result,image,markedAnswers,canReviewSaved}=await SE7.api('exam-result',{id:resultId});
+ const dialog=modal('Cartão-resposta corrigido');
+ dialog.append(E('p',[result.studentName,result.title].filter(Boolean).join(' · ')));
+ if(image){
+  const photo=E('img');photo.src=image;photo.alt='Foto salva do cartão-resposta';
+  photo.className='se7-exam-preview';
+  dialog.append(photo);
+ }
+ if(window.SE7ExamAnswers)dialog.append(SE7ExamAnswers.render(markedAnswers));
+ if(image&&canReviewSaved)dialog.append(button('Revisar pela foto salva',()=>openCorrector(examId,resultId)));
+}
+function openCorrector(examId='',resultId=''){
  sessionStorage.setItem('se7-corrector-matriz-return',JSON.stringify({
-  path:window.location.pathname,examId,returning:false
+  path:window.location.pathname,examId,resultId,returning:false
  }));
  window.location.assign('/corretor-provas.html?origem=matriz');
 }

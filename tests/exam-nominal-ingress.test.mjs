@@ -182,3 +182,37 @@ test('releitura substitui imagem e resultado do portal sem duplicar cartão',asy
  const audit=[...db.data.entries()].find(([key])=>key.startsWith('se7ExamCorrectionAudit/'))?.[1];
  assert.equal(db.data.get('se7ExamCorrectionAuditImages/'+audit.previousImageId).image,oldImage);
 });
+
+test('revisão da foto salva corrige a marcação, mantém a atividade e a imagem e registra auditoria',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-19T11:00:00Z')});
+ const db=fixture(),master={role:'master',uid:'m'},secretaria={role:'secretaria',uid:'sec',profile:{poloId:'p'}};
+ const owner={role:'aluno',studentId:'s'};
+ const {version}=await printVersion(db,{examId:'e',studentId:'s'},master);
+ const stored=db.data.get('se7ExamVersions/'+version.id);
+ const image='data:image/jpeg;base64,YQ==',qr='SE7:EXAM:1:'+version.token+':CARD';
+ const first=await stageScan(db,{qr,image,answers:stored.questions.map((_,i)=>i===0?{type:'unclear'}:{type:'blank'})},secretaria);
+ await commitScan(db,{planId:first.planId,confirmRead:true,activityGrades:{socorros:4},
+  review:{0:{type:'single',choice:(stored.questions[0].correct+1)%5},1:{type:'blank'}}},secretaria);
+ const before=await resultDetail(db,{id:version.id},owner);
+ assert.equal(before.questions,null);
+ assert.equal(before.markedAnswers[0].subjectName,'Primeiros Socorros');
+ assert.equal(before.markedAnswers[0].manual,true);
+ assert.equal(before.markedAnswers[0].choice,(stored.questions[0].correct+1)%5);
+ const request={action:'exam-scan-saved',id:version.id};
+ await assert.rejects(dispatch(db,null,request,owner),{status:403});
+ await assert.rejects(dispatch(db,null,request,{...secretaria,profile:{poloId:'outro'}}),{status:403});
+ const plan=await dispatch(db,null,request,secretaria);
+ assert.equal(plan.image,image);
+ const payload={planId:plan.planId,review:{0:{type:'single',choice:stored.questions[0].correct}},confirmRead:true,replaceGrades:true,reason:'Conferência da foto original'};
+ await assert.rejects(commitScan(db,payload,secretaria),{status:409});
+ await commitScan(db,{...payload,reviseExisting:true},secretaria);
+ const after=await resultDetail(db,{id:version.id},owner);
+ assert.equal(after.image,image);
+ assert.equal(after.markedAnswers[0].choice,stored.questions[0].correct);
+ assert.equal(after.markedAnswers[1].type,'blank');
+ assert.equal(after.markedAnswers[0].manual,true);
+ assert.equal(db.data.get('students/s').grades.socorros.final,'6.5');
+ const audit=[...db.data.entries()].find(([path])=>path.startsWith('se7ExamCorrectionAudit/'))[1];
+ assert.equal(audit.reason,payload.reason);
+ assert.equal(audit.previous.answers[0].choice,before.markedAnswers[0].choice);
+});

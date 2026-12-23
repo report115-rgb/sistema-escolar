@@ -1,7 +1,7 @@
 (()=>{'use strict';const E=(tag,value)=>{const e=document.createElement(tag);if(value!==undefined)e.textContent=value;return e;};const input=type=>{const e=E('input');e.type=type;return e;};const button=(name,fn)=>{const b=E('button',name);b.type='button';b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){alert(e.message);}finally{b.disabled=false;}};return b;};const select=items=>{const e=E('select');for(const [v,t] of items)e.add(new Option(t,v));return e;};const label=(name,field)=>{const e=E('label');e.append(E('span',name),field);return e;};
 let cameraStream=null,cameraTimer=null,cameraBusy=false,cameraRequest=0,lastCard='',lastCardAt=0;
 function stopCamera(){cameraRequest++;if(cameraTimer){clearTimeout(cameraTimer);cameraTimer=null;}if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null;}}
-async function scan(){stopCamera();const d=document.getElementById('scanner');d.replaceChildren();const status=E('p','Preparando câmera…'),area=E('div'),video=E('video'),frame=E('div'),retry=button('Ativar câmera',()=>startCamera());video.autoplay=true;video.playsInline=true;video.muted=true;video.setAttribute('aria-label','Câmera para leitura do cartão-resposta');frame.className='camera-frame';frame.hidden=true;frame.append(video);status.className='scan-status';status.setAttribute('role','status');area.className='scan-result';d.append(frame,status,area,retry);retry.hidden=true;
+async function scan(savedResultId){stopCamera();const d=document.getElementById('scanner');d.replaceChildren();const status=E('p','Preparando câmera…'),area=E('div'),video=E('video'),frame=E('div'),retry=button('Ativar câmera',()=>startCamera());video.autoplay=true;video.playsInline=true;video.muted=true;video.setAttribute('aria-label','Câmera para leitura do cartão-resposta');frame.className='camera-frame';frame.hidden=true;frame.append(video);status.className='scan-status';status.setAttribute('role','status');area.className='scan-result';d.append(frame,status,area,retry);retry.hidden=true;
 let photo,start,corners,observer=null,captureCanvas=E('canvas');
 const reset=()=>{observer?.disconnect();observer=null;photo=null;start=null;corners=null;area.replaceChildren();};
 async function resume(){reset();status.textContent='Aponte a câmera para o próximo cartão-resposta.';if(cameraStream)queue();else await startCamera();}
@@ -24,15 +24,19 @@ function rowImage(read,index,count){
 async function analyze(){
  status.textContent='Lendo marcações…';const read=SE7OMR.read(photo.im,start.count,corners);stopCamera();frame.hidden=true;
  status.textContent='Enviando cartão e preparando notas…';const request=cameraRequest,preview=await SE7.api('exam-scan-preview',{qr:photo.qr.data,image:photo.image,answers:read.answers});if(request!==cameraRequest)return;
+ renderReview(preview,read);
+}
+function renderReview(preview,read={}){
+ const saved=Boolean(savedResultId);
  area.replaceChildren(E('strong',preview.studentName),E('p',preview.title+' • '+preview.semester));
  const image=E('img');image.src=photo.image;image.className='se7-exam-preview';area.append(image);
  const review={},annulled=preview.annulledQuestions||[],ignored=new Set(annulled.map(q=>q.index)),revising=preview.existing&&preview.revisable;
  if(preview.existing&&!revising){status.textContent='Cartão já corrigido ou vinculado a outra versão. Solicite análise ao Master.';area.append(button('Ler próximo cartão',resume));return;}
- if(revising){const notice=E('p','REVISÃO DE PROVA JÁ REGISTRADA — confira o cartão físico. A nota anterior e a nova leitura serão auditadas. As notas de atividade serão mantidas.');notice.className='scan-status is-warning';area.append(notice);}
+ if(revising){const notice=E('p',saved?'Confira as marcações pela foto salva. As alterações da nota ficam no histórico de revisão.':'REVISÃO DE PROVA JÁ REGISTRADA — confira o cartão físico. A nota anterior e a nova leitura serão auditadas. As notas de atividade serão mantidas.');notice.className='scan-status is-warning';area.append(notice);}
  for(const q of annulled){const notice=E('p','Questão '+(q.index+1)+' anulada — '+q.subjectName+'. Os 5 pontos serão distribuídos entre as questões válidas.');notice.className='scan-status is-warning';area.append(notice);}
  const describe=a=>a?.type==='single'?'ABCDE'[a.choice]:a?.type==='blank'?'Em branco':a?.type==='multiple'?'Múltipla':a?.type==='rasura'?'Rasura':'Conferir';
  const key=a=>a?.type==='single'?'single:'+a.choice:a?.type||'';
- const mandatory=preview.answers.map((a,i)=>a.type!=='single'&&!ignored.has(i)?i:-1).filter(i=>i>=0);
+ const mandatory=preview.answers.flatMap((a,i)=>!ignored.has(i)&&(saved?a.type==='unclear':a.type!=='single')?[i]:[]);
  const summaryText=E('p'),scoreText=E('p'),progress=E('p');progress.setAttribute('role','status');
  const formatScores=scores=>Object.values(scores).map(x=>x.name+': '+Number(x.grade).toFixed(2)+' / 5 ('+x.correct+'/'+x.total+')').join(' • ');
  const confirmRead=input('checkbox');
@@ -44,14 +48,14 @@ async function analyze(){
   scoreText.textContent='Recalcule a prévia para conferir as notas.';
  }
  const panel=E('section');panel.className='scan-review-panel';
- panel.append(E('h3','Conferência do cartão-resposta'),E('p','Compare com o cartão físico. Em branco, múltipla e leitura duvidosa exigem escolha explícita. Altere qualquer resposta que não corresponda à marcação do aluno.'),progress);
- const clear=E('details'),clearList=E('div');clear.append(E('summary','Conferir / editar respostas reconhecidas'),clearList);
+ panel.append(E('h3','Conferência do cartão-resposta'),E('p',saved?'Compare com a foto salva. Confirme as marcações problemáticas e altere as alternativas conforme o cartão.':'Compare com o cartão físico. Em branco, múltipla e leitura duvidosa exigem escolha explícita. Altere qualquer resposta que não corresponda à marcação do aluno.'),progress);
+ const clear=E('details'),clearList=E('div');clear.open=saved;clear.append(E('summary','Conferir / editar respostas reconhecidas'),clearList);
  const options=[['','Selecione a marcação real'],...['A','B','C','D','E'].map((a,j)=>['single:'+j,a]),['blank','Em branco'],['multiple','Duas ou mais alternativas'],['rasura','Rasura sem resposta única']];
  for(let i=0;i<preview.answers.length;i++){
   if(ignored.has(i))continue;
   const a=preview.answers[i],needs=mandatory.includes(i),box=E('section');box.className='se7-exam-card scan-answer-row';
-  box.append(E('strong','Questão '+(i+1)+' — leitura: '+describe(a)));
-  if(revising)box.append(E('small','Registro anterior: '+describe(preview.priorAnswers?.[i])));
+  box.append(E('strong','Questão '+(i+1)+' — '+(preview.subjects?.[i]||'')+' · '+(saved?'registro atual: ':'leitura: ')+describe(a)));
+  if(revising&&!saved)box.append(E('small','Registro anterior: '+describe(preview.priorAnswers?.[i])));
   if(read.H&&photo.im)box.append(rowImage(read,i,start.count));
   const field=select(needs?options:options.slice(1));field.setAttribute('aria-label','Marcação real da questão '+(i+1));
   field.value=needs?'':key(a);
@@ -75,9 +79,9 @@ async function analyze(){
  const replacesGrade=Boolean(preview.gradeWarning||revising),readGrade=value=>value.trim().replace(',','.');
  const changesActivity=()=>!revising&&activities.some(({activity,field})=>readGrade(activity)!==''&&Number(readGrade(field.value))!==Number(readGrade(activity)));
  const showReplacement=()=>{replacement.hidden=!replacesGrade&&!changesActivity();};
- for(const {field} of activities)field.oninput=showReplacement;showReplacement();area.append(replacement,label('Conferi o cartão físico e confirmo que as marcações acima correspondem às respostas do aluno.',confirmRead));
+ for(const {field} of activities)field.oninput=showReplacement;showReplacement();area.append(replacement,label(saved?'Conferi a foto salva e confirmo as marcações acima.':'Conferi o cartão físico e confirmo que as marcações acima correspondem às respostas do aluno.',confirmRead));
  const confirmGrade=button(revising?'Confirmar revisão e atualizar nota':'Confirmar e registrar nota',async()=>{
-  assertComplete();if(!confirmRead.checked)throw Error('Confirme a conferência do cartão físico antes de registrar.');
+  assertComplete();if(!confirmRead.checked)throw Error(saved?'Confirme a conferência da foto antes de registrar.':'Confirme a conferência do cartão físico antes de registrar.');
   const activityGrades=revising?{}:Object.fromEntries(activities.map(({id,name,field})=>{const value=readGrade(field.value);if(!/^\d+(?:\.\d{1,2})?$/.test(value)||Number(value)>5)throw Error('Informe uma nota de 0 a 5 para '+name+'.');return [id,Number(value)];}));
   if((replacesGrade||changesActivity())&&(!replace.checked||!reason.value.trim()))throw Error('Confirme a substituição e informe o motivo.');
   status.textContent='Registrando notas e cartão-resposta…';const result=await SE7.api('exam-scan-commit',{planId:preview.planId,review,confirmRead:true,reviseExisting:Boolean(revising),activityGrades,replaceGrades:replace.checked,reason:reason.value});
@@ -88,11 +92,11 @@ async function analyze(){
    item.append(E('strong',exam.name),E('p',activity==null?'Prova '+display(exam.grade)+' • atividade não lançada':'Atividade '+display(activity)+' + Prova '+display(exam.grade)+' = Nota final '+display(activity+exam.grade)));
    if(exam.annulled)item.append(E('p',exam.annulled+' questão anulada; '+exam.total+' válidas.'));summary.append(item);
   }
-  area.replaceChildren(E('strong',preview.studentName),E('p',revising?'Revisão registrada e notas atualizadas.':'Correção registrada e notas lançadas.'),summary,button('Ler próximo cartão',resume));status.textContent='Correção concluída.';lastCard=photo.qr.data;lastCardAt=Date.now();
+  area.replaceChildren(E('strong',preview.studentName),E('p',revising?'Revisão registrada e notas atualizadas.':'Correção registrada e notas lançadas.'),summary,saved?button('Voltar ao Matriz',()=>logout.onclick()):button('Ler próximo cartão',resume));status.textContent='Correção concluída.';if(photo.qr){lastCard=photo.qr.data;lastCardAt=Date.now();}
  });
- const discard=button('Descartar e ler novamente',resume),register=confirmGrade.onclick;
+ const discard=button(saved?'Voltar ao Matriz':'Descartar e ler novamente',saved?()=>logout.onclick():resume),register=confirmGrade.onclick;
  confirmGrade.onclick=async()=>{discard.disabled=true;try{await register();}finally{discard.disabled=false;}};
- status.textContent='Confira o cartão físico antes de registrar a nota.';area.append(confirmGrade,discard);
+ status.textContent=saved?'Confira a foto salva antes de registrar a revisão.':'Confira o cartão físico antes de registrar a nota.';area.append(confirmGrade,discard);
 }
 async function capture(){if(cameraBusy||!cameraStream||document.hidden||home.hidden)return;cameraBusy=true;const request=cameraRequest;try{if(video.readyState<2)return;const canvas=captureCanvas,scale=Math.min(1,1600/Math.max(video.videoWidth,video.videoHeight));if(!Number.isFinite(scale)||scale<=0)return;
  const w=Math.round(video.videoWidth*scale),h=Math.round(video.videoHeight*scale);if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}canvas.getContext('2d',{willReadFrequently:true}).drawImage(video,0,0,w,h);
@@ -129,7 +133,19 @@ async function startCamera(){
   retry.hidden=false;
  }
 }
-await startCamera();}
+if(savedResultId){
+ status.textContent='Carregando o cartão salvo…';
+ try{
+  const request=cameraRequest;
+  const preview=await SE7.api('exam-scan-saved',{id:savedResultId});
+  if(request!==cameraRequest)return;
+  photo={image:preview.image};
+  renderReview(preview);
+ }catch(error){
+  status.textContent=error.message;
+  area.replaceChildren(button('Voltar ao Matriz',()=>logout.onclick()));
+ }
+}else await startCamera();}
 
 const login=document.getElementById('login'),home=document.getElementById('home'),msg=document.getElementById('message'),logout=document.getElementById('logout');
 const auth=firebase.auth();
@@ -177,7 +193,9 @@ auth.onAuthStateChanged(async user=>{
   login.hidden=true;home.hidden=false;logout.hidden=false;
   document.getElementById('operator').textContent=d.profile?.nome||d.profile?.fullname||user.email||'Colaborador';
   msg.textContent='';
-  await scan();
+  const fromMatriz=new URLSearchParams(location.search).get('origem')==='matriz';
+  const navigation=fromMatriz?JSON.parse(sessionStorage.getItem('se7-corrector-matriz-return')||'null'):null;
+  await scan(navigation?.resultId);
  }catch(e){
   if(auth.currentUser?.uid!==user.uid)return;
   await auth.signOut();
