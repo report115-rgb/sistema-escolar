@@ -528,7 +528,8 @@
                 <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase mb-1">Datas de Aula</label>
                 <div id="container-edit-datas-dinamicas" class="grid grid-cols-1 gap-2"></div>
             </div>
-            <button type="button" onclick="salvarEdicaoCalendario()" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow transition text-sm">
+            <p id="edit-cal-save-status" role="status" class="text-sm" hidden></p>
+            <button type="button" id="edit-cal-save-button" data-busy-managed="true" onclick="salvarEdicaoCalendario()" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow transition text-sm">
                 Salvar Alterações
             </button>
         </div>
@@ -1971,6 +1972,7 @@ atualizarSituacaoDiplomaEJA();
                             <label class="text-xs font-semibold">Semestre<select id="manage-cal-semester" onchange="renderizarTabelaGerenciarCalendarios()" disabled class="block w-full mt-1 px-3 py-2 rounded-lg border dark:bg-slate-800"><option value="">Selecione o semestre...</option></select></label>
                         </div>
                         <p class="text-xs text-gray-500">Selecione curso, polo/cidade, turma e semestre para consultar e editar as datas. Os feriados aparecem no calendário do aluno e não entram na frequência.</p>
+                        <p id="manage-cal-save-status" role="status" class="text-sm text-emerald-600 dark:text-emerald-400" hidden></p>
                         <div id="manage-cal-results" class="overflow-x-auto" style="display:none">
                             <table class="w-full text-left text-xs">
                                 <thead>
@@ -4751,7 +4753,10 @@ async function addSubjectToCourse() {
                 atualizarDisciplinasPorTurmaCalendario();
                 preencherDataReferenciaCalendario(true);
             }
-            else atualizarFiltrosGerenciarCalendarios();
+            else {
+                document.getElementById('manage-cal-save-status').hidden=true;
+                atualizarFiltrosGerenciarCalendarios();
+            }
             dialog.showModal();
         }
 
@@ -4894,6 +4899,8 @@ async function addSubjectToCourse() {
         function renderizarTabelaGerenciarCalendarios() {
             const tbody = document.getElementById('tabela-gerenciar-calendarios');
             if (!tbody) return;
+            const list = document.getElementById('calendar-saved-panel');
+            const previousScroll = list.scrollTop;
             const courseId=document.getElementById('manage-cal-course').value, classId=document.getElementById('manage-cal-class').value, semester=document.getElementById('manage-cal-semester').value;
             document.getElementById('manage-cal-results').style.display=courseId&&classId&&semester?'block':'none';
             renderizarCalendarioSemestralAdmin();
@@ -4910,17 +4917,32 @@ async function addSubjectToCourse() {
                         <td class="p-2.5"><span class="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300 rounded text-[10px] font-bold">${cal.semestre || '2026/2'}</span></td>
                         <td class="p-2.5">${datasFormatadas}</td>
                         <td class="p-2.5 text-right space-x-1">
-                            <button onclick="abrirModalEditarCalendario('${cal.id}')" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-semibold"><i class="fa-solid fa-pen"></i></button>
+                            <button type="button" data-calendar-edit-id="${escapeHtml(cal.id)}" aria-label="Editar ${escapeHtml(cal.subject||'evento')}" onclick="abrirModalEditarCalendario('${cal.id}')" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-semibold"><i class="fa-solid fa-pen"></i></button>
                             <button onclick="excluirCalendario('${cal.id}')" class="px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-xs font-semibold"><i class="fa-solid fa-trash"></i></button>
                         </td>
                     </tr>
                 `;
             });
+            if(list.open) list.scrollTop=previousScroll;
         }
 
+        let contextoEdicaoCalendario=null;
         function abrirModalEditarCalendario(id) {
             const cal = academicCalendars.find(c => c.id === id);
             if (!cal) return;
+            const editor=document.getElementById('modal-editar-calendario');
+            if(editor.open)return;
+            const list=document.getElementById('calendar-saved-panel');
+            contextoEdicaoCalendario=list.open?{
+                courseId:document.getElementById('manage-cal-course').value,
+                poloId:document.getElementById('manage-cal-polo').value,
+                classId:document.getElementById('manage-cal-class').value,
+                semestre:document.getElementById('manage-cal-semester').value,
+                scrollTop:list.scrollTop
+            }:null;
+            document.getElementById('edit-cal-save-status').hidden=true;
+            document.getElementById('manage-cal-save-status').hidden=true;
+            editor.oncancel=event=>{if(document.getElementById('edit-cal-save-button').disabled)event.preventDefault();};
             document.getElementById('edit-cal-id').value = cal.id;
             document.getElementById('edit-cal-subject').value = cal.eventType==='holiday'?(cal.holidayName||''):(cal.subject||'');
             document.getElementById('edit-cal-desc').value=SE7SubjectKind.moduleOf(cal);
@@ -4938,10 +4960,11 @@ async function addSubjectToCourse() {
                 });
             }
 
-            document.getElementById('modal-editar-calendario').showModal();
+            editor.showModal();
         }
 
         function fecharModalEditarCalendario() {
+            if(document.getElementById('edit-cal-save-button').disabled)return;
             document.getElementById('modal-editar-calendario').close();
         }
 
@@ -4980,6 +5003,11 @@ async function addSubjectToCourse() {
         }
 
         async function salvarEdicaoCalendario() {
+            const button=document.getElementById('edit-cal-save-button');
+            if(button.disabled)return;
+            const status=document.getElementById('edit-cal-save-status');
+            status.hidden=true;
+            const contexto=contextoEdicaoCalendario;
             const id = document.getElementById('edit-cal-id').value;
             const previous=academicCalendars.find(c=>c.id===id),eventType=document.getElementById('edit-cal-type').value,module=eventType==='lesson'?document.getElementById('edit-cal-desc').value:'';
             const name=document.getElementById('edit-cal-subject').value.trim();
@@ -5006,19 +5034,42 @@ async function addSubjectToCourse() {
                 novasDatas.push(val);
             }
 
-            const calendar=academicCalendars.find(c=>c.id===id),group=classes.find(c=>c.id===calendar?.classId);if(!group?.poloId)return alert("Vincule a turma a um polo antes de editar o calendário.");
-            await db.collection("academicCalendars").doc(id).update({poloId:group.poloId,poloName:group.poloName||"",
-                subject,
-                description,module,holidayName,...docente,
+            const group=classes.find(c=>c.id===previous?.classId);
+            if(!group?.poloId)return alert("Vincule a turma a um polo antes de editar o calendário.");
+            const changes={
+                poloId:group.poloId,poloName:group.poloName||"",
+                subject,description,module,holidayName,...docente,
                 updatedAt:new Date().toISOString(),
-                dates: novasDatas,
-                eventType:document.getElementById('edit-cal-type').value,
-                countsForAttendance:document.getElementById('edit-cal-type').value==='lesson'
-            });
+                dates:novasDatas,eventType,countsForAttendance:eventType==='lesson'
+            };
+            button.disabled=true;
+            button.textContent='Salvando…';
+            try{
+                await db.collection("academicCalendars").doc(id).update(changes);
+            }catch(error){
+                status.textContent='Não foi possível salvar. '+error.message;
+                status.hidden=false;
+                return;
+            }finally{
+                button.disabled=false;
+                button.textContent='Salvar Alterações';
+            }
 
-            registrarLogAuditoria(`Atualizou o calendário acadêmico da disciplina ${subject}`, "Calendário Acadêmico");
-            alert("Calendário atualizado com sucesso!");
+            const current=academicCalendars.find(event=>event.id===id);
+            if(current)Object.assign(current,changes);
             fecharModalEditarCalendario();
+            if(contexto){
+                const list=document.getElementById('calendar-saved-panel');
+                atualizarFiltrosGerenciarCalendarios(null,contexto);
+                if(!list.open)list.showModal();
+                const notice=document.getElementById('manage-cal-save-status');
+                notice.textContent=subject+' atualizado no calendário.';
+                notice.hidden=false;
+                const editButton=[...list.querySelectorAll('[data-calendar-edit-id]')].find(item=>item.dataset.calendarEditId===id);
+                editButton?.focus({preventScroll:true});
+                list.scrollTop=contexto.scrollTop;
+            }
+            registrarLogAuditoria(`Atualizou o calendário acadêmico da disciplina ${subject}`, "Calendário Acadêmico");
         }
 
         async function excluirCalendario(id) {
