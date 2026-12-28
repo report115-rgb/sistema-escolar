@@ -253,3 +253,24 @@ test('simulado corrigido é finalizado automaticamente e bloqueia a edição mes
  await assert.rejects(dispatch(db,null,{...original,action:'exam-save'},u),
   error=>error.status===409&&/Avaliação finalizada/.test(error.message));
 });
+
+test('versão do simulado registra docentes da disciplina, turma, polo e semestre da prova',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-19T11:00:00Z')});
+ const db=fixture(),master={role:'master',uid:'m'};
+ const lesson=db.data.get('academicCalendars/l1');
+ Object.assign(lesson,{teacherId:'doc1',teacherName:'Docente da turma'});
+ const otherEvents=[
+  {classId:'outra-turma'},{poloId:'outro-polo'},{courseId:'outro-curso'},
+  {semestre:'2026/1'},{eventType:'exam'},{subject:'Libras'}
+ ];
+ for(const [i,overrides] of otherEvents.entries()){
+  db.data.set('academicCalendars/other'+i,{...lesson,teacherId:'outro'+i,teacherName:'Outro docente',...overrides});
+ }
+ const {version}=await printVersion(db,{examId:'e',studentId:'s'},master);
+ assert.ok(version.questions.length>0);
+ for(const q of version.questions)assert.deepEqual(q.teacherNames,['Docente da turma']);
+ lesson.teacherName='Nome alterado no calendário';
+ const reprint=await printVersion(db,{examId:'e',studentId:'s'},master);
+ assert.equal(reprint.version.id,version.id);
+ assert.deepEqual(reprint.version.questions[0].teacherNames,['Docente da turma']);
+});

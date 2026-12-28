@@ -1,6 +1,20 @@
 const normal=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLowerCase();
 export const calendarSemester=value=>{const s=String(value||'').trim().replace('.','/');return /^\d{4}\/[12]$/.test(s)?s:'';};
 export function matchesSubject(event,subject){if(!subject)return false;return event.subjectId?String(event.subjectId)===String(subject.id):normal(event.subject)===normal(subject.name);}
+export function subjectTeachers(events, exam, subject) {
+ const semester = calendarSemester(exam.semester);
+ if (!semester || !exam.classId || !exam.courseId || !exam.poloId) return [];
+ const names = new Map();
+ for (const event of events) {
+  if (event.eventType && event.eventType !== 'lesson') continue;
+  if (event.classId !== exam.classId || event.courseId !== exam.courseId ||
+      event.poloId !== exam.poloId || calendarSemester(event.semestre || event.semester) !== semester ||
+      !matchesSubject(event, subject)) continue;
+  const name = typeof event.teacherName === 'string' ? event.teacherName.trim() : '';
+  if (name && event.teacherId) names.set(event.teacherId, name);
+ }
+ return [...names.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
 export function assessmentEvents(events,{classId,courseId,kind,subject,semester=''}){
  return events.filter(ev=>ev.classId===classId&&(!courseId||ev.courseId===courseId)&&(!semester||calendarSemester(ev.semestre||ev.semester)===calendarSemester(semester))&&(kind==='simulation'?(ev.eventType==='simulation'||(!ev.eventType||ev.eventType==='lesson')&&/^simulado.*(avaliativo|final)/.test(normal(ev.subject))):ev.eventType==='exam'&&matchesSubject(ev,subject))).sort((a,b)=>String(a.dates?.slice().sort()[0]||'').localeCompare(String(b.dates?.slice().sort()[0]||''))||String(a.id||'').localeCompare(String(b.id||'')));
 }
@@ -79,4 +93,4 @@ export function activityCalendar(events,group,course){
  }
  return new Map([...bySemester].sort(([a],[b])=>b.localeCompare(a)));
 }
-if(typeof window!=='undefined')window.SE7ExamCalendar={calendarSemester,matchesSubject,assessmentEvents,semesterOptions,semesterSubjects,assessmentDate,completeQuestion,simulationReadiness,examPrintWindow,activityCalendar};
+if(typeof window!=='undefined')window.SE7ExamCalendar={calendarSemester,matchesSubject,subjectTeachers,assessmentEvents,semesterOptions,semesterSubjects,assessmentDate,completeQuestion,simulationReadiness,examPrintWindow,activityCalendar};

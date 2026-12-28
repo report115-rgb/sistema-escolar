@@ -1,6 +1,6 @@
 import {attendanceRule} from '../assets/se7-attendance-rules.js';
 import {planEntry} from '../assets/se7-ingress-policy.js';
-import {calendarSemester,assessmentEvents,assessmentDate,semesterSubjects,simulationReadiness,examPrintWindow} from '../assets/se7-exam-calendar.js';
+import {calendarSemester,assessmentEvents,assessmentDate,semesterSubjects,subjectTeachers,simulationReadiness,examPrintWindow} from '../assets/se7-exam-calendar.js';
 import {assertExam,assertStudent,poloIds,requirePolo} from './polos.mjs';
 import {randomBytes,randomInt,createHash} from 'node:crypto';
 import {validId,password} from './security.mjs';
@@ -262,7 +262,8 @@ export async function printVersion(db,b,u){
     masterOverride:u.role==='master',reprintApprovalId:prior?.reprint?.available===true?prior.reprint.id:null});
    return version;
   };
-  const nominal=nominalQuestions(e,student,calendar.docs.map(d=>({id:d.id,...d.data()})),authorization.data());
+  const events=calendar.docs.map(d=>({id:d.id,...d.data()}));
+  const nominal=nominalQuestions(e,student,events,authorization.data());
   const attendanceAuthorizationIds=authorizedSubjects(e,authorization.data());
   const composition=hash(nominal.questions.map(q=>q.id).sort());
   const versionKey=[e.id,e.revision,studentSnap.id,composition];
@@ -270,7 +271,18 @@ export async function printVersion(db,b,u){
   const key=hash(versionKey),ref=db.collection('se7ExamVersions').doc(key),old=await tx.get(ref);
   if(bound.exists&&!b.newVersion){const original=await tx.get(db.collection('se7ExamVersions').doc(bound.data().versionId));if(original.exists&&original.data().studentId===studentSnap.id&&original.data().poloId===e.poloId){if(hash(original.data().questions.map(q=>q.id).sort())!==composition||attendanceAuthorizationIds.some(id=>!original.data().attendanceAuthorizationIds?.includes(id)&&!original.data().questions.some(q=>q.subjectId===id)))fail(409,'A elegibilidade do aluno mudou. Marque gerar versão atual e substitua a prova e o cartão antigos.');return recordIssuance(original.data());}}
   if(old.exists)return recordIssuance(old.data());
-  const token=randomBytes(24).toString('hex'),data={id:key,examId:e.id,revision:e.revision,poloId:e.poloId,poloName:e.poloName||'',studentId:studentSnap.id,studentName:student.fullname,studentCode:student.code||'',...Object.fromEntries(['teacherId','teacherName','courseId','courseName','classId','className','semester','title','kind','eventDate'].map(k=>[k,e[k]])),questions:variantQuestions(nominal.questions),eligibility:nominal.eligibility,attendanceAuthorizationIds,composition,token,createdAt:stamp()};tx.set(ref,data);tx.set(db.collection('se7ExamTokens').doc(token),{versionId:key});return recordIssuance(data);
+  const questions=variantQuestions(nominal.questions);
+  if(e.kind==='simulation'){
+   const bySubject=new Map();
+   for(const q of questions){
+    if(!bySubject.has(q.subjectId)){
+     bySubject.set(q.subjectId,subjectTeachers(events,e,{id:q.subjectId,name:q.subjectName}));
+    }
+    const names=bySubject.get(q.subjectId);
+    if(names.length)q.teacherNames=names;
+   }
+  }
+  const token=randomBytes(24).toString('hex'),data={id:key,examId:e.id,revision:e.revision,poloId:e.poloId,poloName:e.poloName||'',studentId:studentSnap.id,studentName:student.fullname,studentCode:student.code||'',...Object.fromEntries(['teacherId','teacherName','courseId','courseName','classId','className','semester','title','kind','eventDate'].map(k=>[k,e[k]])),questions,eligibility:nominal.eligibility,attendanceAuthorizationIds,composition,token,createdAt:stamp()};tx.set(ref,data);tx.set(db.collection('se7ExamTokens').doc(token),{versionId:key});return recordIssuance(data);
  });return {version:{...v,questions:v.questions.map(({correct,sourceCorrect,...q})=>q)},institution:{logo:inst.examDocumentLogo||'/assets/se7-logo-document.png'}};
 }
 async function scanVersion(db,b,u){

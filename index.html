@@ -516,6 +516,10 @@
                 <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase mb-1">Módulo</label>
                 <select id="edit-cal-desc" class="w-full px-3 py-2 rounded-lg border dark:bg-slate-800"><option value="">Selecione o módulo...</option><option value="1">Módulo 1</option><option value="2">Módulo 2</option><option value="3">Módulo 3</option><option value="4">Módulo 4</option></select>
             </div>
+            <div id="edit-cal-teacher-field" hidden>
+                <label for="edit-cal-teacher" class="block text-xs font-semibold mb-1">Professor(a) da disciplina (opcional)</label>
+                <select id="edit-cal-teacher" class="w-full px-3 py-2 rounded-lg border dark:bg-slate-800"></select>
+            </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase mb-1">Quantidade de Datas (1 a 6)</label>
                 <select id="edit-cal-qtd" onchange="renderizarCamposEdicaoCalendario()" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-sm dark:bg-slate-900 dark:text-white">
@@ -1930,6 +1934,10 @@ atualizarSituacaoDiplomaEJA();
                             <select id="cal-event-desc" class="w-full px-3 py-2 rounded-lg border dark:bg-slate-800"><option value="">Selecione o módulo...</option><option value="1">Módulo 1</option><option value="2">Módulo 2</option><option value="3">Módulo 3</option><option value="4">Módulo 4</option></select>
                         </div>
 
+                        <div id="cal-teacher-field" hidden>
+                            <label for="cal-teacher" class="block text-xs font-semibold mb-1">Professor(a) da disciplina (opcional)</label>
+                            <select id="cal-teacher" class="w-full px-3 py-2 rounded-lg border dark:bg-slate-800"></select>
+                        </div>
                         <div id="cal-holiday-field" hidden>
                             <label for="cal-holiday-name" class="block text-xs font-semibold mb-1">Nome do feriado ou motivo da suspensão</label>
                             <input id="cal-holiday-name" type="text" maxlength="120" class="w-full px-3 py-2 rounded-lg border dark:bg-slate-800">
@@ -4647,6 +4655,36 @@ async function addSubjectToCourse() {
             if(changed)preencherDataReferenciaCalendario();
         }
 
+        function permiteDocenteNoCalendario(course, type) {
+            if (type !== 'lesson' || !course || course.ejaMode ||
+                /eja|supletivo/i.test([course.nivel, course.name, course.sigla].join(' '))) return false;
+            return /t[eé]cnico/i.test(course.nivel || '') || /\bt[eé]cnic[oa]\b/i.test(course.name || '');
+        }
+
+        function preencherDocentesCalendario(prefix, course, type, value, previous = {}) {
+            const field = document.getElementById(prefix + '-teacher-field');
+            const select = document.getElementById(prefix + '-teacher');
+            field.hidden = !permiteDocenteNoCalendario(course, type);
+            select.disabled = field.hidden;
+            if (field.hidden) return;
+
+            const rows = teachers.filter(t => !t.mergedInto && !t.deletedAt && t.active !== false && t.fullname &&
+                (Array.isArray(t.roles) && t.roles.length ? t.roles.some(role => /^professor(a)?$/i.test(role)) :
+                    !t.cargo || /^professor(a)?$/i.test(t.cargo)))
+                .map(t => ({id: t.id, name: t.fullname}))
+                .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+            if (previous.teacherId && previous.teacherName && !rows.some(row => row.id === previous.teacherId)) {
+                rows.push({id: previous.teacherId, name: previous.teacherName});
+            }
+            opcoesCalendario(select, rows, 'A definir', value ?? select.value);
+        }
+
+        function docenteSelecionadoCalendario(prefix) {
+            const select = document.getElementById(prefix + '-teacher');
+            return select.disabled || !select.value ? {teacherId: '', teacherName: ''} :
+                {teacherId: select.value, teacherName: select.selectedOptions[0].textContent};
+        }
+
         function disciplinaJaProgramadaNoCalendario(courseId,classId,subject){
             if(!courseId||!classId||!subject)return false;const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
             return academicCalendars.some(c=>c.courseId===courseId&&c.classId===classId&&norm(c.subject)===norm(subject)&&(!c.eventType||c.eventType==='lesson'));
@@ -4656,6 +4694,7 @@ async function addSubjectToCourse() {
             const old=subjectSelect.value,kind=document.getElementById('cal-event-type').value,isLesson=kind==='lesson',course=courses.find(c=>c.id===courseId);subjectSelect.replaceChildren(new Option('Selecione a disciplina...',''));
             for(const subject of course?.subjects||[]){if(kind==='tcc'&&subject.teachingType!=='tcc'||kind==='lesson'&&subject.teachingType==='tcc')continue;const done=disciplinaJaProgramadaNoCalendario(courseId,classId,subject.name),option=new Option(SE7SubjectKind.displayName(subject)+(done?' — Já incluída no calendário desta turma':''),subject.name);option.disabled=isLesson&&done;subjectSelect.add(option);}
             if([...subjectSelect.options].some(o=>o.value===old&&!o.disabled))subjectSelect.value=old;
+            preencherDocentesCalendario('cal', course, kind);
         }
 
         function atualizarTipoEventoCalendario(){
@@ -4676,7 +4715,10 @@ async function addSubjectToCourse() {
             if (!usuarioMasterAtivo()) return;
             const dialog = document.getElementById(id);
             if (dialog.open) return;
-            if (id === 'calendar-new-panel') preencherDataReferenciaCalendario(true);
+            if (id === 'calendar-new-panel') {
+                atualizarDisciplinasPorTurmaCalendario();
+                preencherDataReferenciaCalendario(true);
+            }
             else atualizarFiltrosGerenciarCalendarios();
             dialog.showModal();
         }
@@ -4770,6 +4812,7 @@ async function addSubjectToCourse() {
                 dates: datasSelecionadas,
                 eventType,countsForAttendance:eventType==='lesson',
                 description,module,holidayName,
+                ...(permiteDocenteNoCalendario(cursoObj, eventType) ? docenteSelecionadoCalendario('cal') : {}),
                 createdAt: new Date().toISOString()
             };
 
@@ -4786,6 +4829,7 @@ async function addSubjectToCourse() {
 
             document.getElementById('calendar-new-panel').close();
             document.getElementById('cal-event-desc').value = '';
+            document.getElementById('cal-teacher').value = '';
             document.getElementById('cal-holiday-name').value = '';
             document.getElementById('cal-subject-select').value = '';
             preencherDataReferenciaCalendario();
@@ -4830,7 +4874,7 @@ async function addSubjectToCourse() {
                 tbody.innerHTML += `
                     <tr class="border-b border-gray-100 dark:border-slate-700">
                         <td class="p-2.5 font-semibold">${cal.className || '---'} <br><span class="text-[10px] text-gray-400">${cal.courseName || ''}</span></td>
-                        <td class="p-2.5 font-bold text-blue-600 dark:text-blue-400">${rotuloEventoCalendario(cal)}</td>
+                        <td class="p-2.5 font-bold text-blue-600 dark:text-blue-400">${rotuloEventoCalendario(cal)}${cal.teacherName ? '<div class="text-xs font-normal text-gray-500 dark:text-gray-300 mt-1">Docente: '+escapeHtml(cal.teacherName)+'</div>' : ''}</td>
                         <td class="p-2.5"><span class="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300 rounded text-[10px] font-bold">${cal.semestre || '2026/2'}</span></td>
                         <td class="p-2.5">${datasFormatadas}</td>
                         <td class="p-2.5 text-right space-x-1">
@@ -4853,7 +4897,7 @@ async function addSubjectToCourse() {
             document.getElementById('edit-cal-type').value=cal.eventType||'lesson';document.getElementById('edit-cal-desc').closest('div').style.display=(!cal.eventType||cal.eventType==='lesson')?'':'none';
             document.getElementById('edit-cal-qtd').value = qtd;
             renderizarCamposEdicaoCalendario();
-            atualizarTipoEdicaoCalendario();
+            atualizarTipoEdicaoCalendario(cal.teacherId || '');
 
             if (cal.dates) {
                 cal.dates.forEach((d, idx) => {
@@ -4869,12 +4913,14 @@ async function addSubjectToCourse() {
             document.getElementById('modal-editar-calendario').close();
         }
 
-        function atualizarTipoEdicaoCalendario(){
+        function atualizarTipoEdicaoCalendario(docenteId){
             const type=document.getElementById('edit-cal-type').value;
             const subject=document.getElementById('edit-cal-subject');
             const label=document.getElementById('edit-cal-subject-label');
             const qtd=document.getElementById('edit-cal-qtd');
             document.getElementById('edit-cal-desc').closest('div').style.display=type==='lesson'?'':'none';
+            const previous = academicCalendars.find(event => event.id === document.getElementById('edit-cal-id').value);
+            preencherDocentesCalendario('edit-cal', courses.find(course => course.id === previous?.courseId), type, docenteId, previous);
             label.textContent=type==='holiday'?'Nome do feriado ou motivo da suspensão':'Disciplina';
             subject.readOnly=type==='inaugural';
             if(type==='inaugural')subject.value='Aula inaugural';
@@ -4908,8 +4954,15 @@ async function addSubjectToCourse() {
             const subject=eventType==='inaugural'?'Aula inaugural':eventType==='holiday'?'Feriado / Sem aula':name;
             const holidayName=eventType==='holiday'?name:'';
             if(eventType==='holiday'&&(!holidayName||holidayName.length>120))return alert('Informe o nome do feriado ou motivo da suspensão em até 120 caracteres.');
-            if(eventType==='lesson'&&!module)return alert('Selecione o módulo.');
-            const description=eventType==='lesson'?SE7SubjectKind.description({subject,module},courses.find(c=>c.id===previous?.courseId)):subject;
+            const aulaAnteriorSemModulo = previous && (!previous.eventType || previous.eventType === 'lesson') &&
+                previous.subject === subject && !SE7SubjectKind.moduleOf(previous);
+            if(eventType==='lesson'&&!module&&!aulaAnteriorSemModulo)return alert('Selecione o módulo.');
+            const course = courses.find(c => c.id === previous?.courseId);
+            const description = eventType === 'lesson'
+                ? SE7SubjectKind.description({subject, module, description: aulaAnteriorSemModulo ? previous.description : ''}, course)
+                : subject;
+            const docente = permiteDocenteNoCalendario(course, eventType) || (previous?.teacherId && eventType !== 'lesson')
+                ? docenteSelecionadoCalendario('edit-cal') : {};
             const qtd = document.getElementById('edit-cal-type').value==='inaugural'?1:(parseInt(document.getElementById('edit-cal-qtd').value) || 2);
 
             if (!subject) return alert("Informe a disciplina.");
@@ -4924,7 +4977,7 @@ async function addSubjectToCourse() {
             const calendar=academicCalendars.find(c=>c.id===id),group=classes.find(c=>c.id===calendar?.classId);if(!group?.poloId)return alert("Vincule a turma a um polo antes de editar o calendário.");
             await db.collection("academicCalendars").doc(id).update({poloId:group.poloId,poloName:group.poloName||"",
                 subject,
-                description,module,holidayName,
+                description,module,holidayName,...docente,
                 updatedAt:new Date().toISOString(),
                 dates: novasDatas,
                 eventType:document.getElementById('edit-cal-type').value,
@@ -7256,7 +7309,7 @@ function escutarRegistrosPontoManual() {
 <script src="/assets/se7-enrollment-contract.js?v=20261019-2"></script>
 <script src="/assets/se7-academic-documents.js?v=documentos-20261020-7"></script><script src="/assets/se7-template-editor.js?v=filtro-alunos-20261021-1"></script><script src="/assets/se7-diploma.js?v=inscricoes-organizadas-20261022"></script>
 <link rel="stylesheet" href="/assets/se7-exams.css?v=janela-correcao-turma">
-<script src="/assets/vendor/pdf-lib.min.js"></script><script src="/assets/vendor/fontkit.umd.min.js"></script><script src="/assets/vendor/jsQR.js"></script><script src="/assets/vendor/qrcode.js"></script><script src="/assets/se7-exam-omr.js"></script><script src="/assets/se7-exam-pdf.js?v=paginacao-2"></script><script src="/assets/se7-exam-calendar.js?v=semestre-atividade" type="module"></script><script src="/assets/se7-material-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-materials.js?v=nav-selection-6"></script><script src="/assets/se7-exam-answer-list.js"></script><script src="/assets/se7-exams.js?v=acoes-por-avaliacao"></script>
+<script src="/assets/vendor/pdf-lib.min.js"></script><script src="/assets/vendor/fontkit.umd.min.js"></script><script src="/assets/vendor/jsQR.js"></script><script src="/assets/vendor/qrcode.js"></script><script src="/assets/se7-exam-omr.js"></script><script src="/assets/se7-exam-pdf.js?v=docentes-disciplina"></script><script src="/assets/se7-exam-calendar.js?v=docentes-disciplina" type="module"></script><script src="/assets/se7-material-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-materials.js?v=nav-selection-6"></script><script src="/assets/se7-exam-answer-list.js"></script><script src="/assets/se7-exams.js?v=docentes-disciplina"></script>
 <link rel="stylesheet" href="/assets/se7-student-sheet.css?v=senha-laranja-2"><script src="/assets/se7-student-sheet.js?v=historico-integrado"></script><link rel="stylesheet" href="/assets/se7-operations.css?v=1"><script type="module" src="/assets/se7-operations.js?v=1"></script>
 <script src="/assets/se7-academic-entry.js?v=lancar-notas"></script>
 <script src="/assets/se7-academic-register.js?v=lancar-notas"></script>
