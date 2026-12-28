@@ -1998,20 +1998,30 @@ let cancelarIdentidadeAluno = null;
             finally{mainApp.style.visibility='visible';}
         }
 
-        let se7FinanceAlertCache=null,se7FinanceAlertStudent='';
+        let se7FaturasAluno=null, se7CursoIndicador=null;
+        function consultarFaturasAluno(aluno) {
+            const {id,partnerId}=aluno;
+            const cached=se7FaturasAluno;
+            if(cached?.id===id&&cached.partnerId===partnerId&&(cached.loading||Date.now()-cached.at<30000)){
+                return cached.promise;
+            }
+            const request={id,partnerId,loading:true,at:0,promise:null};
+            request.promise=(partnerId
+                ? SE7.api('student-partner-invoices').then(result=>result.rows)
+                : db.collection("financeLogs").where("studentId","==",id).get({source:'server'})
+                    .then(snapshot=>snapshot.docs.map(doc=>({id:doc.id,...doc.data()}))))
+                .then(rows=>{request.at=Date.now();return rows;})
+                .catch(error=>{if(se7FaturasAluno===request)se7FaturasAluno=null;throw error;})
+                .finally(()=>{request.loading=false;});
+            se7FaturasAluno=request;
+            return request.promise;
+        }
+
         async function verificarTodasPendencias() {
             if(!alunoLogado) return;
-            
             verificarPendenciaDocumentos();
-
-            if (isAlunoEJA) {
-                const bNotas = document.getElementById('badge-alerta-notas');
-                await verificarPendenciaFinanceiro();
-                if(bNotas) bNotas.style.display = 'none';
-            } else {
-                await verificarPendenciaFinanceiro();
-                await verificarPendenciaNotas();
-            }
+            verificarPendenciaNotas();
+            await verificarPendenciaFinanceiro();
         }
 
         function verificarPendenciaDocumentos() {
@@ -2042,27 +2052,25 @@ let cancelarIdentidadeAluno = null;
             badge.style.display=overdue?'flex':'none';
             badge.setAttribute('aria-label',overdue?'Há mensalidades em atraso':'Sem mensalidades em atraso');
         }
-        async function verificarPendenciaFinanceiro() {
-            if(!alunoLogado)return;
-            if(se7FinanceAlertCache&&se7FinanceAlertStudent===alunoLogado.id){atualizarAlertaFinanceiro(se7FinanceAlertCache);return;}
-            try {
-                if(alunoLogado.partnerId){const result=await SE7.api('student-partner-invoices');atualizarAlertaFinanceiro(result.rows);return;}
-                const snap=await db.collection('financeLogs').where('studentId','==',alunoLogado.id).get();
-                atualizarAlertaFinanceiro(snap.docs.map(doc=>doc.data()));
-            } catch(e){console.warn('Não foi possível atualizar o indicador financeiro.');}
+        async function verificarPendenciaFinanceiro(renderizar=false) {
+            const aluno=alunoLogado;
+            if(!aluno)return;
+            try{
+                const rows=await consultarFaturasAluno(aluno);
+                if(alunoLogado?.id!==aluno.id)return;
+                if(renderizar)renderizarFaturasAluno(rows);
+                else atualizarAlertaFinanceiro(rows);
+            }catch(error){
+                console.warn('Não foi possível atualizar as mensalidades.',error.message);
+            }
         }
 
-        async function verificarPendenciaNotas() {
-            const badge = document.getElementById('badge-alerta-notas');
-            if(!badge) return;
-            if (sessionStorage.getItem(`visto_notas_${alunoLogado.id}`)) return;
-            if (alunoLogado.courseId) {
-                const courseDoc = await db.collection("courses").doc(alunoLogado.courseId).get();
-                if (courseDoc.exists) {
-                    const curso = courseDoc.data();window.se7CalendarCourse=curso;
-                    badge.style.display = (curso.subjects && curso.subjects.length > 0) ? 'flex' : 'none';
-                }
-            }
+        function verificarPendenciaNotas() {
+            const badge=document.getElementById('badge-alerta-notas');
+            if(!badge||!alunoLogado)return;
+            const course=se7CursoIndicador?.id===alunoLogado.courseId?se7CursoIndicador.data:null;
+            badge.style.display=!isAlunoEJA&&!sessionStorage.getItem(`visto_notas_${alunoLogado.id}`)&&
+                course?.subjects?.length?'flex':'none';
         }
 
 
@@ -2767,7 +2775,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
             }
             if (aba === 'financeiro' && alunoLogado) {
                 sessionStorage.removeItem(`visto_financeiro_${alunoLogado.id}`);
-                void verificarPendenciaFinanceiro();
+                void verificarPendenciaFinanceiro(true);
             }
         }
 
@@ -2807,6 +2815,10 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                 aplicarPortalLegado();
 
                 if(alunoLogado.portalMustChangePassword) {abrirTrocaObrigatoriaPortal();return;}
+                const faturasCarregando=consultarFaturasAluno(alunoLogado).catch(error=>{
+                    console.warn('Não foi possível carregar as mensalidades.',error.message);
+                    return null;
+                });
                 if(abaPortalAtual===null){abaPortalAtual='home';void registrarEventoPortal('tab','home');}
                 document.getElementById('header-aluno-nome').textContent = alunoLogado.fullname || '---';
                 document.getElementById('info-mat').textContent = alunoLogado.code || '---';
@@ -2840,12 +2852,14 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                     if(alunoLogado?.id!==alunoIdentificadorInicial)return;
                     if(courseDoc.exists) {
                         const curso = courseDoc.data();window.se7CalendarCourse=curso;
+                        se7CursoIndicador={id:alunoLogado.courseId,data:curso};
                         adaptarPainelPorModalidadeCurso(curso);
                         configurarInicioTecnico(!technicalNotes.hidden && !legadoAtivo(), curso);
                         document.getElementById('main-app').style.visibility='visible';
                         window.SE7TechnicalRelease?.offer();
                         renderizarDocumentosObrigatorios();
-                        void verificarTodasPendencias().catch(e=>console.warn('Consulta de pendências pendente:',e));
+                        verificarPendenciaDocumentos();
+                        verificarPendenciaNotas();
 
                         document.getElementById('header-aluno-curso').textContent = curso.name;
                         if(curso.ejaMode==='modular'){const semesterField=document.getElementById('info-etapa-curso');if(semesterField)semesterField.textContent=se7SemestreIngressoModular(alunoLogado,null);}
@@ -2975,13 +2989,10 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                     }
                 }
 
-                // 4. Carrega faturas pontualmente
-                const faturas=[];
-                if(alunoLogado.partnerId){const result=await SE7.api('student-partner-invoices');faturas.push(...result.rows);}
-                else{const finSnap = await db.collection("financeLogs").where("studentId", "==", alunoLogado.id).get({source:'server'});finSnap.forEach(doc=>faturas.push({id:doc.id,...doc.data()}));}
-                renderizarFaturasAluno(faturas);
+                const faturas=await faturasCarregando;
+                if(alunoLogado?.id!==alunoIdentificadorInicial)return;
+                if(faturas)renderizarFaturasAluno(faturas);
 
-                void verificarTodasPendencias().catch(e=>console.warn('Pendências não concluídas:',e));
                 void SE7Notices.refresh(alunoLogado.id);document.dispatchEvent(new Event('se7:portal-ready'));void window.SE7ExamsStudent?.refresh();
             } catch(e) {
                 console.error("Erro ao carregar dados do painel do aluno:", e);
@@ -2990,7 +3001,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
         }
 
         function renderizarFaturasAluno(faturas) {
-            se7FinanceAlertCache=faturas;se7FinanceAlertStudent=alunoLogado?.id||'';atualizarAlertaFinanceiro(faturas);
+            atualizarAlertaFinanceiro(faturas);
             const finList=document.getElementById('finance-list'),paid=document.getElementById('student-finance-paid-content'),upcoming=document.getElementById('student-finance-upcoming-content');
             if(!finList||!paid||!upcoming)return;
             for(const el of [finList,paid,upcoming])el.replaceChildren();
@@ -3052,8 +3063,8 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                                         try {
                                             await SE7.api(billingType?'student-partner-charge-emit':'student-partner-charge-sync',
                                                 {term:f.term,...(billingType?{billingType}:{})});
-                                            const result=await SE7.api('student-partner-invoices');
-                                            renderizarFaturasAluno(result.rows);
+                                            se7FaturasAluno=null;
+                                            await verificarPendenciaFinanceiro(true);
                                             void window.SE7ExamsStudent?.refresh();
                                         }catch(error){
                                             message.textContent=error.message;
@@ -3658,7 +3669,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
 <script src="/assets/se7-receipt.js?v=institucional-20261019"></script>
 <script src="/assets/se7-cancellation.js"></script>
 <script src="/assets/se7-asaas.js?v=cartao-parcelado-2"></script>
-<link rel="stylesheet" href="/assets/se7-exams.css?v=marcacoes-cartao"><script src="/assets/se7-exam-answer-list.js"></script><script src="/assets/se7-exam-student.js?v=marcacoes-cartao"></script><script type="module" src="/assets/se7-ingress-policy.js"></script>
+<link rel="stylesheet" href="/assets/se7-exams.css?v=marcacoes-cartao"><script src="/assets/se7-exam-answer-list.js"></script><script src="/assets/se7-exam-student.js?v=consultas-cartao"></script><script type="module" src="/assets/se7-ingress-policy.js"></script>
 <script src="/assets/se7-motion.js?v=rolagem-mobile"></script>
 <script type="module" src="/assets/se7-class-format.js?v=calendar-schedule-1"></script>
 <script src="/assets/se7-busy.js?v=feedback-3"></script>

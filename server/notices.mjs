@@ -22,5 +22,38 @@ export async function remove(db,b,u){staff(u);const ref=db.collection('se7Notice
 
 async function conditionsFor(db,s,id,c,today,audiences){const result={documentsPending:audiences.has('documents_pending')&&hasDocumentPending(s,c),financialOverdue:false};if(audiences.has('financial_overdue')){const rows=await Promise.all([db.collection('financeLogs').where('studentId','==',id).get(),db.collection('financeLogs').where('alunoId','==',id).get()]);const unique=new Map(rows.flatMap(r=>r.docs).map(d=>[d.id,d.data()]));result.financialOverdue=hasOverdue([...unique.values()],today);}return result;}
 const priority=n=>n.audience==='financial_overdue'?0:n.audience==='documents_pending'?1:2;
-export async function feed(db,u){if(u.role!=='aluno')fail(403,'Acesso restrito ao aluno.');if(u.student.portalMustChangePassword)fail(403,'Altere sua senha antes de acessar os avisos.');const s=u.student,c=s.courseId?(await db.collection('courses').doc(validId(s.courseId)).get()).data():{};const today=new Date().toLocaleDateString('en-CA',{timeZone:'America/Fortaleza'}),list=await db.collection('se7Notices').where('active','==',true).select(...metadataFields).limit(200).get();const conditions=await conditionsFor(db,s,u.studentId,c,today,new Set(list.docs.map(d=>d.data().audience)));const candidates=list.docs.filter(d=>visible(d.data(),s,c,today,conditions));let seen=new Map();if(candidates.some(d=>!conditionalAudience(d.data().audience))){const reads=await db.collection('students').doc(u.studentId).collection('se7NoticeReads').get();seen=new Map(reads.docs.map(d=>[d.id,d.data().revision]));}const rows=candidates.map(d=>({...meta(d.id,d.data()),read:!conditionalAudience(d.data().audience)&&seen.get(d.id)===d.data().revision})).sort((a,b)=>priority(a)-priority(b)||String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));const conditionalSeen=new Set();return {notices:rows.filter(n=>{if(!conditionalAudience(n.audience))return true;if(conditionalSeen.has(n.audience))return false;conditionalSeen.add(n.audience);return true;})};}
+export async function feed(db,u){
+ if(u.role!=='aluno')fail(403,'Acesso restrito ao aluno.');
+ if(u.student.portalMustChangePassword)fail(403,'Altere sua senha antes de acessar os avisos.');
+ const student=u.student,today=new Date().toLocaleDateString('en-CA',{timeZone:'America/Fortaleza'});
+ const list=await db.collection('se7Notices').where('active','==',true).select(...metadataFields).limit(200).get();
+ const current=list.docs.filter(doc=>{
+  const notice=doc.data();
+  return (!notice.start||notice.start<=today)&&(!notice.end||notice.end>=today)&&
+   (notice.audience!=='curso'||notice.courseId===student.courseId)&&
+   (notice.audience!=='turma'||notice.classId===student.classId);
+ });
+ if(!current.length)return {notices:[]};
+ const audiences=new Set(current.map(doc=>doc.data().audience));
+ const needsCourse=audiences.has('tecnico')||audiences.has('eja')||audiences.has('documents_pending');
+ const course=needsCourse&&student.courseId?(await db.collection('courses').doc(validId(student.courseId)).get()).data():{};
+ const conditions=await conditionsFor(db,student,u.studentId,course,today,audiences);
+ const candidates=current.filter(doc=>visible(doc.data(),student,course,today,conditions));
+ let seen=new Map();
+ if(candidates.some(doc=>!conditionalAudience(doc.data().audience))){
+  const reads=await db.collection('students').doc(u.studentId).collection('se7NoticeReads').get();
+  seen=new Map(reads.docs.map(doc=>[doc.id,doc.data().revision]));
+ }
+ const rows=candidates.map(doc=>{
+  const notice=doc.data();
+  return {...meta(doc.id,notice),read:!conditionalAudience(notice.audience)&&seen.get(doc.id)===notice.revision};
+ }).sort((a,b)=>priority(a)-priority(b)||String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
+ const conditionalSeen=new Set();
+ return {notices:rows.filter(notice=>{
+  if(!conditionalAudience(notice.audience))return true;
+  if(conditionalSeen.has(notice.audience))return false;
+  conditionalSeen.add(notice.audience);
+  return true;
+ })};
+}
 export async function studentNotice(db,b,u,mark=false){if(u.role!=='aluno'||u.student.portalMustChangePassword)fail(403,'Acesso restrito ao aluno.');const d=await db.collection('se7Notices').doc(validId(b.id)).get(),c=u.student.courseId?(await db.collection('courses').doc(validId(u.student.courseId)).get()).data():{};if(!d.exists)fail(404,'Aviso indisponível para este aluno.');const today=new Date().toLocaleDateString('en-CA',{timeZone:'America/Fortaleza'}),conditions=await conditionsFor(db,u.student,u.studentId,c,today,new Set([d.data().audience]));if(!visible(d.data(),u.student,c,today,conditions))fail(404,'Aviso indisponível para este aluno.');if(mark){if(b.revision!==d.data().revision)fail(409,'O aviso foi atualizado. Abra novamente.');if(!conditionalAudience(d.data().audience))await db.collection('students').doc(u.studentId).collection('se7NoticeReads').doc(d.id).set({revision:b.revision,readAt:new Date().toISOString()});return {ok:true};}return {notice:{...meta(d.id,d.data()),image:d.data().image||''}};}

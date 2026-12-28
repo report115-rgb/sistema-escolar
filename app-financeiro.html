@@ -1190,8 +1190,7 @@
             if(dadosFinanceiroIniciados)return;
             dadosFinanceiroIniciados=true;SE7Reads.start();
             void carregarDadosInstituicao();
-            await carregarCursosTurmasMatriz();
-            iniciarFaturasFinanceiro();
+            void carregarCursosTurmasMatriz();
 
             db.collection("students").onSnapshot(snapshot => {
                 students = [];
@@ -1208,37 +1207,85 @@
                 if (document.getElementById('tab-alunos').style.display !== 'none') renderizarListaAlunos();
                 if (document.getElementById('tab-negociacoes').style.display === 'block') renderizarNegociacoesAtivasGeral();
                 if(document.getElementById('tab-quitacao').style.display==='block')renderizarAlunosQuitesGeral();
-                if(alunoNegociacaoId&&!window.SE7Agreements?.isProposalOpen())selecionarAlunoNegociacao(alunoNegociacaoId);
-                renderizarFaturasDoAlunoSelecionado();
+                if(alunoNegociacaoId&&document.getElementById('tab-negociacoes').style.display==='block'&&!window.SE7Agreements?.isProposalOpen())selecionarAlunoNegociacao(alunoNegociacaoId);
+                const financeiroAtual = document.getElementById('select-fin-aluno').value;
+                if (financeiroAtual && snapshot.docChanges().some(change => change.doc.id === financeiroAtual)) {
+                    renderizarFaturasDoAlunoSelecionado();
+                }
                 if(alunoSelecionadoId && document.getElementById('tab-detalhes-aluno').style.display==='flex')abrirDetalhesAluno(alunoSelecionadoId,abaOrigemRetorno);
             }, error => { relatorioAlunos='error'; renderizarPagamentosMensais(); console.error("Erro ao carregar alunos:", error); });
 
         }
 
-        let faturasFinanceiroIniciadas=false;
-        function iniciarFaturasFinanceiro(){if(faturasFinanceiroIniciadas)return;faturasFinanceiroIniciadas=true;
-            db.collection("financeLogs").onSnapshot(snapshot => {
-                financeLogs = [];
-                snapshot.forEach(doc => financeLogs.push({ id: doc.id, ...doc.data() }));
-                SE7Finance.sort(financeLogs);
-                faturasPorAluno=new Map();
-                for(const row of financeLogs){
-                    for(const id of new Set([row.studentId,row.alunoId].filter(Boolean))){
-                        if(!faturasPorAluno.has(id))faturasPorAluno.set(id,[]);
-                        faturasPorAluno.get(id).push(row);
-                    }
+        let cancelarFaturasGerais=null, consultaFaturasAluno=null;
+        function aplicarFaturasFinanceiro(rows) {
+            financeLogs = rows;
+            SE7Finance.sort(financeLogs);
+            faturasPorAluno = new Map();
+            for (const row of financeLogs) {
+                for (const id of new Set([row.studentId, row.alunoId].filter(Boolean))) {
+                    if (!faturasPorAluno.has(id)) faturasPorAluno.set(id, []);
+                    faturasPorAluno.get(id).push(row);
                 }
-                relatorioFaturas='ready';
-                renderizarPagamentosMensais();
-                renderizarFaturasDoAlunoSelecionado();
-                if (document.getElementById('tab-negociacoes').style.display === 'block') renderizarNegociacoesAtivasGeral();
-                if(document.getElementById('tab-quitacao').style.display==='block')renderizarAlunosQuitesGeral();
-                if(alunoNegociacaoId&&!window.SE7Agreements?.isProposalOpen())selecionarAlunoNegociacao(alunoNegociacaoId);
-                if (alunoSelecionadoId && document.getElementById('tab-detalhes-aluno').style.display === 'flex') {
-                    abrirDetalhesAluno(alunoSelecionadoId, abaOrigemRetorno);
-                }
-            }, error => { relatorioFaturas='error'; renderizarPagamentosMensais(); console.error("Erro ao carregar faturas:", error); });
+            }
+        }
 
+        function encerrarConsultaFaturasAluno() {
+            const consulta = consultaFaturasAluno;
+            consultaFaturasAluno = null;
+            consulta?.stops.forEach(stop => stop());
+        }
+
+        function iniciarFaturasDoAluno(alunoId) {
+            if (relatorioFaturas === 'ready' || consultaFaturasAluno?.id === alunoId) return;
+            encerrarConsultaFaturasAluno();
+            const consulta = {id: alunoId, snapshots: new Map(), stops: [], state: 'loading'};
+            consultaFaturasAluno = consulta;
+            for (const campo of ['studentId', 'alunoId']) {
+                const stop = db.collection("financeLogs").where(campo, '==', alunoId).onSnapshot(snapshot => {
+                    if (consultaFaturasAluno !== consulta) return;
+                    consulta.snapshots.set(campo, snapshot);
+                    if (consulta.snapshots.size !== 2 || consulta.state === 'error') return;
+                    const rows = new Map();
+                    for (const page of consulta.snapshots.values()) {
+                        page.forEach(doc => rows.set(doc.id, {...doc.data(), id:doc.id}));
+                    }
+                    consulta.state = 'ready';
+                    aplicarFaturasFinanceiro([...rows.values()]);
+                    renderizarFaturasDoAlunoSelecionado();
+                }, error => {
+                    if (consultaFaturasAluno !== consulta) return;
+                    consulta.state = 'error';
+                    renderizarFaturasDoAlunoSelecionado();
+                    console.warn('Não foi possível consultar as faturas do aluno.', error.message);
+                });
+                consulta.stops.push(stop);
+            }
+        }
+
+        function iniciarFaturasFinanceiro() {
+            if (cancelarFaturasGerais) return;
+            relatorioFaturas = 'loading';
+            cancelarFaturasGerais = db.collection("financeLogs").onSnapshot(snapshot => {
+                relatorioFaturas = 'ready';
+                encerrarConsultaFaturasAluno();
+                aplicarFaturasFinanceiro(snapshot.docs.map(doc => ({...doc.data(), id:doc.id})));
+                atualizarTelasDeFaturas();
+                if (document.getElementById('tab-negociacoes').style.display === 'block' &&
+                    alunoNegociacaoId && !window.SE7Agreements?.isProposalOpen()) selecionarAlunoNegociacao(alunoNegociacaoId);
+            }, error => {
+                cancelarFaturasGerais = null;
+                relatorioFaturas = 'error';
+                atualizarTelasDeFaturas();
+                console.error('Erro ao carregar faturas:', error);
+            });
+        }
+
+        function atualizarTelasDeFaturas() {
+            renderizarPagamentosMensais();
+            renderizarFaturasDoAlunoSelecionado();
+            if (document.getElementById('tab-negociacoes').style.display === 'block') renderizarNegociacoesAtivasGeral();
+            if (document.getElementById('tab-quitacao').style.display === 'block') renderizarAlunosQuitesGeral();
         }
 
         function iniciarDadosColaboradores(){
@@ -1303,32 +1350,25 @@
         }
 
         async function carregarCursosTurmasMatriz() {
-            coursesMap = {};
-            classesMap = {};
-            try {
-                const cSnap = await db.collection("courses").get();
-                cSnap.forEach(doc => {
-                    const d = doc.data();
-                    const nome = d.name || d.nome || d.curso;
+            const [cursos, turmas] = await Promise.allSettled([
+                db.collection("courses").get(), db.collection("classes").get()
+            ]);
+            for (const [resultado, destino, nomeCampo] of [[cursos,coursesMap,'curso'],[turmas,classesMap,'turma']]) {
+                if (resultado.status === 'rejected') {
+                    console.warn('Erro ao consultar cadastros:', resultado.reason);
+                    continue;
+                }
+                resultado.value.forEach(doc => {
+                    const row = doc.data();
+                    const nome = row.name || row.nome || row[nomeCampo];
                     if (nome) {
-                        coursesMap[doc.id] = String(nome).trim();
-                        coursesMap[normalizarTexto(nome)] = String(nome).trim();
+                        destino[doc.id] = String(nome).trim();
+                        destino[normalizarTexto(nome)] = String(nome).trim();
                     }
                 });
-            } catch (e) { console.warn("Erro courses:", e); }
-
-            try {
-                const tSnap = await db.collection("classes").get();
-                tSnap.forEach(doc => {
-                    const d = doc.data();
-                    const nome = d.name || d.nome || d.turma;
-                    if (nome) {
-                        classesMap[doc.id] = String(nome).trim();
-                        classesMap[normalizarTexto(nome)] = String(nome).trim();
-                    }
-                });
-            } catch (e) { console.warn("Erro classes:", e); }
+            }
             atualizarSeletorCursosUI();
+            if (document.getElementById('tab-alunos').style.display !== 'none') renderizarListaAlunos();
         }
 
         function atualizarSeletorCursosUI() {
@@ -1352,7 +1392,8 @@
                 if (!select) continue;
                 const selected = select.value;
                 select.innerHTML = optionsHtml;
-                if (listaNomesUnicos.has(selected)) select.value = selected;
+                const nomeSelecionado = coursesMap[selected] || selected;
+                if (listaNomesUnicos.has(nomeSelecionado)) select.value = nomeSelecionado;
                 else if (selected && select === selectFinCurso) atualizarSelectAlunosFinanceiro();
             }
         }
@@ -1426,7 +1467,10 @@
                 });
             }
             dialog.showModal();
-            if (id === 'se7-monthly-payments') renderizarPagamentosMensais();
+            if (id === 'se7-monthly-payments') {
+                iniciarFaturasFinanceiro();
+                renderizarPagamentosMensais();
+            }
         }
 
         function abrirFaturasDoAlunoSelecionado() {
@@ -1434,7 +1478,10 @@
             const button = document.getElementById('se7-ver-faturas');
             button.disabled = !select.value;
             if (!select.value) return;
+            const dialog = document.getElementById('se7-faturas-aluno');
+            if (!dialog.open) dialog.addEventListener('close', encerrarConsultaFaturasAluno, {once:true});
             abrirJanelaFaturas('se7-faturas-aluno');
+            iniciarFaturasDoAluno(select.value);
             renderizarFaturasDoAlunoSelecionado();
         }
 
@@ -1475,6 +1522,10 @@
             if (!container || !alunoId || !document.getElementById('se7-faturas-aluno').open) return;
             document.getElementById('se7-faturas-aluno-title').textContent =
                 studentsMap[alunoId]?.fullname || studentsMap[alunoId]?.name || 'Faturas do aluno';
+            if (relatorioFaturas !== 'ready' && (consultaFaturasAluno?.id !== alunoId || consultaFaturasAluno.state !== 'ready')) {
+                container.textContent = consultaFaturasAluno?.state === 'error' ? 'Não foi possível consultar as faturas. Reabra a ficha para tentar novamente.' : 'Consultando faturas…';
+                return;
+            }
 
             const faturasDoAluno = (faturasPorAluno.get(alunoId) || []).filter(f => {
                 const status = (f.status || '').toUpperCase();
@@ -1642,6 +1693,12 @@
             const container = document.getElementById('lista-alunos-quites-container');
             if (!container) return;
 
+            if (relatorioFaturas !== 'ready' || relatorioAlunos !== 'ready') {
+                container.textContent = relatorioFaturas === 'error' || relatorioAlunos === 'error'
+                    ? 'Não foi possível consultar a quitação. Reabra a aba para tentar novamente.' : 'Consultando quitação…';
+                return;
+            }
+
             const alunosQuites = students.filter(s => {
                 const faturasAluno=faturasPorAluno.get(s.id)||[];
                 if (faturasAluno.length === 0) return false;
@@ -1780,6 +1837,12 @@
 
         // --- NEGOCIAÇÕES ---
         function renderizarNegociacoesAtivasGeral() {
+            if (relatorioFaturas !== 'ready' || relatorioAlunos !== 'ready') {
+                const container = document.getElementById('se7-negotiation-dashboard') || document.getElementById('lista-negociacoes-ativas-container');
+                if (container) container.textContent = relatorioFaturas === 'error' || relatorioAlunos === 'error'
+                    ? 'Não foi possível consultar as negociações. Reabra a aba para tentar novamente.' : 'Consultando negociações…';
+                return;
+            }
             window.SE7Agreements?.refresh();
             if(document.getElementById('se7-negotiation-dashboard'))return;
             const container = document.getElementById('lista-negociacoes-ativas-container');
@@ -2627,7 +2690,7 @@
         function voltarParaOrigemDetalhes() { mudarAbaApp(abaOrigemRetorno); }
 
         function mudarAbaApp(aba) {
-            if(['financeiro','negociacoes','quitacao','detalhes'].includes(aba))iniciarFaturasFinanceiro();
+            if (['negociacoes','quitacao'].includes(aba)) iniciarFaturasFinanceiro();
             ['tab-alunos', 'tab-financeiro', 'tab-negociacoes', 'tab-quitacao', 'tab-frequencia-colaboradores', 'tab-detalhes-aluno'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.style.display = 'none';

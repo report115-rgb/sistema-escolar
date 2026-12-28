@@ -210,5 +210,5 @@ async function refreshNow(){
 }
 document.getElementById('se7-open-saved-cards')?.addEventListener('click',openPicker);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void refresh();});
-document.addEventListener('click',e=>{if(e.target.closest('[onclick*=grades],[onclick*=notas]'))void refresh(true);});
+document.addEventListener('click',e=>{if(e.target.closest('[onclick*=grades],[onclick*=notas]'))void refresh();});
 window.SE7ExamsStudent={refresh,open};})();

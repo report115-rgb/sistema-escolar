@@ -28,6 +28,7 @@
   document.documentElement.style.overflow='hidden';
   document.body.style.overflow='hidden';
   d.showModal();
+  if(!grades)void renderAttendanceList();
  }
  document.addEventListener('DOMContentLoaded',()=>document.body.append(d));window.SE7AcademicEntry={open};
 })();
