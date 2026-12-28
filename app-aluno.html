@@ -459,7 +459,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
             <li><strong>Meus dados</strong> separados em pessoais e acadêmicos.</li>
             <li><strong>Foto do perfil</strong> que você pode adicionar ou trocar.</li>
             <li><strong>WhatsApp da turma</strong> no menu, quando o grupo estiver disponível.</li>
-            <li><strong>Carteirinha e Apostilas</strong> em Acesso rápido. A carteirinha tem QR Code para registrar presença.</li>
+            <li><strong>Carteirinha</strong> em Acesso rápido, com QR Code para registrar presença.</li>
         </ul>
         <button type="button" id="se7-technical-release-close">Fechar</button>
     </dialog>
@@ -2942,7 +2942,8 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                             if (ev.semestre) semestresDisponiveis.add(ev.semestre);
                         });
 
-                        window.SE7AttendanceRules?.applyPortal(alunoLogado,window.se7CalendarCourse,eventosCalendarioCache);if(window.se7CalendarCourse?.ejaMode==='modular'&&window.se7CalendarCourse?.modularDelivery!=='presencial'){document.getElementById('se7-student-materials')?.remove();}else window.SE7Materials?.studentMount();
+                        window.SE7AttendanceRules?.applyPortal(alunoLogado,window.se7CalendarCourse,eventosCalendarioCache);
+                        window.SE7Materials?.studentMount();
                         const selectSemestre = document.getElementById('select-filtro-semestre');
                         const valorAtualSelect = selectSemestre.value;
                         selectSemestre.innerHTML = `<option value="">Todos os Semestres</option>`;
@@ -3346,18 +3347,15 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
             const mudou = document.body.classList.contains('se7-technical-home') !== ativo;
             document.body.classList.toggle('se7-technical-home', ativo);
             const card = document.getElementById('container-btn-carteirinha');
-            const materials = document.getElementById('se7-student-materials');
             if (mudou) {
                 document.getElementById('se7-student-registration').open = !ativo;
                 organizarDadosTecnico(ativo);
                 fecharPerfilTecnico();
                 if (ativo) {
                     document.getElementById('se7-technical-shortcuts').append(card);
-                    if (materials) card.after(materials);
                 } else {
                     definirNavegacaoTecnica(false);
                     document.getElementById('se7-card-original-position').after(card);
-                    if (materials) card.after(materials);
                 }
                 document.getElementById('main-nav-bar').inert = ativo;
             }
@@ -3656,7 +3654,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
     </script>
 <script src="/assets/se7-version.js"></script>
 <script src="/assets/vendor/pdf-lib.min.js"></script>
-<script src="/assets/vendor/fontkit.umd.min.js"></script><script src="/assets/se7-material-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-materials.js?v=portal-tecnico-2"></script>
+<script src="/assets/vendor/fontkit.umd.min.js"></script><script src="/assets/se7-material-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-materials.js?v=portal-aluno-sem-apostilas-tecnico"></script>
 <script src="/assets/se7-receipt.js?v=institucional-20261019"></script>
 <script src="/assets/se7-cancellation.js"></script>
 <script src="/assets/se7-asaas.js?v=cartao-parcelado-2"></script>

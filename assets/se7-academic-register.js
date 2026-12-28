@@ -102,17 +102,13 @@
  }
  function open(kind){
   mode=kind;
-  $('academic-register').hidden=false;
+  const register=$('academic-register');
+  const slot=$(kind==='attendance'?'se7-attendance-register-slot':'se7-grades-register-slot');
+  if(register.parentElement!==slot)slot.append(register);
+  register.hidden=false;
   $('academic-register-title').textContent=kind==='attendance'?'Registro de frequência':'Registro de notas';
-  for(const button of document.querySelectorAll('[data-academic-register]')){
-   const active=button.dataset.academicRegister===kind;
-   button.setAttribute('aria-pressed',String(active));
-   button.classList.toggle('ring-2',active);
-   button.classList.toggle('ring-sky-300',active);
-  }
   polos();classesForPolo();void refresh();
  }
- for(const button of document.querySelectorAll('[data-academic-register]'))button.onclick=()=>open(button.dataset.academicRegister);
  $('academic-register-polo').onchange=()=>{classesForPolo();void refresh();};
  $('academic-register-class').onchange=refresh;
  $('academic-register-launch').onclick=()=>{

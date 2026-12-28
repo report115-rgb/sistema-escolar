@@ -265,12 +265,7 @@
 <script src="/assets/se7-justification-review.js?v=rotulos-1"></script>
 <link rel="stylesheet" href="/assets/se7-navigation.css?v=nav-selection-3">
 <link rel="stylesheet" href="/assets/se7-calendar-state.css?v=1"><script src="/assets/se7-calendar-state.js?v=1"></script>
-<script src="/assets/se7-document-skin.js?v=inscricoes-organizadas-20261022"></script><!-- SE7: ícone de livro para Apostilas e Avaliações -->
-<style>
-#nav-se7-exams > i::before {
-    content: "\f518" !important;
-}
-</style>
+<script src="/assets/se7-document-skin.js?v=inscricoes-organizadas-20261022"></script>
 <style>.se7-status-unico::before,.se7-status-unico::after{content:none!important;display:none!important}.se7-status-unico>span[aria-hidden="true"]{flex-shrink:0}</style>
 <link rel="stylesheet" href="/assets/se7-consultants.css?v=visualizar-comprovante-1">
 <script src="/assets/se7-consultant-artwork.js?v=envio-2" defer></script>
@@ -555,7 +550,8 @@
 <button class="tab-button active px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap bg-blue-600 text-white shadow" onclick="openTab(event, 'tab-gestion-students')"><i class="fa-solid fa-users-gear mr-1.5"></i><span class="se7-nav-label">Gestão de Alunos</span></button>
 <button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" onclick="openTab(event, 'tab-students')"><i class="fa-solid fa-user-graduate mr-1.5"></i><span class="se7-nav-label">Matrículas</span></button>
 <button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" data-eja-payout-indicator onclick="openTab(event, 'tab-gestao-eja')"><i class="fa-solid fa-graduation-cap mr-1.5"></i><span class="se7-nav-label">Gestão EJA</span><span class="se7-review-alert se7-payout-indicator" role="img" aria-label="Repasses Pix pendentes">!</span></button>
-<button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" onclick="openTab(event, 'tab-attendance')"><i class="fa-solid fa-clipboard-user mr-1.5"></i><span class="se7-nav-label">Notas e Frequências</span></button>
+<button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" onclick="openTab(event, 'tab-attendance')"><i class="fa-solid fa-clipboard-user mr-1.5"></i><span class="se7-nav-label">Frequência de alunos</span></button>
+<button type="button" id="nav-se7-exams" class="tab-button px-4 py-2 rounded-xl text-sm font-semibold" style="display:none" onclick="openTab(event, 'tab-se7-exams')"><i class="fa-solid fa-file-lines mr-1.5" aria-hidden="true"></i><span class="se7-nav-label">Notas e Avaliações</span></button>
 <button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" onclick="openTab(event, 'tab-student-finance')"><i class="fa-solid fa-wallet mr-1.5"></i><span class="se7-nav-label">Financeiro</span></button>
 <button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" onclick="openTab(event, 'tab-history')"><i class="fa-solid fa-file-pdf mr-1.5"></i><span class="se7-nav-label" style="white-space:nowrap">Emitir Documentos</span></button>
 <button class="tab-button px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-slate-600" onclick="openTab(event, 'tab-controle-ponto-manual')"><i class="fa-solid fa-business-time mr-1.5"></i><span class="se7-nav-label">Ponto dos professores</span></button>
@@ -1491,12 +1487,11 @@ atualizarSituacaoDiplomaEJA();
 
         <div id="tab-attendance" class="tab-content space-y-4" style="display:none">
             <section class="bg-white dark:bg-slate-800 rounded-2xl shadow-md p-6 border border-gray-200 dark:border-slate-700">
-                <h2 class="text-xl font-bold mb-3">Notas e Frequências</h2>
-                <div class="flex gap-3 flex-wrap" id="academic-register-actions" aria-label="Opções de notas e frequência">
-                    <button type="button" data-academic-register="attendance" aria-label="Registro de frequência" class="px-3 py-2 text-xs rounded-lg bg-blue-600 text-white font-semibold"><span class="academic-action-full">Registro de frequência</span><span class="academic-action-short" aria-hidden="true">Frequência</span></button>
-                    <button type="button" data-academic-register="grades" aria-label="Registro de notas" class="px-3 py-2 text-xs rounded-lg bg-blue-600 text-white font-semibold"><span class="academic-action-full">Registro de notas</span><span class="academic-action-short" aria-hidden="true">Notas</span></button>
+                <h2 class="text-xl font-bold mb-3">Frequência de alunos</h2>
+                <div class="flex gap-3 flex-wrap" id="academic-register-actions" aria-label="Opções de frequência">
                     <button id="se7-review-justifications" type="button" hidden class="px-3 py-2 text-xs rounded-lg bg-orange-600 text-white font-semibold"><span class="academic-action-full">Analisar justificativas de falta</span><span class="academic-action-short" aria-hidden="true">Justificativas</span></button>
                 </div>
+                <div id="se7-attendance-register-slot"></div>
                 <section id="academic-register" hidden class="mt-5 space-y-4">
                     <div class="flex flex-col items-start gap-3">
                         <h3 id="academic-register-title" class="font-bold"></h3>
@@ -1545,8 +1540,21 @@ atualizarSituacaoDiplomaEJA();
             </div>
         </div>
 
-        <!-- NOTAS -->
-        <div id="tab-grades" class="tab-content" style="display:none">
+        <section id="tab-se7-exams" class="tab-content" style="display:none">
+            <nav id="se7-assessment-tabs" class="flex flex-wrap gap-2 mb-3" aria-label="Notas e Avaliações">
+                <button type="button" class="subtab-button px-4 py-2 rounded-xl text-sm font-semibold" data-subtab="subtab-academic-grades" onclick="openSubTab(event, 'subtab-academic-grades')">Notas</button>
+                <button type="button" class="subtab-button px-4 py-2 rounded-xl text-sm font-semibold" data-subtab="subtab-academic-exams" onclick="openSubTab(event, 'subtab-academic-exams')">Avaliações</button>
+            </nav>
+            <section id="subtab-academic-grades" class="subtab-content" style="display:none">
+                <div id="se7-grades-register-slot" class="bg-white dark:bg-slate-800 rounded-2xl shadow-md p-6 border border-gray-200 dark:border-slate-700"></div>
+            </section>
+            <section id="subtab-academic-exams" class="subtab-content" style="display:none">
+                <div id="se7-exam-panel" class="se7-exam-panel"></div>
+            </section>
+        </section>
+
+        <!-- Fonte do formulário de lançamento de notas -->
+        <div id="tab-grades" style="display:none">
             <div class="se7-activity-form">
                 <div class="se7-activity-context">
                     <label>Polo / Cidade<select id="grade-polo-select" onchange="filterTurmasByGradePolo('')"></select></label>
@@ -2606,7 +2614,7 @@ atualizarSituacaoDiplomaEJA();
  }
  const entries=[
  {id:'badge-documentos-pendentes',title:'Gestão de Alunos · Validar documentação',tab:'tab-gestion-students',sub:'subtab-validar-docs'},
- {id:'se7-review-justifications',title:'Notas e Frequências · Analisar justificativas',tab:'tab-attendance',action:'justification'}
+ {id:'se7-review-justifications',title:'Frequência de alunos · Analisar justificativas',tab:'tab-attendance',action:'justification'}
  ];
  function isAlert(el){if(!el||el.hidden||el.style.display==='none')return false;if(el.id==='se7-review-justifications')return el.dataset.se7ReviewAlert==='pending';const v=getComputedStyle(el);return v.display!=='none'&&v.visibility!=='hidden'&&v.opacity!=='0';}
  function navigate(item){if(!accessible())return;const tabButton=document.querySelector('#main-tabs-nav button[onclick*="'+item.tab+'"]');if(tabButton&&typeof openTab==='function')openTab({currentTarget:tabButton},item.tab);if(item.sub&&typeof openSubTab==='function'){const subButton=document.querySelector('button[onclick*="'+item.sub+'"]');if(subButton)openSubTab({currentTarget:subButton},item.sub);}if(item.action==='justification')document.getElementById(item.id)?.click();panel.hidden=true;button.setAttribute('aria-expanded','false');}
@@ -2621,7 +2629,7 @@ atualizarSituacaoDiplomaEJA();
  function openPush(category){
   if(category==='exam-ready'&&accessible()){
    const exams=document.getElementById('nav-se7-exams');
-   if(exams){exams.click();panel.hidden=true;button.setAttribute('aria-expanded','false');return;}
+   if(exams){openTab({currentTarget:exams},'tab-se7-exams','subtab-academic-exams');panel.hidden=true;button.setAttribute('aria-expanded','false');return;}
   }
   if(Object.hasOwn(routes,category)){
    navigate(routes[category]);
@@ -3505,6 +3513,10 @@ async function rejeitarSolicitacaoFirebase(id) {
         function aplicarPermissoesPorPerfil(perfil) {
     window.SE7Polos?.header(perfil);window.SE7MatrizFinance?.refresh();
     window.SE7Exams?.apply(perfil);window.SE7Internships?.apply(perfil);
+    const acessoAcademico = ['master','secretaria'].includes(perfil);
+    const navFrequencia = document.querySelector("#main-tabs-nav button[onclick*='tab-attendance']");
+    if (navFrequencia) navFrequencia.style.display = acessoAcademico ? '' : 'none';
+    if (!acessoAcademico) document.getElementById('tab-attendance').style.display = 'none';
 
     const acessoMaster=perfil==='master'&&usuarioMasterAtivo()&&!sessionStorage.getItem('se7_matriz_perfil_visualizado');
     document.getElementById('btn-avisos-portal').style.display=acessoMaster?'inline-block':'none';
@@ -3530,12 +3542,6 @@ async function rejeitarSolicitacaoFirebase(id) {
     // 1. Regras específicas para o perfil Financeiro
     if (perfil === 'financeiro') {
         document.getElementById('main-tabs-nav').style.display = 'flex';
-
-        const btnNotas = document.querySelector("button[onclick*='tab-grades']");
-        if (btnNotas) btnNotas.style.display = 'none';
-
-        const btnFrequencia = document.querySelector("button[onclick*='tab-attendance']");
-        if (btnFrequencia) btnFrequencia.style.display = 'none';
 
         const btnEja = document.querySelector("button[onclick*='tab-gestao-eja']");
         if (btnEja) btnEja.style.display = 'none';
@@ -3740,9 +3746,11 @@ async function removerUsuarioSistemaFirebase(id){if(!confirm('Desativar esse fun
     return !sessionStorage.getItem('se7_matriz_perfil_visualizado');
 }
 
-        function openTab(evt, tabId) {
+        function openTab(evt, tabId, subtabInicial) {
     if(tabId==='tab-my-point' && !podeAbrirMeuPonto((perfilVisualizadoMatriz || sessaoRealMatriz)?.perfil)) return;
-    if(tabId==='tab-grades'){const button=document.querySelector("#main-tabs-nav button[onclick*="+"'tab-attendance'"+"]");openTab({currentTarget:button},'tab-attendance');window.SE7AcademicRegister?.open('grades');return;}
+    if(tabId==='tab-grades')return openTab({currentTarget:document.getElementById('nav-se7-exams')},'tab-se7-exams','subtab-academic-grades');
+    if (['tab-attendance','tab-se7-exams'].includes(tabId) &&
+        !['master','secretaria'].includes((perfilVisualizadoMatriz || sessaoRealMatriz)?.perfil)) return;
     if (['tab-settings','tab-portal-admin','tab-employee-point'].includes(tabId) && !usuarioMasterAtivo()) return;
     if (!document.getElementById(tabId)) return;
 
@@ -3795,9 +3803,10 @@ async function removerUsuarioSistemaFirebase(id){if(!confirm('Desativar esse fun
         }
     }
 
-    const primeiraSubaba = Array.from(abaAlvo.querySelectorAll('.subtab-button')).find(button => button.style.display !== 'none');
+    const botoesSubaba = Array.from(abaAlvo.querySelectorAll('.subtab-button')).filter(button => button.style.display !== 'none');
+    const primeiraSubaba = botoesSubaba.find(button => subtabInicial && button.dataset.subtab === subtabInicial) || botoesSubaba[0];
     const subabaId = primeiraSubaba?.dataset.subtab || primeiraSubaba?.getAttribute('onclick')?.match(/openSubTab\(event,\s*['"]([^'"]+)['"]\)/)?.[1];
-    if (subabaId) openSubTab({currentTarget:primeiraSubaba}, subabaId);
+    const carregamento = subabaId ? openSubTab({currentTarget:primeiraSubaba}, subabaId) : null;
     if (typeof atualizarModuloMatriz === 'function') atualizarModuloMatriz(tabId);
     if(tabId === 'tab-gestao-eja'){
         const botao=document.querySelector('#se7-eja-tabs .subtab-eja-btn');
@@ -3812,12 +3821,16 @@ async function removerUsuarioSistemaFirebase(id){if(!confirm('Desativar esse fun
     if(tabId === 'tab-settings') setTimeout(renderizarCalendarioSemestralAdmin, 200);
     if(tabId === 'tab-portal-aluno') setTimeout(renderizarCalendarioSemestralPortalAluno, 200);
     if(tabId === 'tab-audit') setTimeout(renderizarLogsAuditoria, 200);
+    if(tabId === 'tab-attendance') window.SE7AcademicRegister?.open('attendance');
+    return carregamento;
 }
 
         function openSubTab(evt, subtabId) {
     const alvo = document.getElementById(subtabId);
     if (!alvo) return;
     if(subtabId==='subtab-acessos-portal' && !podeGerenciarPortal()) return;
+    if (subtabId.startsWith('subtab-academic-') &&
+        !['master','secretaria'].includes((perfilVisualizadoMatriz || sessaoRealMatriz)?.perfil)) return;
     if ((alvo.closest('#tab-settings') || alvo.closest('#tab-portal-admin')) && !usuarioMasterAtivo()) return;
     // 1. Oculta TODAS as subabas do sistema inteiro para evitar vazamento entre telas
     const todasSubabas = document.querySelectorAll('.subtab-content');
@@ -3847,6 +3860,8 @@ async function removerUsuarioSistemaFirebase(id){if(!confirm('Desativar esse fun
     }
 
     if (subtabId === 'subtab-alunos-lista' || subtabId === 'subtab-alunos-inativos') renderGestionStudentsTable();
+    if (subtabId === 'subtab-academic-grades') window.SE7AcademicRegister?.open('grades');
+    if (subtabId === 'subtab-academic-exams') return window.SE7Exams?.load();
     if(subtabId==='subtab-avisos-portal')window.SE7Notices?.admin();
     if(subtabId==='subtab-acessos-portal') carregarPainelAcessosPortal();
     if(subtabId==='subtab-manutencao-portal') void window.SE7StudentMaintenanceAdmin?.load();
@@ -7279,7 +7294,7 @@ function escutarRegistrosPontoManual() {
 }
 
 	</script>
-<script src="/assets/se7-matriz.js?v=ponto-professores-1"></script>
+<script src="/assets/se7-matriz.js?v=modulos-academicos"></script>
 
     <style>
         #confirmar-saida-matriz { width: min(420px, calc(100vw - 40px)); margin: auto; padding: 28px; border: 1px solid #25455f; border-radius: 18px; background: #0b213a; color: #e8f1fa; box-shadow: 0 24px 80px #0008; }
@@ -7309,10 +7324,10 @@ function escutarRegistrosPontoManual() {
 <script src="/assets/se7-enrollment-contract.js?v=20261019-2"></script>
 <script src="/assets/se7-academic-documents.js?v=documentos-20261020-7"></script><script src="/assets/se7-template-editor.js?v=filtro-alunos-20261021-1"></script><script src="/assets/se7-diploma.js?v=inscricoes-organizadas-20261022"></script>
 <link rel="stylesheet" href="/assets/se7-exams.css?v=janela-correcao-turma">
-<script src="/assets/vendor/pdf-lib.min.js"></script><script src="/assets/vendor/fontkit.umd.min.js"></script><script src="/assets/vendor/jsQR.js"></script><script src="/assets/vendor/qrcode.js"></script><script src="/assets/se7-exam-omr.js"></script><script src="/assets/se7-exam-pdf.js?v=docentes-disciplina"></script><script src="/assets/se7-exam-calendar.js?v=docentes-disciplina" type="module"></script><script src="/assets/se7-material-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-materials.js?v=nav-selection-6"></script><script src="/assets/se7-exam-answer-list.js"></script><script src="/assets/se7-exams.js?v=docentes-disciplina"></script>
+<script src="/assets/vendor/pdf-lib.min.js"></script><script src="/assets/vendor/fontkit.umd.min.js"></script><script src="/assets/vendor/jsQR.js"></script><script src="/assets/vendor/qrcode.js"></script><script src="/assets/se7-exam-omr.js"></script><script src="/assets/se7-exam-pdf.js?v=docentes-disciplina"></script><script src="/assets/se7-exam-calendar.js?v=docentes-disciplina" type="module"></script><script src="/assets/se7-exam-answer-list.js"></script><script src="/assets/se7-exams.js?v=notas-e-avaliacoes"></script>
 <link rel="stylesheet" href="/assets/se7-student-sheet.css?v=senha-laranja-2"><script src="/assets/se7-student-sheet.js?v=historico-integrado"></script><link rel="stylesheet" href="/assets/se7-operations.css?v=1"><script type="module" src="/assets/se7-operations.js?v=1"></script>
 <script src="/assets/se7-academic-entry.js?v=lancar-notas"></script>
-<script src="/assets/se7-academic-register.js?v=lancar-notas"></script>
+<script src="/assets/se7-academic-register.js?v=modulos-academicos"></script>
 <script src="/assets/se7-enrollment-auto.js"></script>
 <script type="module" src="/assets/se7-ingress-policy.js"></script><script src="/assets/se7-ingress.js?v=prova-unica-vinculo"></script>
 <script src="/assets/se7-motion.js?v=rolagem-mobile"></script>
