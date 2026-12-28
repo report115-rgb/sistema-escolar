@@ -4903,26 +4903,35 @@ async function addSubjectToCourse() {
             const previousScroll = list.scrollTop;
             const courseId=document.getElementById('manage-cal-course').value, classId=document.getElementById('manage-cal-class').value, semester=document.getElementById('manage-cal-semester').value;
             document.getElementById('manage-cal-results').style.display=courseId&&classId&&semester?'block':'none';
-            renderizarCalendarioSemestralAdmin();
-            if(!courseId||!classId||!semester){tbody.innerHTML='<tr><td colspan="5" class="p-3 text-center text-gray-400">Selecione curso, polo/cidade, turma e semestre para visualizar o calendário.</td></tr>';return;}
+            if(!courseId||!classId||!semester){
+                tbody.replaceChildren();
+                renderizarCalendarioSemestralAdmin();
+                return;
+            }
             const filtered=academicCalendars.filter(cal=>cal.courseId===courseId&&cal.classId===classId&&(cal.semestre||'2026/2')===semester).sort((a,b)=>(a.dates?.slice().sort()[0]||'').localeCompare(b.dates?.slice().sort()[0]||''));
-            tbody.innerHTML=filtered.length?'':'<tr><td colspan="5" class="p-3 text-center text-gray-400">Nenhum calendário cadastrado para esta seleção.</td></tr>';
-            
-            filtered.forEach(cal => {
-                const datasFormatadas = (cal.dates || []).map(d => '<span '+SE7CalendarState.attributes(d)+' style="display:inline-block;margin:2px 6px 2px 0">'+d.split('-').reverse().join('/')+SE7LessonChange.badge(cal,d)+'</span>').join(' ');
-                tbody.innerHTML += `
+            const escape=SE7Safe.escape;
+            tbody.innerHTML=filtered.length?filtered.map(cal=>{
+                const datasFormatadas=(cal.dates||[]).map(d=>'<span '+SE7CalendarState.attributes(d)+' style="display:inline-block;margin:2px 6px 2px 0">'+escape(d.split('-').reverse().join('/'))+SE7LessonChange.badge(cal,d)+'</span>').join(' ');
+                return `
                     <tr class="border-b border-gray-100 dark:border-slate-700">
-                        <td class="p-2.5 font-semibold">${cal.className || '---'} <br><span class="text-[10px] text-gray-400">${cal.courseName || ''}</span></td>
-                        <td class="p-2.5 font-bold text-blue-600 dark:text-blue-400">${rotuloEventoCalendario(cal)}${cal.teacherName ? '<div class="text-xs font-normal text-gray-500 dark:text-gray-300 mt-1">Docente: '+escapeHtml(cal.teacherName)+'</div>' : ''}</td>
-                        <td class="p-2.5"><span class="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300 rounded text-[10px] font-bold">${cal.semestre || '2026/2'}</span></td>
+                        <td class="p-2.5 font-semibold">${escape(cal.className||'---')} <br><span class="text-[10px] text-gray-400">${escape(cal.courseName||'')}</span></td>
+                        <td class="p-2.5 font-bold text-blue-600 dark:text-blue-400">${rotuloEventoCalendario(cal)}${cal.teacherName ? '<div class="text-xs font-normal text-gray-500 dark:text-gray-300 mt-1">Docente: '+escape(cal.teacherName)+'</div>' : ''}</td>
+                        <td class="p-2.5"><span class="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300 rounded text-[10px] font-bold">${escape(cal.semestre||'2026/2')}</span></td>
                         <td class="p-2.5">${datasFormatadas}</td>
                         <td class="p-2.5 text-right space-x-1">
-                            <button type="button" data-calendar-edit-id="${escapeHtml(cal.id)}" aria-label="Editar ${escapeHtml(cal.subject||'evento')}" onclick="abrirModalEditarCalendario('${cal.id}')" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-semibold"><i class="fa-solid fa-pen"></i></button>
-                            <button onclick="excluirCalendario('${cal.id}')" class="px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-xs font-semibold"><i class="fa-solid fa-trash"></i></button>
+                            <button type="button" data-calendar-edit-id="${escape(cal.id)}" aria-label="Editar ${escape(cal.subject||'evento')}" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-semibold"><i class="fa-solid fa-pen" aria-hidden="true"></i> Editar</button>
+                            <button type="button" data-calendar-delete-id="${escape(cal.id)}" aria-label="Excluir ${escape(cal.subject||'evento')}" class="px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-xs font-semibold"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
                         </td>
                     </tr>
                 `;
-            });
+            }).join(''):'<tr><td colspan="5" class="p-3 text-center text-gray-400">Nenhum calendário cadastrado para esta seleção.</td></tr>';
+            for(const button of tbody.querySelectorAll('[data-calendar-edit-id]')){
+                button.onclick=()=>abrirModalEditarCalendario(button.dataset.calendarEditId);
+            }
+            for(const button of tbody.querySelectorAll('[data-calendar-delete-id]')){
+                button.onclick=()=>excluirCalendario(button.dataset.calendarDeleteId);
+            }
+            renderizarCalendarioSemestralAdmin();
             if(list.open) list.scrollTop=previousScroll;
         }
 

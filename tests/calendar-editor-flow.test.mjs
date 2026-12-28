@@ -64,3 +64,42 @@ test('salvar docente em sequência restaura a lista, a posição e os filtros do
  assert.deepEqual(restored[1],restored[0]);
  assert.equal(writes[1].id,'evento1');
 });
+
+test('a lista mostra datas, docentes e feriados antes da prévia e mantém os botões de edição',()=>{
+ const section=html.slice(html.indexOf('        function rotuloEventoCalendario'),html.indexOf('        let contextoEdicaoCalendario'));
+ const fields={
+  'calendar-saved-panel':{open:true,scrollTop:120},
+  'manage-cal-course':{value:'enf'},
+  'manage-cal-class':{value:'turma'},
+  'manage-cal-semester':{value:'2027/1'},
+  'manage-cal-results':{style:{}}
+ };
+ const edit={dataset:{calendarEditId:'aula'}},remove={dataset:{calendarDeleteId:'feriado'}};
+ const tbody={innerHTML:'',querySelectorAll:selector=>selector==='[data-calendar-edit-id]'?[edit]:[remove]};
+ fields['tabela-gerenciar-calendarios']=tbody;
+ const calls=[],courseId='enf',classId='turma',semestre='2027/1';
+ const context={
+  document:{getElementById:id=>fields[id]},
+  academicCalendars:[
+   {id:'aula',courseId,classId,semestre,subject:'Libras',teacherName:'Fernando & Silva',dates:['2027-01-09','2027-01-16']},
+   {id:'feriado',courseId,classId,semestre,subject:'Feriado / Sem aula',eventType:'holiday',holidayName:'Recesso',dates:['2027-01-23']}
+  ],
+  SE7Safe:{escape:value=>String(value).replaceAll('&','&amp;')},
+  SE7CalendarState:{attributes:()=>''},SE7LessonChange:{badge:()=>''},
+  renderizarCalendarioSemestralAdmin(){
+   assert.match(tbody.innerHTML,/09\/01\/2027/);
+   assert.match(tbody.innerHTML,/16\/01\/2027/);
+   assert.match(tbody.innerHTML,/Feriado \/ Sem aula · Recesso/);
+   assert.match(tbody.innerHTML,/Docente: Fernando &amp; Silva/);
+   assert.match(tbody.innerHTML,/data-calendar-edit-id="feriado"/);
+   calls.push('calendário');
+  },
+  abrirModalEditarCalendario:id=>calls.push(id),
+  excluirCalendario:id=>calls.push(id)
+ };
+ runInNewContext(section+'\nrenderizarTabelaGerenciarCalendarios();',context);
+ assert.equal(fields['manage-cal-results'].style.display,'block');
+ edit.onclick();
+ remove.onclick();
+ assert.deepEqual(calls,['calendário','aula','feriado']);
+});
