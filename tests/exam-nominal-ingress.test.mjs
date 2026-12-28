@@ -193,6 +193,8 @@ test('revisão da foto salva corrige a marcação, mantém a atividade e a image
  const first=await stageScan(db,{qr,image,answers:stored.questions.map((_,i)=>i===0?{type:'unclear'}:{type:'blank'})},secretaria);
  await commitScan(db,{planId:first.planId,confirmRead:true,activityGrades:{socorros:4},
   review:{0:{type:'single',choice:(stored.questions[0].correct+1)%5},1:{type:'blank'}}},secretaria);
+ const closedAt=db.data.get('se7Exams/e').closedAt;
+ assert.ok(closedAt);
  const before=await resultDetail(db,{id:version.id},owner);
  assert.equal(before.questions,null);
  assert.equal(before.markedAnswers[0].subjectName,'Primeiros Socorros');
@@ -206,6 +208,7 @@ test('revisão da foto salva corrige a marcação, mantém a atividade e a image
  const payload={planId:plan.planId,review:{0:{type:'single',choice:stored.questions[0].correct}},confirmRead:true,replaceGrades:true,reason:'Conferência da foto original'};
  await assert.rejects(commitScan(db,payload,secretaria),{status:409});
  await commitScan(db,{...payload,reviseExisting:true},secretaria);
+ assert.equal(db.data.get('se7Exams/e').closedAt,closedAt);
  const after=await resultDetail(db,{id:version.id},owner);
  assert.equal(after.image,image);
  assert.equal(after.markedAnswers[0].choice,stored.questions[0].correct);
@@ -215,4 +218,38 @@ test('revisão da foto salva corrige a marcação, mantém a atividade e a image
  const audit=[...db.data.entries()].find(([path])=>path.startsWith('se7ExamCorrectionAudit/'))[1];
  assert.equal(audit.reason,payload.reason);
  assert.equal(audit.previous.answers[0].choice,before.markedAnswers[0].choice);
+});
+
+test('simulado corrigido é finalizado automaticamente e bloqueia a edição mesmo com catálogo antigo',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-28T12:00:00Z')});
+ const db=fixture(),u={role:'master',uid:'m'};
+ const original={...exam,teacherId:'t'};
+ db.data.set('se7Exams/e',original);
+ db.data.set('teachers/t',{fullname:'Docente',courseId:'c',poloIds:['p']});
+ db.data.set('polos/p',{name:'Colares'});
+ db.data.set('classes/g',{name:'ENF-001',courseId:'c',poloId:'p'});
+ db.data.set('courses/c',{name:'Técnico em Enfermagem',subjects:[
+  {id:'sus',name:'Legislação do SUS'},{id:'socorros',name:'Primeiros Socorros'}
+ ]});
+ db.data.set('academicCalendars/sim',{classId:'g',courseId:'c',eventType:'simulation',semestre:'2026/2',dates:[exam.eventDate]});
+ db.data.set('students/s2',{...student,id:'s2'});
+ db.data.set('students/transferido',{...student,status:'Transferido'});
+ const getState=async()=>(await dispatch(db,null,{action:'exam-catalog'},u)).exams[0];
+ const correction={examId:exam.id,eventDate:exam.eventDate,confirmedReadAt:'2026-12-20T12:00:00Z'};
+ assert.equal((await getState()).closedAt,undefined);
+ db.data.set('se7ExamResults/r1',{...correction,studentId:'s'});
+ db.data.set('se7ExamResults/r2',{...correction,studentId:'s2',confirmedReadAt:null});
+ assert.equal((await getState()).closedAt,undefined);
+ db.data.set('se7ExamResults/r2',{...correction,studentId:'s2',eventDate:'2026-12-18'});
+ assert.equal((await getState()).closedAt,undefined);
+ db.data.set('se7ExamResults/r2',{...correction,studentId:'s2'});
+ await assert.rejects(dispatch(db,null,{...original,action:'exam-save'},u),
+  error=>error.status===409&&/Avaliação finalizada/.test(error.message));
+ const closed=await getState();
+ assert.ok(closed.closedAt);
+ assert.equal(closed.revision,original.revision);
+ db.data.set('students/s3',{...student,id:'s3'});
+ assert.equal((await getState()).closedAt,closed.closedAt);
+ await assert.rejects(dispatch(db,null,{...original,action:'exam-save'},u),
+  error=>error.status===409&&/Avaliação finalizada/.test(error.message));
 });
