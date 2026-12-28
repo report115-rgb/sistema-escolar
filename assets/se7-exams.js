@@ -381,15 +381,21 @@ async function progress(e){
  dialog.setAttribute('aria-labelledby',title.id);
  const header=E('header');header.className='se7-correction-header';
  const identity=E('div');
- identity.append(title,E('p',e.title),E('p',[e.className,e.poloName].filter(Boolean).join(' · ')));
+ const classInfo=E('p',[e.className,e.poloName].filter(Boolean).join(' · '));
+ classInfo.className='se7-correction-class';
+ identity.append(title,E('p',e.title),classInfo);
  header.append(identity,close);
  const summary=E('dl');summary.className='se7-correction-summary';
- for(const [name,value] of [['Alunos',total],['Corrigidos',complete],['Pendentes',total-complete],['Conferência pendente',pendingReview.length]]){
-  const item=E('div');item.append(E('dt',name),E('dd',String(value)));summary.append(item);
+ for(const [name,value,tone] of [['Alunos',total,'total'],['Corrigidos',complete,'done'],['Pendentes',total-complete,'pending'],['A conferir',pendingReview.length,'pending']]){
+  const item=E('div');item.dataset.tone=value?tone:'neutral';
+  item.append(E('dt',name),E('dd',String(value)));summary.append(item);
  }
  const body=E('div');body.className='se7-correction-body';
  body.append(summary);
- if(pendingReview.length)body.append(E('p','Revise os cartões registrados antes da conferência obrigatória. Priorize os que apresentam marcações em branco, múltiplas ou duvidosas. Abra o cartão salvo para conferir a foto e as respostas registradas.'));
+ if(pendingReview.length){
+  const notice=E('p','Abra os cartões a conferir para comparar a foto com as marcações registradas.');
+  notice.className='se7-correction-notice';body.append(notice);
+ }
  if(!total)body.append(E('p','Nenhum aluno encontrado nesta turma.'));
  else {
   const list=E('ul');list.className='se7-correction-list';
@@ -399,11 +405,17 @@ async function progress(e){
    const ignored=new Set((record?.annulledQuestions||[]).map(q=>q.index));
    const suspect=(record?.answers||[]).filter((a,i)=>!ignored.has(i)&&a.type!=='single').length;
    const state=E('span',needsReview?(suspect?'Conferir ('+suspect+' marcações)':'Conferir registro anterior'):done?'Conferido':'Pendente');state.className='se7-assessment-badge '+(done&&!needsReview?'is-ready':'is-pending');
-   row.append(E('span',student.name),state);
-   if(record)row.append(button('Ver cartão',()=>openCorrectionCard(e.id,record.id)));
+   const name=E('span',student.name);name.className='se7-correction-name';
+   const actions=E('div');actions.className='se7-correction-actions';actions.append(state);
+   if(record){
+    const view=button('Ver cartão',()=>openCorrectionCard(e.id,record.id));
+    view.setAttribute('aria-label','Ver cartão de '+student.name);actions.append(view);
+   }
+   row.append(name,actions);
    list.append(row);
   }
-  body.append(list);
+  const heading=E('h4','Cartões da turma');heading.className='se7-correction-section-title';
+  body.append(heading,list);
  }
  const footer=E('footer');footer.className='se7-correction-footer';
  footer.append(button('Abrir Corretor de Provas',()=>openCorrector(e.id)));
