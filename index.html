@@ -2298,6 +2298,34 @@ atualizarSituacaoDiplomaEJA();
         #student-save-confirmation h2 { font-size: 1.25rem; font-weight: 700; }
         #student-save-confirmation p { margin: 8px 0 20px; color: var(--se7-muted, #475569); overflow-wrap: anywhere; }
         #student-save-confirmation button { width: 100%; min-height: 44px; }
+        #student-mode-confirmation { width: min(460px, calc(100% - 28px)); }
+        #student-mode-confirmation header { display: flex; gap: 12px; align-items: center; }
+        #student-mode-confirmation .mode-icon {
+            display: grid; place-items: center; width: 42px; height: 42px; flex: none;
+            border: 1px solid currentColor; border-radius: 12px; color: #8a4b09; background: #f59e0b16;
+        }
+        .dark #student-mode-confirmation .mode-icon { color: #fbbf24; }
+        #student-mode-confirmation dl {
+            position: relative; display: grid; grid-template-columns: repeat(2,minmax(0,1fr));
+            gap: 14px; margin: 16px 0; padding: 12px; border-radius: 12px;
+            background: #64748b16; border: 1px solid #64748b44;
+        }
+        #student-mode-confirmation dt { font-size: .78rem; opacity: .82; }
+        #student-mode-confirmation dd { margin: 4px 0 0; font-size: .92rem; font-weight: 650; overflow-wrap: anywhere; }
+        #student-mode-confirmation .mode-finance {
+            padding: 12px 14px; border-radius: 12px; background: #f59e0b12;
+            border-inline-start: 3px solid #d97706;
+        }
+        #student-mode-confirmation .mode-finance h3 { margin: 0 0 6px; font-weight: 700; }
+        #student-mode-confirmation .mode-finance p { margin: 0; line-height: 1.5; }
+        #student-mode-confirmation form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+        #student-mode-confirmation button { min-height: 44px; margin: 0; font-size: .88rem; font-weight: 650; }
+        #student-mode-confirmation button[value="cancel"] { background: transparent; border: 1px solid #64748b; color: inherit; }
+        @media (max-width: 390px) {
+            #student-mode-confirmation { padding: 16px; }
+            #student-mode-confirmation dl { grid-template-columns: 1fr; gap: 8px; }
+            #student-mode-confirmation form { grid-template-columns: 1fr; }
+        }
     </style>
     <dialog id="student-save-confirmation" class="se7-exam-dialog" aria-labelledby="student-save-title" aria-describedby="student-save-description">
         <span class="student-save-check" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
@@ -2305,6 +2333,25 @@ atualizarSituacaoDiplomaEJA();
         <p id="student-save-description"></p>
         <form method="dialog">
             <button type="submit" class="rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white" autofocus>Concluir</button>
+        </form>
+    </dialog>
+
+    <dialog id="student-mode-confirmation" class="se7-polo-dialog" aria-labelledby="student-mode-title" aria-describedby="student-mode-finance">
+        <header>
+            <span class="mode-icon" aria-hidden="true"><i class="fa-solid fa-right-left"></i></span>
+            <h2 id="student-mode-title">Alterar modalidade acadêmica?</h2>
+        </header>
+        <dl>
+            <div><dt>Modalidade atual</dt><dd id="student-mode-before"></dd></div>
+            <div><dt>Nova modalidade</dt><dd id="student-mode-after"></dd></div>
+        </dl>
+        <section class="mode-finance">
+            <h3>Revisão financeira obrigatória</h3>
+            <p id="student-mode-finance">As cobranças existentes no Asaas mantêm a situação atual. A emissão de novas cobranças fica suspensa até a revisão e a liberação manual pelo Financeiro.</p>
+        </section>
+        <form method="dialog">
+            <button type="submit" value="cancel" class="se7-polo-button" autofocus>Voltar à edição</button>
+            <button type="submit" value="confirm" class="se7-polo-button">Confirmar alteração</button>
         </form>
     </dialog>
 
@@ -5503,6 +5550,17 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
             return ref;
         }
 
+        function confirmarMudancaModalidadeAluno(anterior, proxima) {
+            const dialog = document.getElementById('student-mode-confirmation');
+            document.getElementById('student-mode-before').textContent = anterior ? se7EjaCourseLabel(anterior) : 'Curso anterior';
+            document.getElementById('student-mode-after').textContent = se7EjaCourseLabel(proxima);
+            dialog.returnValue = '';
+            dialog.showModal();
+            return new Promise(resolve => {
+                dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), {once:true});
+            });
+        }
+
         async function salvarCadastroAluno() {
     const editId = document.getElementById('edit-student-id').value;
     const fullname = document.getElementById('nomeAluno').value.trim();
@@ -5566,7 +5624,7 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
         if(enrollmentDate&&enrollmentDate>SE7AcademicPolicy.today())return alert('A data da matrícula não pode ser futura.');
         if(changeFinancialMode){
             if(!usuarioMasterAtivo())return alert('A alteração de modalidade EJA exige autorização do Master para iniciar a revisão financeira.');
-            if(!confirm('Alterar a modalidade acadêmica? As cobranças existentes no Asaas NÃO serão canceladas e nenhuma nova cobrança será autorizada. O financeiro ficará aguardando revisão e liberação manual.'))return;
+            if(!await confirmarMudancaModalidadeAluno(previousCourse,cursoObj))return;
         }
         if(presencial||single||changeFinancialMode){
             await salvarMatriculaEja(changeFinancialMode, previousCourseId);
