@@ -233,7 +233,7 @@
 <script type="module" src="/assets/se7-audit-ui.js?v=1"></script>
 <script src="/assets/se7-read-policy.js" defer></script>
 <script src="/assets/se7-polos.js?v=consulta-compartilhada" defer></script>
-<link rel="stylesheet" href="assets/se7-eja.css?v=barras-zebradas-20261024"><script defer src="assets/se7-eja-admin.js?v=promocao-boleto"></script><link rel="stylesheet" href="/assets/se7-account-menu.css?v=cadastro-compacto-1">
+<link rel="stylesheet" href="assets/se7-eja.css?v=barras-zebradas-20261024"><script defer src="assets/se7-eja-admin.js?v=isencao-reagendamento"></script><link rel="stylesheet" href="/assets/se7-account-menu.css?v=cadastro-compacto-1">
 <style>
 .se7-email-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem;width:min(100%,29rem)}
 .se7-matriz .se7-email-actions .se7-primary-button{min-width:0;min-height:44px;padding:.375rem .35rem;gap:.375rem;text-align:center;white-space:normal;line-height:1.2}
@@ -982,7 +982,7 @@ window.se7AbrirFichaEJA=function(button,aba){
 const id=button.dataset.alunoId;
 const aluno=(typeof students==='undefined'?[]:students).find(function(s){return String(s.id)===String(id);});
 if(!aluno)return;
-if(alunoId!==null&&alunoId!==id)restaurarControles();
+if(alunoId!==null&&alunoId!==id)restaurarDocumentos();
 alunoId=id;
 document.getElementById('se7-eja-ficha-titulo').textContent=aluno.fullname||'Aluno EJA';
 document.getElementById('se7-eja-ficha-subtitulo').textContent='Ficha de consulta — somente visualização';
@@ -990,29 +990,23 @@ const dialog=document.getElementById('se7-eja-ficha');
 if(!dialog.open)dialog.showModal();
 window.se7AbaFichaEJA(aba||'dados');
 };
-function restaurarControles(){
- const moved=document.querySelector('#se7-eja-ficha-corpo [data-se7-eja-controles]');if(moved){const original=document.getElementById('se7-eja-agendamento-'+alunoId);if(original)original.appendChild(moved);}
+function restaurarDocumentos(){
  const docs=document.querySelector('#se7-eja-ficha-corpo #container-validacao-docs-eja');
  const home=document.getElementById('subeja-validar-docs');if(docs&&home)home.appendChild(docs);
 }
-document.getElementById('se7-eja-ficha').addEventListener('close',restaurarControles);
+document.getElementById('se7-eja-ficha').addEventListener('close',restaurarDocumentos);
 async function se7FichaResultadoEJA(id,elementId){
  const area=document.getElementById(elementId);
- if(!area)return;
+ if(!area||alunoId!==id)return;
  try{
   const result=await SE7.api('eja-status',{studentId:id});
   if(alunoId!==id||!area.isConnected)return;
   const attempt=result.attempt||{},exam=result.exam||{},scheduling=result.scheduling||{};
   const subjects=Array.isArray(attempt.disciplinas)?attempt.disciplinas:[];
   const state=attempt.state==='finished'?'Concluída':attempt.state==='in_progress'?'Em andamento':'Não iniciada';
-  const locked=attempt.state==='finished'&&attempt.approved===true;
   const controls=document.getElementById('se7-eja-monitor-controles');
-  if(controls&&alunoId===id){
-   controls.querySelectorAll('input,button,select').forEach(el=>{el.disabled=locked;el.classList.toggle('opacity-50',locked);el.classList.toggle('cursor-not-allowed',locked);});
-   let notice=document.getElementById('se7-eja-prova-lock-notice');
-   if(locked){if(!notice){notice=document.createElement('p');notice.id='se7-eja-prova-lock-notice';notice.className='mb-3 text-sm text-emerald-300 font-semibold';controls.prepend(notice);}notice.textContent='Prova concluída e aprovada. Agendamento e liberação bloqueados.';}
-   else if(notice)notice.remove();
-  }
+  const waiver=window.SE7EjaAdmin?.renderWaiver(id,result,()=>se7FichaResultadoEJA(id,elementId));
+  if(controls&&waiver)controls.replaceChildren(waiver);
   const fields=[
    ['Situação da prova',state],
    ['Resultado',attempt.state==='finished'?(attempt.approved?'Aprovada':'Não aprovada'):'Aguardando conclusão'],
@@ -1034,10 +1028,16 @@ async function se7FichaResultadoEJA(id,elementId){
    subjects.forEach(x=>{const tr=document.createElement('tr');tr.className='border-t border-slate-700';[x.nome||x.name||'Disciplina',x.acertos??'---',x.total??'---'].forEach(value=>{const td=document.createElement('td');td.className='p-2';td.textContent=String(value);tr.appendChild(td)});body.appendChild(tr)});
    table.appendChild(body);area.appendChild(table);
   }
- }catch(error){if(area.isConnected)area.textContent='Não foi possível consultar o resultado oficial da prova. Tente novamente.';}
+ }catch(error){
+  if(!area.isConnected)return;
+  area.textContent=error.httpStatus===401||error.message==='Entre novamente.'
+   ?'A sessão do Matriz precisa ser renovada. Entre novamente para consultar a prova.'
+   :'Não foi possível consultar o resultado oficial da prova. Tente novamente.';
+  if(!document.querySelector('#se7-eja-monitor-controles button'))document.getElementById('se7-eja-monitor-controles')?.replaceChildren();
+ }
 }
 window.se7AbaFichaEJA=function(aba){
-restaurarControles();
+restaurarDocumentos();
 const aluno=(typeof students==='undefined'?[]:students).find(function(s){return String(s.id)===String(alunoId);});
 if(!aluno)return;
 document.querySelectorAll('[data-ficha-aba]').forEach(function(btn){btn.setAttribute('aria-selected',String(btn.dataset.fichaAba===aba));});
@@ -1059,11 +1059,7 @@ corpo.innerHTML='<dl class="se7-eja-campos">'+campo('Polo',polo||aluno.poloName|
 else if(aba==='monitoramento'){
 corpo.innerHTML='<section class="mb-6"><h4 class="font-bold mb-3">Agendamento e Liberação de Provas</h4><div id="se7-eja-monitor-controles"></div></section><section><h4 class="font-bold mb-3">Monitoramento Oficial da Avaliação EJA</h4><div id="se7-eja-monitor-resumo" class="text-sm">Consultando avaliação…</div></section>';
 se7FichaResultadoEJA(alunoId,'se7-eja-monitor-resumo');
-const origem=document.getElementById('se7-eja-agendamento-'+alunoId);
-const painel=origem&&origem.firstElementChild;
-const destino=document.getElementById('se7-eja-monitor-controles');
-if(painel&&destino){painel.setAttribute('data-se7-eja-controles','1');painel.classList.remove('max-w-md');destino.appendChild(painel);}
-else if(destino)destino.textContent='Controles indisponíveis. Reabra a lista de alunos EJA.';
+
 }
 else if(aba==='financeiro'){
 corpo.innerHTML='<p class="text-xs text-slate-400 mb-3">Mensalidades registradas para este aluno</p><p id="se7-eja-fin-status" class="text-sm text-slate-300">Consultando informações financeiras…</p>';
@@ -6729,44 +6725,11 @@ function renderizarAlunosEJAAdmin() {
  tbody.replaceChildren();
  if(!alunos.length){tbody.innerHTML='<tr><td colspan="5" class="p-4 text-center text-slate-400">Nenhum aluno EJA matriculado.</td></tr>';return;}
  alunos.forEach(s=>{
-  if(!s.controleEJA)s.controleEJA={apostilaAtiva:true,provaAtiva:false,dataInicio:'',dataFim:''};
-  const provaLiberada=s.controleEJA.provaAtiva,dataInicio=s.controleEJA.dataInicio||'',dataFim=s.controleEJA.dataFim||'';
   const tr=document.createElement('tr');tr.className='border-b border-slate-700 hover:bg-slate-800/60 transition';
   const matricula=document.createElement('td');matricula.className='p-3 font-bold text-sky-400';matricula.textContent=s.code||'---';
   const dados=document.createElement('td');dados.className='p-3';
   const nome=document.createElement('button');nome.type='button';nome.className='font-semibold text-left text-slate-100 hover:underline focus-visible:outline-2 focus-visible:outline-cyan-400';nome.dataset.alunoId=s.id;nome.textContent=s.fullname||'Aluno';nome.title='Abrir ficha do aluno';nome.onclick=()=>se7AbrirFichaEJA(nome);
   
-  const controls=document.createElement('div');controls.style.display='none';
-  controls.innerHTML=`<div id="se7-eja-agendamento-${s.id}" hidden><div class="bg-gray-50 dark:bg-slate-900 p-3 rounded-xl border border-gray-200 dark:border-slate-700 space-y-2 max-w-md">
-                        <div class="flex items-center justify-between">
-                            <span class="text-xs font-bold text-blue-600 dark:text-blue-400">Status Geral:</span>
-                            <div class="inline-flex items-center gap-2">
-                                <label class="relative inline-flex items-center cursor-pointer shrink-0">
-                                    <input type="checkbox" id="check_prova_${s.id}" ${provaLiberada ? 'checked' : ''} onchange="alternarProvaIndividualAluno('${s.id}', this.checked)" class="sr-only peer">
-                                    <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-blue-600"></div>
-                                </label>
-                                <span id="label_status_prova_${s.id}" class="text-[11px] font-bold ${provaLiberada ? 'text-blue-600' : 'text-gray-400'}">${provaLiberada ? 'Liberada Manual' : 'Bloqueada'}</span>
-                            </div>
-                        </div>
-
-                        <div class="grid grid-cols-2 gap-2 text-[11px]">
-                            <div>
-                                <label class="block font-semibold mb-0.5">Início da Prova</label>
-                                <input type="datetime-local" id="dt_inicio_${s.id}" value="${dataInicio}" class="w-full px-2 py-1 rounded border dark:bg-slate-800 dark:text-white text-xs">
-                            </div>
-                            <div>
-                                <label class="block font-semibold mb-0.5">Término da Prova</label>
-                                <input type="datetime-local" id="dt_fim_${s.id}" value="${dataFim}" class="w-full px-2 py-1 rounded border dark:bg-slate-800 dark:text-white text-xs">
-                            </div>
-                        </div>
-
-                        <button type="button" onclick="salvarAgendamentoProvaAluno('${s.id}')" class="w-full py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold shadow transition">
-                            <i class="fa-solid fa-clock mr-1"></i> Salvar Agendamento Automático
-                        </button>
-                        <button type="button" onclick="ejaLiberarReagendamentoMaster('${s.id}',this)" class="w-full py-2 mt-2 bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg text-xs font-semibold shadow transition"><i class="fa-solid fa-unlock mr-1"></i> Habilitar nova data · Isentar R$ 30,00</button>
-                        <p class="text-[10px] text-gray-500 dark:text-slate-400">Exclusivo Master. Não cancela boletos existentes nem reinicia provas já realizadas.</p>
-                    </div></div>
-`;
   const turma=classes.find(c=>String(c.id)===String(s.classId));
   const curso=courses.find(c=>String(c.id)===String(s.courseId));
   const turmaTd=document.createElement('td');turmaTd.className='p-3';turmaTd.textContent=turma?.name||'Sem turma';
@@ -6785,75 +6748,8 @@ function renderizarAlunosEJAAdmin() {
    const portal=document.createElement('button');portal.type='button';portal.className='px-2.5 py-1 bg-indigo-600 text-white rounded text-xs shadow mr-2';portal.dataset.previewStudent=String(s.id);portal.innerHTML='<i class="fa-solid fa-arrow-up-right-from-square mr-1" aria-hidden="true"></i> Ver portal';portal.title='Visualizar o Portal do Aluno';actions.appendChild(portal);
   }
   const edit=document.createElement('button');edit.type='button';edit.className='se7-edit-student px-2.5 py-1 bg-blue-600 text-white rounded text-xs';edit.innerHTML='<i class="fa-solid fa-pen" aria-hidden="true"></i>';edit.title='Editar aluno';edit.setAttribute('aria-label','Editar aluno');edit.onclick=()=>editarAluno(s.id);actions.appendChild(edit);
-  dados.append(nome,controls);tr.append(matricula,dados,turmaTd,situacao,actions);tbody.appendChild(tr);
+  dados.append(nome);tr.append(matricula,dados,turmaTd,situacao,actions);tbody.appendChild(tr);
  });
-}
-
-// 2. Salva o agendamento individual do aluno no Firebase e dispara a notificação no WhatsApp
-async function salvarAgendamentoProvaAluno(studentId) {
-    const dtInicioInput = document.getElementById(`dt_inicio_${studentId}`).value;
-    const dtFimInput = document.getElementById(`dt_fim_${studentId}`).value;
-
-    if (!dtInicioInput || !dtFimInput) {
-        return alert("Preencha a data e hora de início e término.");
-    }
-
-    if (dtFimInput <= dtInicioInput) return alert("O término precisa ser posterior ao início.");
-    try {
-        const aluno = students.find(s => s.id === studentId);
-        if (!aluno) return alert("Aluno não encontrado.");
-
-        if (!aluno.controleEJA) aluno.controleEJA = {};
-
-        aluno.controleEJA.dataInicio = dtInicioInput;
-        aluno.controleEJA.dataFim = dtFimInput;
-
-        // Salva na nuvem (Firebase)
-        await SE7.api('eja-admin-legacy-control',{studentId,mode:'schedule',start:dtInicioInput,end:dtFimInput});
-
-        // Formata as datas para o padrão brasileiro (DD/MM/AAAA às HH:MM) para a mensagem ficar bonita
-        const formatarDataBr = (dataIso) => {
-            if (!dataIso) return '';
-            const [data, hora] = dataIso.split('T');
-            const [ano, mes, dia] = data.split('-');
-            return `${dia}/${mes}/${ano} às ${hora}`;
-        };
-
-        const inicioFormatado = formatarDataBr(dtInicioInput);
-        const fimFormatado = formatarDataBr(dtFimInput);
-
-        let resultadoWhatsApp;
-        try {resultadoWhatsApp=await SE7.api('whatsapp-exam',{id:studentId});}
-        catch(e){alert('Agendamento salvo. O aviso de WhatsApp não foi concluído: '+e.message);return;}
-        alert('Agendamento salvo. WhatsApp: '+resumoWhatsApp(resultadoWhatsApp));
-    } catch (e) {
-        alert("Erro ao salvar agendamento: " + e.message);
-    }
-}
-
-// A janela da prova é validada pelo servidor, sem gravar liberações a cada minuto.
-
-
-async function alternarApostilaIndividualAluno(studentId, novoStatus) {
-    try {
-        await db.collection("students").doc(studentId).set({
-            controleEJA: {
-                apostilaAtiva: novoStatus
-            }
-        }, { merge: true });
-        console.log(`Apostila ${novoStatus ? 'liberada' : 'bloqueada'} para o aluno ${studentId}`);
-    } catch (e) {
-        alert("Erro ao atualizar permissão da apostila: " + e.message);
-    }
-}
-
-async function alternarProvaIndividualAluno(studentId, novoStatus) {
-    try {
-        await SE7.api('eja-admin-legacy-control',{studentId,mode:'toggle',active:novoStatus});
-        console.log(`Prova ${novoStatus ? 'liberada' : 'bloqueada'} para o aluno ${studentId}`);
-    } catch (e) {
-        alert("Erro ao atualizar permissão da prova: " + e.message);
-    }
 }
 
         async function salvarApostilaEJAAdmin() {

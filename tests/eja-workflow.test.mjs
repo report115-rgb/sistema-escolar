@@ -52,3 +52,57 @@ test('promoção à vista inclui o último dia e protege contra a confirmação 
  assert.throws(()=>settings({...promo,cashPromotion:{cashCents:140000,endsOn:null}}),{status:400});
  assert.throws(()=>settings({...promo,cashPromotion:{cashCents:120000,endsOn:'2026-02-30'}}),{status:400});
 });
+
+test('Master concede uma isenção sem marcar data e o aluno consome a autorização ao agendar',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2030-02-02T21:00:00-03:00')});
+ const db=fixture();
+ const originalDate='2030-02-02';
+ const previous={state:'finished',approved:false,grade:0,startedAt:'2030-02-02T13:00:00.000Z',finishedAt:'2030-02-02T14:00:00.000Z',questions:[],answers:{0:2}};
+ const control={apostilaAtiva:true,dataInicio:windowFor(originalDate).startAt,dataFim:windowFor(originalDate).cutoffAt};
+ db.data.get('students/s1').controleEJA=control;
+ db.data.set('se7EjaAttempts/s1',previous);
+ db.data.set('financeLogs/pagamento-manual',{studentId:'s1',status:'PAGO'});
+ const grant={action:'eja-admin-rebook',studentId:'s1'};
+ await assert.rejects(dispatch(db,grant,student),{status:403});
+ assert.deepEqual(await dispatch(db,grant,master),{waived:true});
+ assert.deepEqual(await dispatch(db,grant,master),{waived:true,duplicate:true});
+ assert.deepEqual(db.data.get('students/s1').controleEJA,control);
+ assert.deepEqual(db.data.get('se7EjaAttempts/s1'),previous);
+ const before=await dispatch(db,{action:'eja-status'},student);
+ assert.equal(before.scheduling.waiverPending,true);
+ assert.equal(before.scheduling.minDate,'2030-02-03');
+ assert.equal(before.attempt.approved,false);
+ await assert.rejects(dispatch(db,{action:'eja-exam-start'},student),/Agende a nova prova/);
+ await assert.rejects(dispatch(db,{action:'eja-schedule',studentId:'s1',date:'2030-02-04'},master),{status:403});
+ const after=await dispatch(db,{action:'eja-schedule',date:'2030-02-04'},student);
+ assert.equal(after.scheduled,true);
+ assert.equal(after.scheduling.waiverPending,false);
+ assert.equal(after.exam.date,'2030-02-04');
+ assert.equal(after.attempt,null);
+ assert.deepEqual([...db.data.keys()].filter(k=>k.startsWith('financeLogs/')),['financeLogs/pagamento-manual']);
+ const archived=[...db.data].filter(([path])=>path.startsWith('se7EjaAttemptHistory/'));
+ assert.equal(archived.length,1);
+ assert.deepEqual(archived[0][1].answers,previous.answers);
+ assert.equal(archived[0][1].grade,0);
+ await assert.rejects(dispatch(db,{action:'eja-schedule',date:'2030-02-05'},student),/secretaria/);
+ t.mock.timers.setTime(new Date('2030-02-04T21:00:00-03:00').getTime());
+ assert.equal((await dispatch(db,{action:'eja-reschedule-request',acceptFee:true},student)).term,'r1');
+});
+
+test('agendamento isento preserva prova já marcada, aprovação e cobrança existente',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2030-02-02T21:00:00-03:00')});
+ const db=fixture(),c=await enroll(db,'boleto','2030-01-01T12:00:00Z');
+ c.paymentState='confirmed';
+ c.exam={date:'2030-02-05',...windowFor('2030-02-05')};
+ const grant={action:'eja-admin-rebook',studentId:'s1'};
+ await assert.rejects(dispatch(db,grant,master),/já tem uma prova agendada/);
+ assert.equal(db.data.get('se7EjaContracts/s1').exam.date,'2030-02-05');
+ c.exam={date:'2030-02-02',...windowFor('2030-02-02')};
+ db.data.set('se7EjaAttempts/s1',{state:'finished',approved:true});
+ await assert.rejects(dispatch(db,grant,master),/aprovada/);
+ db.data.set('se7EjaAttempts/s1',{state:'in_progress'});
+ await assert.rejects(dispatch(db,grant,master),/em andamento/);
+ db.data.set('se7EjaAttempts/s1',{state:'finished',approved:false});
+ db.data.set('se7EjaReschedules/s1',{fees:{r1:{state:'pending'}}});
+ await assert.rejects(dispatch(db,grant,master),/já existe uma cobrança/i);
+});

@@ -3,37 +3,51 @@ function profile(){for(const key of ['usuario_logado','app_financeiro_user'])try
 function button(label,fn){const b=E('button',label);b.type='button';b.className='se7-eja-button';b.onclick=async()=>{if(b.disabled)return;b.disabled=true;const text=b.textContent;b.textContent='Aguarde…';try{await fn();}catch(e){const p=E('p',e.message);p.setAttribute('role','status');b.parentElement?.append(p);}finally{b.disabled=false;b.textContent=text;}};return b;}
 function modal(title){const d=E('dialog');d.className='se7-eja-dialog';const h=E('header');h.append(E('h2',title),button('Fechar',async()=>d.close()));d.append(h);d.onclose=()=>d.remove();document.body.append(d);d.showModal();return d;}
 async function process(studentId,term){for(let n=0;n<3;n++){const r=await SE7.api('eja-billing-process',{studentId,term});if(r.state==='review')throw Error(r.message);if(r.state!=='pending')return;}return;}
-async function openStudent(studentId){const d=modal('Situação EJA'),body=E('div');d.append(body);async function draw(){body.replaceChildren(E('p','Consultando…'));const r=await SE7.api('eja-status',{studentId});body.replaceChildren();if(!r.isEja){body.append(E('p','Este curso não utiliza o ambiente da prova única.'));return;}if(r.legacy)body.append(E('p','Matrícula anterior: condições financeiras preservadas.'));else{const c=r.contract;body.append(E('p','Forma de pagamento: '+c.paymentMode+' • total '+money(c.totalCents)),E('p','Primeiro pagamento: '+(c.paymentState==='confirmed'?'confirmado':'aguardando confirmação')),button('Conferir primeiro pagamento',async()=>{await SE7.api('eja-payment-sync',{studentId});await draw();}));for(const [term,key]of [[1,'first'],[2,'second']])if(r.jobs?.[key]&&r.jobs[key].state!=='done')body.append(button('Consultar / retomar cobrança '+term,async()=>{await process(studentId,term);await draw();}));}
-if(r.attempt?.state==='finished')body.append(E('p','Resultado: '+r.attempt.grade+' • '+(r.attempt.approved?'aprovado':'reprovado')));const exam=r.scheduling?.exam||r.exam;body.append(E('p',exam?.date?'Prova agendada com sucesso: '+exam.date.split('-').reverse().join('/')+' • 08h às 20h.':'Aguardando o primeiro agendamento pelo aluno no aplicativo.'));if(r.scheduling?.missed)body.append(E('p','Data não utilizada. Reagendamento exige taxa de R$ 30,00, confirmada pelo aluno.'));if(r.scheduling?.proposal)body.append(E('p','Alteração sugerida: '+r.scheduling.proposal.date.split('-').reverse().join('/')+' — aguardando confirmação do aluno.'));
-if(profile()?.perfil==='master'){
- const waiver=E('section');waiver.className='se7-eja-panel';waiver.style.cssText='margin-top:14px;padding:16px;background:#102a3a;border:1px solid #26746e;border-radius:12px;color:#e2e8f0';
- const caption=E('h3','Liberação administrativa da prova EJA');caption.style.cssText='font-weight:700;margin-bottom:8px;color:#a7f3d0';
- const desc=E('p','Exclusivo Master: agendar, reagendar ou ativar uma prova ainda não iniciada, sem taxa. Tentativas concluídas são arquivadas para preservar respostas, notas e datas. Provas em andamento e cobranças existentes permanecem protegidas.');
- const label=E('label','Nova data para realizar a prova');label.style.cssText='display:block;margin:12px 0 6px;font-weight:600';
- const input=E('input');input.type='date';input.required=true;const today=new Date();const yyyy=today.getFullYear(),mm=String(today.getMonth()+1).padStart(2,'0'),dd=String(today.getDate()).padStart(2,'0');input.min=yyyy+'-'+mm+'-'+dd;input.value=exam?.date&&exam.date>=input.min?exam.date:input.min;input.style.cssText='display:block;width:100%;padding:10px;background:#0f172a;color:#fff;border:1px solid #64748b;border-radius:8px';
- const showMessage=(title,message)=>{const notice=modal(title);notice.style.cssText='background:#0f172a;color:#f8fafc;border:1px solid #334155;border-radius:14px;padding:18px;max-width:min(92vw,480px)';const p=E('p',message);p.style.cssText='line-height:1.6;white-space:pre-wrap;margin:14px 0';const ok=E('button','Entendi');ok.type='button';ok.className='se7-eja-button';ok.onclick=()=>notice.close();notice.append(p,ok);};
- const confirmBtn=button('Agendar / Reagendar / Ativar prova · Sem taxa',async()=>{
-  if(!input.value){showMessage('Data obrigatória','Selecione uma nova data antes de habilitar a prova.');return;}
-  if(r.attempt&&r.attempt.state!=='finished'){showMessage('Prova em andamento','Uma tentativa em andamento não pode ser reiniciada.');return;}
-  if(r.scheduling?.fee||r.scheduling?.hasRescheduleBilling){showMessage('Agendamento não autorizado','Não é possível habilitar o agendamento: já foi gerado um boleto de reagendamento para este aluno. Consulte o Financeiro.');return;}
-  const confirmation=modal('Confirmar liberação administrativa');
-  confirmation.style.cssText='background:#0f172a;color:#f8fafc;border:1px solid #334155;border-radius:14px;padding:18px;max-width:min(92vw,480px)';
-  confirmation.append(E('p','Liberar a avaliação em '+input.value.split('-').reverse().join('/')+' sem taxa? '+(r.attempt?.state==='finished'?'A tentativa concluída será preservada no histórico, e uma nova tentativa ficará disponível.':'A liberação será registrada no histórico administrativo.')));
-  const reason=E('select');for(const v of ['Teste administrativo','Recuperação','Nova oportunidade','Correção de ocorrência']){const o=E('option',v);o.value=v;reason.append(o);}reason.style.cssText='width:100%;padding:10px;margin-top:10px;background:#0f172a;color:white';confirmation.append(E('label','Motivo da autorização'),reason);
-  const actions=E('div');actions.style.cssText='display:flex;gap:10px;justify-content:flex-end;margin-top:16px';
-  const cancel=E('button','Cancelar');cancel.className='se7-eja-button';cancel.onclick=()=>confirmation.close();
-  const approve=E('button','Confirmar liberação');approve.className='se7-eja-button';approve.onclick=async()=>{
-   approve.disabled=true;approve.textContent='Verificando cobranças…';
-   try{await SE7.api('eja-admin-rebook',{studentId,date:input.value,reason:reason.value});confirmation.close();showMessage('Agendamento habilitado','A nova data foi autorizada e a taxa de R$ 30,00 foi isenta. Nenhum boleto foi gerado.');await draw();}
-   catch(e){confirmation.close();showMessage('Não foi possível habilitar',e.message||'Consulte a situação financeira do aluno.');}
-   finally{approve.disabled=false;approve.textContent='Confirmar liberação';}
-  };
-  actions.append(cancel,approve);confirmation.append(actions);
- });
- confirmBtn.style.cssText='display:block;width:100%;margin-top:12px;background:#047857;color:#fff;min-height:42px;border-radius:9px;font-weight:700';
- waiver.append(caption,desc,label,input,confirmBtn);body.append(waiver);
+function renderWaiver(studentId,result,onSaved){
+ const panel=E('section');
+ if(profile()?.perfil!=='master'||!result.isEja)return panel;
+ panel.className='se7-eja-panel space-y-3';
+ panel.append(E('h4','Reagendamento da Prova Única'));
+ const state=result.scheduling||{},attempt=result.attempt;
+ const status=E('p');
+ status.setAttribute('role','status');
+ panel.append(status);
+ if(state.waiverPending)status.textContent='Isenção autorizada. Aguardando o aluno escolher a data pelo aplicativo.';
+ else if(attempt?.state==='finished'&&attempt.approved)status.textContent='Prova concluída e aprovada.';
+ else if(attempt&&attempt.state!=='finished')status.textContent='Prova em andamento.';
+ else if(state.exam&&!state.missed&&!attempt)status.textContent='O aluno já tem uma prova agendada.';
+ else if(state.hasRescheduleBilling)status.textContent='Já existe uma cobrança de reagendamento. Consulte o Financeiro antes de liberar a isenção.';
+ else{
+  status.textContent='O aluno escolherá a data pelo aplicativo. A taxa de R$ 30,00 será isenta para este agendamento.';
+  const authorize=button('Autorizar reagendamento sem taxa',async()=>{
+   const confirmation=modal('Autorizar reagendamento sem taxa');
+   const prompt=E('p','Liberar uma nova oportunidade com a taxa de R$ 30,00 isenta? O aluno escolherá a data no aplicativo.');
+   const feedback=E('p');
+   feedback.setAttribute('role','status');
+   const confirm=button('Confirmar liberação',async()=>{
+    try{
+     await SE7.api('eja-admin-rebook',{studentId});
+    }catch(error){
+     feedback.textContent=error.httpStatus===401||error.message==='Entre novamente.'
+      ?'A sessão do Matriz precisa ser renovada. Entre novamente com seu acesso Master.'
+      :error.message;
+     return;
+    }
+    confirmation.close();
+    status.textContent='Isenção autorizada. Aguardando o aluno escolher a data pelo aplicativo.';
+    authorize.remove();
+    await onSaved();
+   });
+   confirmation.append(prompt,feedback,confirm);
+  });
+  panel.append(authorize);
+ }
+ return panel;
 }
-if(['master','secretaria'].includes(profile()?.perfil)&&exam?.date&&!r.attempt&&!r.scheduling?.missed){body.append(button('Editar — sugerir nova data',async()=>{const f=E('form'),date=E('input');date.type='date';date.required=true;date.min=r.scheduling?.minDate||'';date.value=r.scheduling?.proposal?.date||'';const message=E('p'),save=E('button','Enviar proposta ao aluno');save.type='submit';save.className='se7-eja-button';f.append(E('p','A data só será confirmada quando o próprio aluno salvar no aplicativo.'),date,message,save);f.onsubmit=async e=>{e.preventDefault();save.disabled=true;save.textContent='Aguarde…';try{await SE7.api('eja-schedule-propose',{studentId,date:date.value});await draw();}catch(err){message.textContent=err.message;save.disabled=false;save.textContent='Enviar proposta ao aluno';}};body.append(f);}));}}
+async function openStudent(studentId){const d=modal('Situação EJA'),body=E('div');d.append(body);async function draw(){body.replaceChildren(E('p','Consultando…'));const r=await SE7.api('eja-status',{studentId});body.replaceChildren();if(!r.isEja){body.append(E('p','Este curso não utiliza o ambiente da prova única.'));return;}if(r.legacy)body.append(E('p','Matrícula anterior: condições financeiras preservadas.'));else{const c=r.contract;body.append(E('p','Forma de pagamento: '+c.paymentMode+' • total '+money(c.totalCents)),E('p','Primeiro pagamento: '+(c.paymentState==='confirmed'?'confirmado':'aguardando confirmação')),button('Conferir primeiro pagamento',async()=>{await SE7.api('eja-payment-sync',{studentId});await draw();}));for(const [term,key]of [[1,'first'],[2,'second']])if(r.jobs?.[key]&&r.jobs[key].state!=='done')body.append(button('Consultar / retomar cobrança '+term,async()=>{await process(studentId,term);await draw();}));}
+if(r.attempt?.state==='finished')body.append(E('p','Resultado: '+r.attempt.grade+' • '+(r.attempt.approved?'aprovado':'reprovado')));const exam=r.scheduling?.exam||r.exam;body.append(E('p',r.scheduling?.waiverPending?'Aguardando o aluno escolher a nova data pelo aplicativo.':exam?.date?'Prova agendada com sucesso: '+exam.date.split('-').reverse().join('/')+' • 08h às 20h.':'Aguardando o primeiro agendamento pelo aluno no aplicativo.'));if(r.scheduling?.missed&&!r.scheduling.waiverPending)body.append(E('p','Data não utilizada. Reagendamento exige taxa de R$ 30,00, confirmada pelo aluno.'));if(r.scheduling?.proposal)body.append(E('p','Alteração sugerida: '+r.scheduling.proposal.date.split('-').reverse().join('/')+' — aguardando confirmação do aluno.'));
+body.append(renderWaiver(studentId,r,draw));
+if(['master','secretaria'].includes(profile()?.perfil)&&exam?.date&&!r.attempt&&!r.scheduling?.missed&&!r.scheduling?.waiverPending){body.append(button('Editar — sugerir nova data',async()=>{const f=E('form'),date=E('input');date.type='date';date.required=true;date.min=r.scheduling?.minDate||'';date.value=r.scheduling?.proposal?.date||'';const message=E('p'),save=E('button','Enviar proposta ao aluno');save.type='submit';save.className='se7-eja-button';f.append(E('p','A data só será confirmada quando o próprio aluno salvar no aplicativo.'),date,message,save);f.onsubmit=async e=>{e.preventDefault();save.disabled=true;save.textContent='Aguarde…';try{await SE7.api('eja-schedule-propose',{studentId,date:date.value});await draw();}catch(err){message.textContent=err.message;save.disabled=false;save.textContent='Enviar proposta ao aluno';}};body.append(f);}));}}
 try{await draw();}catch(e){body.replaceChildren(E('p',e.message));}}
 
 function choiceForm(cfg,done){const f=E('form');f.className='se7-eja-panel';f.append(E('h3','Condição de pagamento — nova matrícula EJA'));const select=E('select');select.add(new Option('Selecione a condição',''));select.add(new Option('Pix à vista — '+money(cfg.cashCents),'pix'));select.add(new Option('Boleto à vista — '+money(cfg.cashCents),'cash'));select.add(new Option('Boleto — 2 parcelas de '+money((cfg.boletoCents??cfg.installmentCents)/2),'boleto'));select.add(new Option('Cartão — '+money(cfg.installmentCents)+' em até duas vezes','card'));select.required=true;const parts=E('select');parts.hidden=true;select.onchange=()=>{parts.hidden=select.value!=='card';};parts.add(new Option('Cartão em 2 vezes',2));parts.add(new Option('Cartão em 1 vez',1));const save=E('button','Confirmar condição');save.type='submit';save.className='se7-eja-button';f.append(select,parts,E('p','Primeiro boleto: dois dias após a matrícula. Segunda parcela do boleto: dois dias após a conclusão da primeira tentativa, independentemente do resultado.'),save);f.onsubmit=e=>{e.preventDefault();done({paymentMode:select.value==='pix'?'cash':select.value,...(select.value==='pix'?{cashPaymentType:'PIX'}:{}),cardInstallments:Number(parts.value),pricingRevision:cfg.revision});};return f;}
@@ -130,5 +144,5 @@ async function refreshNotices(){if(location.pathname.endsWith('/app-financeiro.h
 
 // A tabela de alunos EJA pertence à renderização principal da Matriz.
 // Não sobrescrever as colunas Turma e Situação com dados de pagamentos ou agendamento.
-window.salvarAgendamentoProvaAluno=studentId=>openStudent(studentId);window.SE7EjaAdmin={newEnrollmentChoice,process,openStudent};attachTab();attachMonitor();setTimeout(refreshNotices,1500);setInterval(refreshNotices,60000);document.addEventListener('visibilitychange',refreshNotices);const original=SE7.api.bind(SE7);SE7.api=async(...args)=>{const r=await original(...args);if(args[0]==='session')queueMicrotask(()=>{attachTab();attachMonitor();void refreshNotices();});return r;};
+window.salvarAgendamentoProvaAluno=studentId=>openStudent(studentId);window.SE7EjaAdmin={newEnrollmentChoice,process,openStudent,renderWaiver};attachTab();attachMonitor();setTimeout(refreshNotices,1500);setInterval(refreshNotices,60000);document.addEventListener('visibilitychange',refreshNotices);const original=SE7.api.bind(SE7);SE7.api=async(...args)=>{const r=await original(...args);if(args[0]==='session')queueMicrotask(()=>{attachTab();attachMonitor();void refreshNotices();});return r;};
 })();
