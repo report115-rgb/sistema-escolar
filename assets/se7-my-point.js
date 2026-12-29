@@ -74,7 +74,21 @@
 
  async function downloadHistory(data,name) {
   const {createWriter}=await import('/assets/se7-document-design.js');
-  const writer=await createWriter(globalInstitutionData,{label:'REGISTRO DE PONTO'});
+  const cached=globalInstitutionData;
+  const institution=cached.name&&cached.cnpj
+   ? cached
+   : (await db.collection('config').doc('institution').get({source:'server'})).data();
+  if(!institution?.name||!institution.cnpj)throw Error('Confira a identificação da empresa no cadastro da instituição.');
+  const cnpj=String(institution.cnpj);
+  const digits=cnpj.replace(/\D/g,'');
+  const writer=await createWriter({
+   name:institution.name,
+   razao:institution.razao||institution.razaoSocial,
+   cnpj:digits.length===14?digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5'):cnpj,
+   end:institution.end||institution.address,
+   stateRegistration:institution.stateRegistration||institution.inscricaoEstadual,
+   municipalRegistration:institution.municipalRegistration||institution.inscricaoMunicipal
+  },{completeInstitutionHeader:true,label:'REGISTRO DE PONTO'});
   writer.heading('Histórico de marcações');
   writer.fields([['Colaborador',name],['Polo do vínculo',data.poloName]]);
   const kinds=Object.keys(labels);
