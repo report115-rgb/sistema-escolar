@@ -46,7 +46,15 @@
    list.append(entry);
   }
  }
- const displayDay = day => day.split('-').reverse().join('/');
+ const weekday = new Intl.DateTimeFormat('pt-BR',{weekday:'long',timeZone:'UTC'});
+ const shortWeekday = new Intl.DateTimeFormat('pt-BR',{weekday:'short',timeZone:'UTC'});
+ function displayDay(day, compact = false) {
+  const date = new Date(day+'T12:00:00Z');
+  const numeric = day.split('-').reverse().join('/');
+  if (!Number.isFinite(date.getTime())) return numeric;
+  const label = (compact ? shortWeekday : weekday).format(date);
+  return label.charAt(0).toUpperCase() + label.slice(1) + ' · ' + numeric;
+ }
  function groupMarks(marks) {
   const days = new Map();
   for (const mark of marks) {
@@ -97,10 +105,10 @@
   writer.fields([['Competência',monthLabel.format(new Date(data.month+'-01T12:00:00Z'))],['Colaborador',name],['Polo do vínculo',data.poloName]]);
   const kinds=Object.keys(labels);
   const headings=['Data','Entrada','Saída para intervalo','Retorno do intervalo','Saída','Carga horária','Jornada'];
-  const values=groupMarks(data.marks).map(([day,marks])=>[displayDay(day),
+  const values=groupMarks(data.marks).map(([day,marks])=>[displayDay(day,true),
    ...kinds.map(kind=>marks.filter(mark=>mark.kind===kind).map(mark=>clock.format(new Date(mark.at))).join(' / ')||'—'),workedTime(marks),scheduleLabel(marks)
   ]);
-  writer.table(headings,values,[61,57,96,100,57,72,80]);
+  writer.table(headings,values,[82,57,85,90,57,72,80]);
   const file=await writer.finish();
   if (!isCurrent()) return;
   const url=URL.createObjectURL(file);
