@@ -15,7 +15,11 @@
  let location, expirationTimer, saving = false;
  let requestId, nextKind, historyVersion = 0, viewVersion = 0, previewUid;
 
- function render(list, marks) {
+ const scheduleLabels = {regular:'Horário oficial', special:'Horário especial', recess:'Recesso'};
+ const monthLabel = new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'});
+ const scheduleLabel = marks => [...new Set(marks.map(mark=>scheduleLabels[mark.scheduleKind]||'Não identificado'))].join(' / ');
+
+ function render(list, marks, showSchedule = false) {
   list.replaceChildren();
   if (!marks.length) {
    const empty = document.createElement('li');
@@ -37,7 +41,7 @@
    }
    const total = document.createElement('p');
    total.className = 'se7-point-day-total';
-   total.textContent = 'Carga horária do dia · ' + workedTime(dayMarks);
+   total.textContent = 'Carga horária do dia · ' + workedTime(dayMarks) + (showSchedule ? ' · ' + scheduleLabel(dayMarks) : '');
    entry.append(date,events,total);
    list.append(entry);
   }
@@ -72,7 +76,7 @@
   return Math.floor(minutes / 60)+'h '+String(minutes % 60).padStart(2,'0')+'min';
  }
 
- async function downloadHistory(data,name) {
+ async function downloadHistory(data,name,isCurrent) {
   const {createWriter}=await import('/assets/se7-document-design.js');
   const cached=globalInstitutionData;
   const institution=cached.name&&cached.cnpj
@@ -90,16 +94,18 @@
    municipalRegistration:institution.municipalRegistration||institution.inscricaoMunicipal
   },{completeInstitutionHeader:true,label:'REGISTRO DE PONTO'});
   writer.heading('Histórico de marcações');
-  writer.fields([['Colaborador',name],['Polo do vínculo',data.poloName]]);
+  writer.fields([['Competência',monthLabel.format(new Date(data.month+'-01T12:00:00Z'))],['Colaborador',name],['Polo do vínculo',data.poloName]]);
   const kinds=Object.keys(labels);
-  const headings=['Data','Entrada','Saída para intervalo','Retorno do intervalo','Saída','Carga horária'];
+  const headings=['Data','Entrada','Saída para intervalo','Retorno do intervalo','Saída','Carga horária','Jornada'];
   const values=groupMarks(data.marks).map(([day,marks])=>[displayDay(day),
-   ...kinds.map(kind=>marks.filter(mark=>mark.kind===kind).map(mark=>clock.format(new Date(mark.at))).join(' / ')||'—'),workedTime(marks)
+   ...kinds.map(kind=>marks.filter(mark=>mark.kind===kind).map(mark=>clock.format(new Date(mark.at))).join(' / ')||'—'),workedTime(marks),scheduleLabel(marks)
   ]);
-  writer.table(headings,values,[76,66,108,110,65,98]);
-  const url=URL.createObjectURL(await writer.finish());
+  writer.table(headings,values,[61,57,96,100,57,72,80]);
+  const file=await writer.finish();
+  if (!isCurrent()) return;
+  const url=URL.createObjectURL(file);
   const link=document.createElement('a');
-  link.href=url;link.download='historico-ponto-SE7.pdf';link.click();
+  link.href=url;link.download='historico-ponto-SE7-'+data.month+'.pdf';link.click();
   setTimeout(()=>URL.revokeObjectURL(url),30000);
  }
 
@@ -259,32 +265,54 @@
   finally { saving=false;gpsButton.disabled=false; }
  };
  const manager = get('employee-point-history-dialog');
+ const historyMonth = get('employee-point-history-month');
  get('employee-point-history-close').onclick = () => manager.close();
- async function history(employeeId, name) {
+ manager.addEventListener('close', () => { historyVersion++; });
+ function history(employeeId, name) {
+  historyMonth.max = dateKey.format(new Date()).slice(0,7);
+  historyMonth.value = historyMonth.max;
+  get('employee-point-history-title').textContent = 'Marcações de ' + name;
+  historyMonth.onchange = () => void loadHistory(employeeId,name);
+  if (!manager.open) manager.showModal();
+  void loadHistory(employeeId,name);
+ }
+ async function loadHistory(employeeId,name) {
   const version = ++historyVersion;
+  const month = historyMonth.value;
   const status = get('employee-point-history-status');
   const list = get('employee-point-history-list');
   const pdf = get('employee-point-history-pdf');
-  pdf.disabled=true;
-  pdf.onclick=null;
-  get('employee-point-history-title').textContent = 'Marcações de ' + name;
-  status.textContent = 'Carregando marcações…';
+  const isCurrent = () => version === historyVersion && manager.open;
+  pdf.disabled = true;
+  pdf.onclick = null;
+  historyMonth.disabled = false;
   list.replaceChildren();
-  manager.showModal();
+  if (!historyMonth.checkValidity()) {
+   status.textContent = 'Selecione uma competência válida.';
+   return;
+  }
+  status.textContent = 'Carregando marcações…';
   try {
-   const data = await SE7.api('employee-point-history', {employeeId});
-   if (version !== historyVersion) return;
-   render(list, data.marks);
-   status.textContent = '';
-   pdf.disabled=!data.marks.length;
-   pdf.onclick=async()=>{
-    pdf.disabled=true;
-    status.textContent='Gerando PDF…';
-    try{await downloadHistory(data,name);if(version===historyVersion)status.textContent='';}
-    catch(error){if(version===historyVersion)status.textContent=error.message;}
-    finally{if(version===historyVersion)pdf.disabled=false;}
+   const data = await SE7.api('employee-point-history',{employeeId,month});
+   if (!isCurrent()) return;
+   if (data.marks.length) render(list,data.marks,true);
+   status.textContent = data.marks.length ? '' : 'Nenhuma marcação registrada nesta competência.';
+   pdf.disabled = !data.marks.length;
+   pdf.onclick = async () => {
+    pdf.disabled = historyMonth.disabled = true;
+    status.textContent = 'Gerando PDF…';
+    try {
+     await downloadHistory(data,name,isCurrent);
+     if (isCurrent()) status.textContent = '';
+    } catch (error) {
+     if (isCurrent()) status.textContent = error.message;
+    } finally {
+     if (isCurrent()) pdf.disabled = historyMonth.disabled = false;
+    }
    };
-  } catch (error) { if (version === historyVersion) status.textContent = error.message; }
+  } catch (error) {
+   if (isCurrent()) status.textContent = error.message;
+  }
  }
  window.SE7MyPoint = {open, history};
 })();

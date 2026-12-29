@@ -148,7 +148,8 @@ const staffRoles = ['secretaria', 'financeiro', 'professor'];
 
 export async function employeePunch(db, body, user) {
  const preview = body.action === 'employee-point-preview';
- const managing = preview || body.action === 'employee-point-history';
+ const monthlyHistory = body.action === 'employee-point-history';
+ const managing = preview || monthlyHistory;
  if (managing && user.role !== 'master') fail(403, 'Consulta gerencial exclusiva do Master.');
  if (!managing && !staffRoles.includes(user.role)) fail(403, 'Registro pessoal exclusivo do perfil de funcionário.');
  let id = managing ? body.employeeId : user.profile?.teacherId;
@@ -167,8 +168,11 @@ export async function employeePunch(db, body, user) {
  const entries = punches.collection('entries');
  const now = new Date();
  const date = localDate(now);
+ const month = monthlyHistory ? body.month ?? date.slice(0,7) : null;
+ if (monthlyHistory && (typeof month !== 'string' || !/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month) || month > date.slice(0,7)))
+  fail(400, 'Selecione uma competência válida.');
 
- async function context(read) {
+ async function context(read, includeExceptions = false) {
   const [employee, link] = await Promise.all([read(employeeRef), read(linkRef)]);
   const row = employee.data(), enrollment = link.data();
   if (!active(row) || !enrollment) fail(403, 'Aguarde o Master vincular seu cadastro em Ponto do colaborador.');
@@ -180,6 +184,7 @@ export async function employeePunch(db, body, user) {
   return {ready, date, name:row.fullname || 'Colaborador', poloId:enrollment.poloId,
    poloName:polo.data()?.name || '', effectiveFrom:enrollment.effectiveFrom,
    scheduleKind:exception?.kind || 'regular',
+   ...(includeExceptions ? {exceptions:enrollment.exceptions} : {}),
    periods:exception?.periods || weeklySchedule(row).find(day => day.day === weekday)?.periods || []};
  }
 
@@ -239,7 +244,7 @@ export async function employeePunch(db, body, user) {
      locationStatus(area.data(), body.location, now.getTime(), true) === 'inside';
    }
    if (location !== 'inside' && !gpsException) fail(403, pointLocationErrors[location]);
-   const mark = {kind, at:now.toISOString(), date, employeeName:current.name, poloId:current.poloId, poloName:current.poloName, location,
+   const mark = {kind, at:now.toISOString(), date, employeeName:current.name, poloId:current.poloId, poloName:current.poloName, location, scheduleKind:current.scheduleKind,
     ...(gpsException ? {gpsException:'repeat-imprecise-reading'} : {})};
    if (gpsException) tx.delete(checkRef);
    tx.create(ref, mark);
@@ -247,9 +252,18 @@ export async function employeePunch(db, body, user) {
    return {mark};
   });
  }
- const [current, history] = await Promise.all([
-  context(ref => ref.get()), entries.orderBy('at', 'desc').limit(80).get()
+ const query = monthlyHistory
+  ? entries.where('date','>=',month+'-01').where('date','<=',month+'-31').orderBy('date','desc')
+  : entries.orderBy('at','desc').limit(80);
+ const [{exceptions,...current}, history] = await Promise.all([
+  context(ref => ref.get(),monthlyHistory), query.get()
  ]);
  const marks=history.docs.map(doc=>doc.data());
+ if (monthlyHistory) {
+  return {...current,month,marks:marks.map(mark=>({
+   ...mark,
+   scheduleKind:mark.scheduleKind || specialScheduleForDate(exceptions,mark.date)?.kind || 'regular'
+  }))};
+ }
  return {...current, marks, nextKind:nextPointKind(current.periods,marks.filter(mark=>mark.date===date))};
 }
