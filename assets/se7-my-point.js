@@ -66,23 +66,29 @@
    .map(([day,entries])=>[day,entries.sort((a,b)=>Date.parse(a.at)-Date.parse(b.at))]);
  }
 
- function workedTime(marks) {
+ function workedMinutes(marks) {
   let startedAt = null, expected = 'entrada', elapsed = 0;
   for (const {kind,at} of marks) {
    const instant = Date.parse(at);
-   if (!Number.isFinite(instant)) return 'Pendente';
+   if (!Number.isFinite(instant)) return null;
    if (kind === expected && (kind === 'entrada' || kind === 'retorno')) {
     startedAt = instant;
     expected = 'encerrar';
    } else if (expected === 'encerrar' && (kind === 'saida_intervalo' || kind === 'saida') && instant >= startedAt) {
     elapsed += instant - startedAt;
     expected = kind === 'saida' ? 'concluído' : 'retorno';
-   } else return 'Pendente';
+   } else return null;
   }
-  if (expected !== 'concluído') return 'Pendente';
-  const minutes = Math.floor(elapsed / 60000);
+  if (expected !== 'concluído') return null;
+  return Math.floor(elapsed / 60000);
+ }
+
+ function formatWorkedTime(minutes) {
+  if (minutes === null) return 'Pendente';
   return Math.floor(minutes / 60)+'h '+String(minutes % 60).padStart(2,'0')+'min';
  }
+
+ const workedTime = marks => formatWorkedTime(workedMinutes(marks));
 
  async function downloadHistory(data,name,isCurrent) {
   const {createWriter}=await import('/assets/se7-document-design.js');
@@ -105,10 +111,15 @@
   writer.fields([['Competência',monthLabel.format(new Date(data.month+'-01T12:00:00Z'))],['Colaborador',name],['Polo do vínculo',data.poloName]]);
   const kinds=Object.keys(labels);
   const headings=['Data','Entrada','Saída para intervalo','Retorno do intervalo','Saída','Carga horária','Jornada'];
-  const values=groupMarks(data.marks).map(([day,marks])=>[displayDay(day,true),
-   ...kinds.map(kind=>marks.filter(mark=>mark.kind===kind).map(mark=>clock.format(new Date(mark.at))).join(' / ')||'—'),workedTime(marks),scheduleLabel(marks)
+  const days=groupMarks(data.marks).reverse().map(([day,marks])=>({day,marks,minutes:workedMinutes(marks)}));
+  const values=days.map(({day,marks,minutes})=>[displayDay(day,true),
+   ...kinds.map(kind=>marks.filter(mark=>mark.kind===kind).map(mark=>clock.format(new Date(mark.at))).join(' / ')||'—'),formatWorkedTime(minutes),scheduleLabel(marks)
   ]);
   writer.table(headings,values,[82,57,85,90,57,72,80]);
+  const total=days.reduce((sum,{minutes})=>sum+(minutes??0),0);
+  const pending=days.filter(({minutes})=>minutes===null).length;
+  writer.heading('Carga horária total da competência: '+formatWorkedTime(total));
+  if(pending)writer.line(pending===1?'1 dia com marcações pendentes ficou fora do total.':pending+' dias com marcações pendentes ficaram fora do total.');
   const file=await writer.finish();
   if (!isCurrent()) return;
   const url=URL.createObjectURL(file);
