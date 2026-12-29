@@ -1114,3 +1114,195 @@
  margin:.55rem 0 0;padding-top:.5rem;border-top:1px solid var(--se7-border);
  color:var(--se7-text);font-size:.84rem;font-weight:650;font-variant-numeric:tabular-nums;
 }
+
+/* Histórico gerencial de ponto */
+.se7-exam-dialog.se7-point-history-dialog {
+ width: min(42rem, calc(100% - 1.5rem));
+ max-width: none;
+ max-height: 92vh;
+ max-height: 92dvh;
+ padding: 0;
+ overflow: hidden;
+ border-color: var(--se7-border);
+ background: var(--se7-panel);
+ color: var(--se7-text);
+}
+.se7-point-history-dialog[open] {
+ display: flex;
+ flex-direction: column;
+}
+.se7-point-history-header {
+ flex: none;
+ display: grid;
+ gap: .8rem;
+ padding: clamp(.8rem, 3vw, 1.25rem);
+ border-bottom: 1px solid var(--se7-border);
+}
+.se7-point-history-heading {
+ display: grid;
+ grid-template-columns: minmax(0, 1fr) auto;
+ align-items: start;
+ gap: .75rem;
+}
+.se7-point-history-heading h3 {
+ margin: 0;
+ font-size: 1.125rem;
+ line-height: 1.3;
+}
+.se7-point-history-heading p {
+ margin: .2rem 0 0;
+ color: var(--se7-muted);
+ line-height: 1.4;
+ overflow-wrap: anywhere;
+}
+.se7-point-history-dialog #employee-point-history-close {
+ display: grid;
+ place-items: center;
+ width: 44px;
+ height: 44px;
+ margin: 0;
+ padding: 0;
+ background: var(--se7-panel-soft);
+ color: var(--se7-text);
+ border-color: var(--se7-border);
+ font-size: 1rem;
+}
+.se7-point-history-dialog .se7-point-history-month-label {
+ display: flex;
+ align-items: center;
+ flex-wrap: wrap;
+ gap: .35rem .7rem;
+ margin: 0;
+ color: var(--se7-muted);
+ font-size: .8rem;
+ font-weight: 650;
+}
+.se7-point-history-dialog #employee-point-history-month {
+ min-width: 0;
+ min-height: 40px;
+ flex: 1 1 10rem;
+ border-color: var(--se7-border);
+ background: var(--se7-input);
+ color: var(--se7-text);
+}
+html.dark .se7-point-history-dialog #employee-point-history-month { color-scheme: dark; }
+.se7-point-history-exports {
+ display: grid;
+ grid-template-columns: repeat(2, minmax(0, 1fr));
+ gap: .5rem;
+}
+.se7-point-history-dialog .se7-point-history-exports button {
+ display: flex;
+ align-items: center;
+ justify-content: center;
+ gap: .4rem;
+ min-height: 44px;
+ margin: 0;
+ padding: .4rem .5rem;
+ line-height: 1.2;
+ font-size: .8rem;
+ font-weight: 700;
+}
+.se7-point-history-dialog #employee-point-history-share {
+ background: var(--se7-panel-soft);
+ color: var(--se7-text);
+ border-color: var(--se7-border);
+}
+.se7-point-history-dialog :is(button,input):focus-visible {
+ outline: 2px solid #4da8ff;
+ outline-offset: 2px;
+}
+.se7-point-history-body {
+ flex: 1 1 auto;
+ min-height: 0;
+ overflow-y: auto;
+ overscroll-behavior: contain;
+ padding: clamp(.8rem, 3vw, 1.25rem);
+ background: var(--se7-panel-soft);
+}
+.se7-point-history-dialog #employee-point-history-status { margin: 0 0 .65rem; }
+.se7-point-history-dialog #employee-point-history-status:empty { display: none; }
+.se7-point-history-dialog .se7-point-times {
+ margin: 0;
+ gap: .65rem;
+}
+.se7-point-history-dialog .se7-point-marks > .se7-point-day {
+ padding: .75rem;
+ background: var(--se7-panel);
+}
+.se7-point-history-dialog .se7-point-times.se7-point-marks .se7-point-history-day-heading {
+ grid-template-columns: minmax(0, 1fr) auto;
+ align-items: center;
+ column-gap: .5rem;
+}
+.se7-point-history-day-heading .se7-point-day-date {
+ margin: 0;
+ font-size: .875rem;
+ line-height: 1.25;
+}
+.se7-point-history-day-schedule {
+ grid-column: 1 / -1;
+ color: var(--se7-muted);
+ font-size: .75rem;
+}
+.se7-point-history-day-heading .se7-point-day-total {
+ margin: 0;
+ padding: .2rem .4rem;
+ border: 1px solid var(--se7-border);
+ border-radius: .4rem;
+ background: var(--se7-panel-soft);
+ font-size: .78rem;
+ white-space: nowrap;
+}
+.se7-point-history-day-heading .se7-point-day-total.is-pending {
+ background: #423019;
+ color: #ffdfa9;
+}
+.se7-point-history-dialog .se7-point-day-events {
+ display: block;
+ margin-top: .5rem;
+}
+.se7-point-history-dialog .se7-point-times.se7-point-marks .se7-point-day-events > li {
+ gap: .25rem;
+ padding: .42rem 0;
+ border: 0;
+ border-top: 1px solid var(--se7-border);
+ border-radius: 0;
+ background: transparent;
+}
+.se7-point-history-dialog .se7-point-times.se7-point-marks .se7-point-mark-event {
+ grid-template-columns: minmax(0, 1fr) auto;
+ align-items: baseline;
+ gap: .4rem;
+}
+.se7-point-history-dialog .se7-point-mark-event strong {
+ font-size: .875rem;
+ font-weight: 600;
+}
+.se7-point-history-dialog .se7-point-times.se7-point-marks .se7-point-mark-context {
+ display: flex;
+ align-items: center;
+ flex-wrap: wrap;
+ gap: .18rem .45rem;
+}
+.se7-point-history-dialog .se7-point-mark-context .se7-point-badge {
+ white-space: normal;
+ padding: .08rem .35rem;
+ line-height: 1.35;
+ font-size: .7rem;
+}
+.se7-point-history-dialog #employee-point-justifications {
+ margin-top: .9rem;
+ padding: .75rem;
+ border: 1px solid var(--se7-border);
+ border-radius: 10px;
+ background: var(--se7-panel);
+}
+.se7-point-history-dialog #employee-point-justifications h4 {
+ margin: 0 0 .45rem;
+ font-size: .875rem;
+ font-weight: 700;
+}
+.se7-point-history-dialog #employee-point-justification-list > li {
+ padding: .5rem;
+}

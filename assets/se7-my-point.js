@@ -43,8 +43,21 @@
    }
    const total = document.createElement('p');
    total.className = 'se7-point-day-total';
-   total.textContent = 'Carga horária do dia · ' + workedTime(dayMarks) + (showSchedule ? ' · ' + scheduleLabel(dayMarks) : '');
-   entry.append(date,events,total);
+   const time = workedTime(dayMarks);
+   if (showSchedule) {
+    const heading = document.createElement('div');
+    heading.className = 'se7-point-history-day-heading';
+    const schedule = document.createElement('small');
+    schedule.className = 'se7-point-history-day-schedule';
+    schedule.textContent = scheduleLabel(dayMarks);
+    total.textContent = time === 'Pendente' ? time : 'Total '+time;
+    if (time === 'Pendente') total.classList.add('is-pending');
+    heading.append(date,total,schedule);
+    entry.append(heading,events);
+   } else {
+    total.textContent = 'Carga horária do dia · ' + time;
+    entry.append(date,events,total);
+   }
    list.append(entry);
   }
  }
@@ -512,7 +525,7 @@
  function history(employeeId, name) {
   historyMonth.max = dateKey.format(new Date()).slice(0,7);
   historyMonth.value = historyMonth.max;
-  get('employee-point-history-title').textContent = 'Marcações de ' + name;
+  get('employee-point-history-name').textContent = name;
   historyMonth.onchange = () => void loadHistory(employeeId,name);
   if (!manager.open) manager.showModal();
   void loadHistory(employeeId,name);
@@ -530,6 +543,7 @@
   pdf.onclick = share.onclick = null;
   justificationSection.hidden = true;
   historyMonth.disabled = false;
+  list.closest('.se7-point-history-body').scrollTop = 0;
   list.replaceChildren();
   if (!historyMonth.checkValidity()) {
    status.textContent = 'Selecione uma competência válida.';
