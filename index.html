@@ -32,7 +32,8 @@
 <script src="/assets/vendor/firebase-auth-compat.js"></script>
 <script src="/assets/se7-grade-format.js?v=20261219"></script><script type="module" src="/assets/se7-student-address.js?v=20261219"></script><script src="/assets/se7-auth.js?v=perfis-2"></script>
 <script src="/assets/se7-drive-upload.js?v=1"></script>
-<script defer src="/assets/se7-student-maintenance-admin.js?v=programada-1"></script>
+<link rel="stylesheet" href="/assets/se7-student-maintenance-admin.css">
+<script defer src="/assets/se7-student-maintenance-admin.js?v=painel-2"></script>
 <script src="/assets/se7-portal-admin.js?v=portal-negociacao-6"></script>
 <script src="/assets/se7-portal-preview.js"></script>
 <script src="/assets/se7-email.js?v=fila-e-historico-1"></script>
@@ -1580,52 +1581,55 @@ atualizarSituacaoDiplomaEJA();
             </div>
 <div id="subtab-avisos-portal" class="subtab-content" style="display:none;"><section id="se7-notices-manager" class="se7-work-panel"></section></div>
 
-<div id="subtab-manutencao-portal" class="subtab-content space-y-4" style="display:none">
-  <h2 class="text-xl font-bold">Manutenção do Portal do Aluno</h2>
-  <div class="rounded-xl border border-slate-300 p-3 dark:border-slate-700">
-    <strong data-maintenance-state>Carregando manutenção…</strong>
-    <p data-maintenance-period class="mt-1 text-sm"></p>
-  </div>
-  <form hidden class="space-y-4 max-w-lg">
-    <fieldset class="space-y-4">
-      <legend class="mb-2 font-semibold">Programação</legend>
-      <label class="block text-sm font-semibold">Abrangência
-        <select name="scope" class="mt-1 w-full rounded-lg border p-2 dark:bg-slate-900">
-          <option value="all">Todos os alunos da Matriz</option>
-          <option value="technical">Alunos do Técnico</option>
-          <option value="eja">Alunos da EJA</option>
-        </select>
-      </label>
-      <fieldset class="space-y-2 text-sm">
-        <legend class="mb-2 font-semibold">Tipo de manutenção</legend>
-        <label class="flex items-center gap-2"><input type="radio" name="mode" value="indefinite" checked> Iniciar agora por tempo indeterminado</label>
-        <label class="flex items-center gap-2"><input type="radio" name="mode" value="immediate"> Iniciar agora com término definido</label>
-        <label class="flex items-center gap-2"><input type="radio" name="mode" value="scheduled"> Agendar início e término</label>
-      </fieldset>
-      <div class="grid gap-3 sm:grid-cols-2">
-        <label data-maintenance-start hidden class="text-sm font-semibold">Início
-          <input type="datetime-local" name="startsAt" class="mt-1 w-full rounded-lg border p-2 dark:bg-slate-900">
-        </label>
-        <label data-maintenance-end hidden class="text-sm font-semibold">Término
-          <input type="datetime-local" name="endsAt" class="mt-1 w-full rounded-lg border p-2 dark:bg-slate-900">
-        </label>
-      </div>
-      <p class="text-sm">Horário de Brasília.</p>
-      <label class="block text-sm font-semibold">Aluno com acesso de teste
-        <input name="student" autocomplete="off" placeholder="Buscar nome ou matrícula" class="mt-1 w-full rounded-lg border p-2 dark:bg-slate-900">
-      </label>
-      <div data-student-results class="max-h-48 overflow-y-auto"></div>
-      <div class="flex items-center gap-2 text-sm">
-        <span data-student-selected></span>
-        <button type="button" data-student-clear hidden class="underline">Remover exceção</button>
-      </div>
-    </fieldset>
-    <div class="flex flex-wrap gap-2">
-      <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white disabled:opacity-60">Ativar manutenção</button>
-      <button type="button" data-maintenance-stop hidden class="rounded-lg border border-red-400 px-4 py-2 font-semibold text-red-700 dark:text-red-200 disabled:opacity-60">Desativar manutenção</button>
+<div id="subtab-manutencao-portal" class="subtab-content" style="display:none">
+  <h2>Manutenção do Portal do Aluno</h2>
+  <section class="maintenance-overview" aria-label="Estado da manutenção">
+    <div>
+      <strong data-maintenance-state aria-live="polite">Carregando manutenção…</strong>
+      <p data-maintenance-period></p>
     </div>
+    <button type="button" data-maintenance-stop class="maintenance-action maintenance-stop" hidden>Desativar manutenção</button>
+  </section>
+  <form hidden>
+    <fieldset>
+      <section class="maintenance-section" aria-labelledby="maintenance-programming">
+        <h3 id="maintenance-programming">Programação</h3>
+        <label class="maintenance-field">
+          <span>Abrangência</span>
+          <select name="scope">
+            <option value="all">Todos os alunos da Matriz</option>
+            <option value="technical">Alunos do Técnico</option>
+            <option value="eja">Alunos da EJA</option>
+          </select>
+        </label>
+        <fieldset class="maintenance-modes">
+          <legend>Tipo de manutenção</legend>
+          <label><input type="radio" name="mode" value="indefinite" checked><span>Iniciar agora, sem prazo</span></label>
+          <label><input type="radio" name="mode" value="immediate"><span>Iniciar agora, com término</span></label>
+          <label><input type="radio" name="mode" value="scheduled"><span>Agendar início e término</span></label>
+        </fieldset>
+        <div class="maintenance-dates" data-maintenance-dates hidden>
+          <label data-maintenance-start class="maintenance-field" hidden><span>Início</span><input type="datetime-local" name="startsAt"></label>
+          <label data-maintenance-end class="maintenance-field" hidden><span>Término</span><input type="datetime-local" name="endsAt"></label>
+          <p>Horário de Brasília</p>
+        </div>
+      </section>
+      <section class="maintenance-section" aria-labelledby="maintenance-test-access">
+        <h3 id="maintenance-test-access">Acesso de teste</h3>
+        <label class="maintenance-field">
+          <span>Aluno autorizado <small>Opcional</small></span>
+          <input name="student" autocomplete="off" placeholder="Buscar nome ou matrícula">
+        </label>
+        <div data-student-results></div>
+        <div class="maintenance-selection">
+          <span data-student-selected></span>
+          <button type="button" data-student-clear hidden>Remover exceção</button>
+        </div>
+      </section>
+    </fieldset>
+    <button type="submit" class="se7-primary-button maintenance-action">Ativar manutenção</button>
   </form>
-  <p role="status" class="text-sm"></p>
+  <p role="status"></p>
 </div>
 <div id="subtab-acessos-portal" class="subtab-content space-y-4" style="display:none;"><h2 class="text-xl font-bold">Acessos ao Portal do Aluno</h2><p class="text-sm">Entradas, atividades e abas mais acessadas desde a atualização do aplicativo. Senhas pessoais não são exibidas. Administração restrita ao master.</p><div class="flex gap-2"><input id="portal-acessos-busca" placeholder="Buscar nome ou matrícula" oninput="renderizarPainelAcessosPortal()" class="flex-1 border rounded-lg p-2 dark:bg-slate-900"><button onclick="carregarPainelAcessosPortal()" class="bg-blue-600 text-white rounded-lg px-4">Atualizar</button></div><div id="portal-acessos-lista" class="space-y-3"></div><div id="portal-acessos-historico" class="p-4 rounded-xl bg-gray-50 dark:bg-slate-900 space-y-1"></div></div>
         </section></div>

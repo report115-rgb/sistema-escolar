@@ -1,0 +1,104 @@
+#subtab-manutencao-portal {
+    --maintenance-border: #7590ad55;
+    --maintenance-fill: #7199c50d;
+    --maintenance-quiet: #415a73;
+    --maintenance-state: #256141;
+    --maintenance-stop: #a52937;
+    max-width: 760px;
+    margin-inline: auto;
+}
+.dark #subtab-manutencao-portal {
+    --maintenance-quiet: #a6bdd3;
+    --maintenance-state: #8de1b0;
+    --maintenance-stop: #fecdd3;
+}
+#subtab-manutencao-portal[data-maintenance-state="active"] { --maintenance-state: #86540a; }
+.dark #subtab-manutencao-portal[data-maintenance-state="active"] { --maintenance-state: #fbd289; }
+#subtab-manutencao-portal[data-maintenance-state="scheduled"] { --maintenance-state: #1553a2; }
+.dark #subtab-manutencao-portal[data-maintenance-state="scheduled"] { --maintenance-state: #9ac8ff; }
+
+#subtab-manutencao-portal [hidden] { display: none !important; }
+#subtab-manutencao-portal :is(h2,h3) { margin: 0; font-weight: 700; line-height: 1.35; }
+#subtab-manutencao-portal h2 { margin-bottom: 12px; font-size: 1.2rem; }
+#subtab-manutencao-portal h3 { font-size: 1rem; }
+#subtab-manutencao-portal p { margin: 0; }
+#subtab-manutencao-portal fieldset { min-width: 0; margin: 0; }
+#subtab-manutencao-portal form,
+.maintenance-section { display: grid; gap: 12px; }
+.maintenance-overview,
+.maintenance-section {
+    border: 1px solid var(--maintenance-border);
+    border-radius: 12px;
+    background: var(--maintenance-fill);
+    padding: 14px;
+}
+.maintenance-overview {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    margin-bottom: 12px;
+}
+.maintenance-overview strong { color: var(--maintenance-state); }
+.maintenance-overview p:not(:empty) { margin-top: 4px !important; }
+.maintenance-overview p,
+.maintenance-selection,
+.maintenance-dates p,
+#subtab-manutencao-portal [role="status"] { color: var(--maintenance-quiet); font-size: .875rem; }
+.maintenance-section + .maintenance-section { margin-top: 12px; }
+.maintenance-field { display: grid; min-width: 0; gap: 6px; font-weight: 600; }
+.maintenance-field small { margin-inline-start: 4px; font-weight: 400; color: var(--maintenance-quiet); }
+.maintenance-field :is(select,input) {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 1px solid var(--maintenance-border);
+    border-radius: 8px;
+}
+.maintenance-modes { display: grid; gap: 6px; }
+.maintenance-modes legend { margin-bottom: 6px; font-weight: 600; }
+.maintenance-modes label {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    gap: 10px;
+    padding: 7px 10px;
+    border: 1px solid var(--maintenance-border);
+    border-radius: 8px;
+    cursor: pointer;
+}
+.maintenance-modes label:has(input:checked) { border-color: #168fff; background: #2688fa14; }
+.maintenance-modes input { flex: none; accent-color: #168fff; }
+.maintenance-dates { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); gap: 8px; }
+.maintenance-dates p { grid-column: 1 / -1; }
+.maintenance-selection { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.maintenance-selection button { min-height: 40px; text-decoration: underline; }
+#subtab-manutencao-portal [data-student-results] { max-height: 180px; overflow: auto; }
+#subtab-manutencao-portal [data-student-results]:empty { display: none; }
+#subtab-manutencao-portal .maintenance-action {
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: .875rem;
+    font-weight: 650;
+    white-space: normal;
+    text-align: center;
+}
+#subtab-manutencao-portal .maintenance-stop {
+    border: 1px solid currentColor;
+    background: #e8556312;
+    color: var(--maintenance-stop);
+}
+#subtab-manutencao-portal .maintenance-stop:hover { background: #e8556325; }
+#subtab-manutencao-portal .maintenance-action:disabled { opacity: .6; cursor: wait; }
+#subtab-manutencao-portal [role="status"]:not(:empty) { margin-top: 10px; }
+
+@media (max-width: 560px) {
+    #subtab-manutencao-portal .maintenance-action { width: 100%; }
+}

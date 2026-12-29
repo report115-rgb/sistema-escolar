@@ -7,10 +7,16 @@
     const end = form.elements.endsAt;
     const startField = panel.querySelector('[data-maintenance-start]');
     const endField = panel.querySelector('[data-maintenance-end]');
+    const dates = panel.querySelector('[data-maintenance-dates]');
     const state = panel.querySelector('[data-maintenance-state]');
     const period = panel.querySelector('[data-maintenance-period]');
     const stop = panel.querySelector('[data-maintenance-stop]');
     const date = new Intl.DateTimeFormat('pt-BR', {timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short'});
+    const inputDate = new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+    });
+    const localInputValue = timestamp => timestamp === null ? '' : inputDate.format(timestamp).replace(' ', 'T');
     const search = form.elements.student;
     const results = panel.querySelector('[data-student-results]');
     const selection = panel.querySelector('[data-student-selected]');
@@ -47,9 +53,13 @@
     function showFields() {
         startField.hidden = start.disabled = mode.value !== 'scheduled';
         endField.hidden = end.disabled = mode.value === 'indefinite';
+        dates.hidden = end.disabled;
         start.required = !start.disabled;
         end.required = !end.disabled;
-        save.textContent = mode.value === 'scheduled' ? 'Agendar manutenção' : 'Ativar manutenção';
+        const current = panel.dataset.maintenanceState;
+        save.textContent = current === 'active' ? 'Atualizar manutenção'
+            : current === 'scheduled' && mode.value === 'scheduled' ? 'Atualizar agendamento'
+            : mode.value === 'scheduled' ? 'Agendar manutenção' : 'Ativar manutenção';
     }
 
     function renderState() {
@@ -58,6 +68,7 @@
         const now = Date.now();
         const off = audience === 'off' || (endsAtMs !== null && endsAtMs <= now);
         const scheduled = !off && startsAtMs > now;
+        panel.dataset.maintenanceState = off ? 'off' : scheduled ? 'scheduled' : 'active';
         state.textContent = off ? 'Manutenção desativada' : scheduled ? 'Manutenção agendada' : 'Manutenção ativa';
         stop.hidden = off;
         stop.textContent = scheduled ? 'Cancelar agendamento' : 'Desativar manutenção';
@@ -67,6 +78,7 @@
             scheduled && 'Início ' + date.format(startsAtMs),
             endsAtMs !== null ? 'Término ' + date.format(endsAtMs) : 'Por tempo indeterminado'
         ].filter(Boolean).join(' · ');
+        showFields();
         const next = scheduled ? startsAtMs : off ? null : endsAtMs;
         if (next !== null) boundaryTimer = setTimeout(renderState, Math.min(next - now + 100, 2147483647));
     }
@@ -79,7 +91,10 @@
             configuration = await SE7.api('student-maintenance-read');
             scope.value = configuration.scope === 'off' ? 'all' : configuration.scope;
             selectStudent(configuration.exceptionId);
-            showFields();
+            mode.value = configuration.state === 'scheduled' ? 'scheduled'
+                : configuration.state === 'active' && configuration.endsAtMs !== null ? 'immediate' : 'indefinite';
+            start.value = mode.value === 'scheduled' ? localInputValue(configuration.startsAtMs) : '';
+            end.value = mode.value === 'indefinite' ? '' : localInputValue(configuration.endsAtMs);
             renderState();
             form.hidden = false;
             status.textContent = '';
@@ -126,6 +141,7 @@
 
     async function changeMaintenance(disable) {
         if (!configuration || busy) return;
+        const endingSchedule = disable && panel.dataset.maintenanceState === 'scheduled';
         const request = disable ? {scope: 'off', exceptionId: configuration.exceptionId} : {
             scope: scope.value, exceptionId, mode: mode.value, startsAt: start.value, endsAt: end.value
         };
@@ -138,7 +154,8 @@
                 ...request, revision: configuration.revision
             });
             renderState();
-            status.textContent = '';
+            status.textContent = disable ? (endingSchedule ? 'Agendamento cancelado.' : 'Manutenção desativada.')
+                : configuration.state === 'scheduled' ? 'Agendamento salvo.' : 'Programação salva.';
         } catch (error) {
             status.textContent = error.message;
         } finally {
