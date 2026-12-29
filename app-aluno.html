@@ -347,7 +347,7 @@ html:not(.se7-natal) .se7-natal-brand{display:contents}
 <script defer src="/assets/se7-brand.js"></script>
 <link rel="stylesheet" href="/assets/se7-mobile-access.css">
 <link rel="stylesheet" href="/assets/se7-welcome.css">
-<link rel="stylesheet" href="assets/se7-eja.css?v=pagamento-matricula-2"><script defer src="assets/se7-eja-student.js?v=visual-prova-unica-2"></script><link rel="stylesheet" href="/assets/se7-single-exam-home.css?v=4"><link rel="stylesheet" href="/assets/se7-ambient.css?v=rolagem-mobile">
+<link rel="stylesheet" href="assets/se7-eja.css?v=pagamento-matricula-2"><script defer src="assets/se7-eja-student.js?v=visual-prova-unica-2"></script><link rel="stylesheet" href="/assets/se7-single-exam-home.css?v=5"><link rel="stylesheet" href="/assets/se7-ambient.css?v=rolagem-mobile">
 <script src="/assets/se7-subject-kind.js?v=1"></script>
 <script src="/assets/se7-lesson-realization.js?v=1"></script>
 <script type="module" src="/assets/se7-attendance-rules.js?v=nota-pendencia-faltas"></script>
@@ -2723,7 +2723,8 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
         async function mudarAba(aba) {
             const targetTab = document.getElementById(`tab-${aba}`);
             if (!targetTab || alunoLogado?.portalMustChangePassword || (legadoAtivo()&&!['home','financeiro','documentos','diploma-eja','ava'].includes(aba)) || (aba==='ava'&&!document.body.classList.contains('se7-modular-portal'))) return;
-            if(abaPortalAtual!==aba){abaPortalAtual=aba;void registrarEventoPortal('tab',aba);}
+            const mudouAba = abaPortalAtual !== aba;
+            if(mudouAba){abaPortalAtual=aba;void registrarEventoPortal('tab',aba);}
             window.SE7FinanceNotices?.navigation(aba);
 
             ['home', 'financeiro', 'notas', 'frequencia', 'documentos', 'calendario', 'diploma-eja', 'ava'].forEach(a => {
@@ -2739,8 +2740,11 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                 }
             });
 
-            if (definirNavegacaoTecnica(false)) {
+            const fechouMenuTecnico = definirNavegacaoTecnica(false);
+            if (fechouMenuTecnico || (mudouAba && document.body.classList.contains('se7-single-exam-portal'))) {
                 document.getElementById('se7-student-content').scrollTop = 0;
+            }
+            if (fechouMenuTecnico) {
                 targetTab.setAttribute('tabindex', '-1');
                 targetTab.focus({preventScroll:true});
             }
