@@ -167,7 +167,7 @@
 .se7-single-exam-portal .se7-pu-quick { margin-top: .64rem; }
 .se7-single-exam-portal .se7-pu-quick h2 { margin: 0 0 .7rem; font-size: 1.04rem; font-weight: 760; }
 .se7-single-exam-portal .se7-pu-material,
-.se7-single-exam-portal #se7-student-registration {
+.se7-single-exam-portal #se7-pu-registration-open {
     border: 1px solid var(--pu-border);
     border-radius: .93rem;
     background: var(--pu-panel);
@@ -185,10 +185,10 @@
 }
 .se7-single-exam-portal .se7-pu-material span { display: grid; gap: .14rem; }
 .se7-single-exam-portal .se7-pu-material strong,
-.se7-single-exam-portal #se7-student-registration > summary span { color: var(--pu-text); font-size: .86rem; font-weight: 730; }
+.se7-single-exam-portal #se7-pu-registration-open span { color: var(--pu-text); font-size: .86rem; font-weight: 730; }
 .se7-single-exam-portal .se7-pu-material small { color: var(--pu-muted); font-size: .71rem; }
 .se7-single-exam-portal .se7-pu-material i:first-child,
-.se7-single-exam-portal #se7-student-registration > summary svg:first-child {
+.se7-single-exam-portal #se7-pu-registration-open svg:first-child {
     display: grid !important;
     place-items: center;
     width: 2.25rem;
@@ -198,24 +198,77 @@
     color: var(--pu-mint);
 }
 .se7-single-exam-portal .se7-pu-material i:last-child { color: var(--pu-muted); font-size: .77rem; }
-.se7-single-exam-portal #se7-student-registration { padding: 0; box-shadow: none; }
-.se7-single-exam-portal #se7-student-registration > summary {
+.se7-single-exam-portal #se7-student-registration { display: none; }
+.se7-single-exam-portal #se7-pu-registration-open {
     display: grid !important;
+    width: 100%;
     grid-template-columns: 2.25rem minmax(0, 1fr) 1rem;
     align-items: center;
     gap: .7rem;
     min-height: 54px;
     padding: .6rem .8rem;
+    text-align: left;
     cursor: pointer;
-    list-style: none;
 }
-.se7-single-exam-portal #se7-student-registration > summary svg { display: block !important; color: var(--pu-muted); }
-.se7-single-exam-portal #se7-student-registration > summary svg:first-child { padding: .55rem; }
-.se7-single-exam-portal #se7-registration-original { display: none; }
-.se7-single-exam-portal #se7-student-registration[open] .se7-registration-groups {
+.se7-single-exam-portal #se7-pu-registration-open svg:last-child {
+    width: 1rem;
+    height: 1rem;
+    color: var(--pu-muted);
+}
+.se7-single-exam-portal #se7-pu-registration-open svg:first-child { padding: .55rem; }
+.se7-single-exam-portal #se7-pu-registration-dialog[open] {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    padding: 0;
+    width: min(29rem, calc(100% - 1.5rem));
+    max-height: calc(100vh - 2rem);
+    max-height: calc(100dvh - 2rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    overflow: hidden;
+    border: 1px solid var(--pu-border);
+    border-radius: 1rem;
+    background: var(--pu-background);
+    color: var(--pu-text);
+    color-scheme: dark;
+}
+.se7-single-exam-portal #se7-pu-registration-dialog::backdrop { background: rgb(3 9 17 / .78); }
+.se7-single-exam-portal .se7-pu-registration-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    flex: 0 0 auto;
+    padding: .65rem .85rem;
+    border-bottom: 1px solid var(--pu-border);
+    background: var(--pu-panel);
+}
+.se7-single-exam-portal .se7-pu-registration-head h2 { margin: 0; font-size: 1.12rem; font-weight: 760; }
+.se7-single-exam-portal .se7-pu-registration-head button {
+    min-height: 44px;
+    padding: .4rem .8rem;
+    border: 1px solid var(--pu-border);
+    border-radius: .65rem;
+    background: #263a45;
+    color: var(--pu-text);
+    font-size: .85rem;
+    font-weight: 700;
+}
+.se7-single-exam-portal #se7-pu-registration-dialog :is(button,input,summary):focus-visible {
+    outline: 2px solid var(--pu-mint);
+    outline-offset: -2px;
+}
+.se7-single-exam-portal #se7-pu-registration-content {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+}
+.se7-single-exam-portal #se7-pu-registration-dialog .se7-registration-groups {
     display: grid !important;
     gap: .65rem;
-    padding: 0 .75rem .75rem;
+    padding: .75rem;
+    font-size: .8rem;
 }
 .se7-single-exam-portal .se7-registration-group {
     border: 1px solid var(--pu-border);

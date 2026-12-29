@@ -347,7 +347,7 @@ html:not(.se7-natal) .se7-natal-brand{display:contents}
 <script defer src="/assets/se7-brand.js"></script>
 <link rel="stylesheet" href="/assets/se7-mobile-access.css">
 <link rel="stylesheet" href="/assets/se7-welcome.css">
-<link rel="stylesheet" href="assets/se7-eja.css?v=pagamento-matricula-2"><script defer src="assets/se7-eja-student.js?v=visual-prova-unica-2"></script><link rel="stylesheet" href="/assets/se7-single-exam-home.css?v=3"><link rel="stylesheet" href="/assets/se7-ambient.css?v=rolagem-mobile">
+<link rel="stylesheet" href="assets/se7-eja.css?v=pagamento-matricula-2"><script defer src="assets/se7-eja-student.js?v=visual-prova-unica-2"></script><link rel="stylesheet" href="/assets/se7-single-exam-home.css?v=4"><link rel="stylesheet" href="/assets/se7-ambient.css?v=rolagem-mobile">
 <script src="/assets/se7-subject-kind.js?v=1"></script>
 <script src="/assets/se7-lesson-realization.js?v=1"></script>
 <script type="module" src="/assets/se7-attendance-rules.js?v=nota-pendencia-faltas"></script>
@@ -1021,6 +1021,11 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
                     </button>
                 </div>
 
+                <button id="se7-pu-registration-open" class="se7-pu-only" type="button" aria-haspopup="dialog" aria-controls="se7-pu-registration-dialog">
+                    <svg class="se7-outline-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-person"></use></svg>
+                    <span>Meus dados</span>
+                    <svg class="se7-outline-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-chevron"></use></svg>
+                </button>
                 <details id="se7-student-registration" open class="bg-white dark:bg-slate-900 p-4 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
                     <summary class="se7-technical-only"><svg class="se7-technical-only se7-outline-icon " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-person"></use></svg><span>Meus dados</span><svg class="se7-technical-only se7-outline-icon se7-registration-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-chevron"></use></svg></summary>
                     <div id="se7-registration-original" class="space-y-2 se7-student-registration-content">
@@ -1043,7 +1048,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
 <p data-academic class="flex justify-between gap-3 border-b border-slate-100 dark:border-slate-800 py-1.5"><strong class="text-slate-500 dark:text-slate-400">Semestre atual:</strong><span id="info-etapa-curso" class="font-semibold text-right">---</span></p>
 
                     </div>
-                    <div class="se7-technical-only se7-registration-groups">
+                    <div id="se7-registration-groups" class="se7-technical-only se7-registration-groups">
                         <details class="se7-registration-group" name="se7-technical-registration">
                             <summary>
                                 <span>Dados pessoais</span>
@@ -1259,6 +1264,15 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
                 <i class="fa-brands fa-whatsapp text-base mb-0.5" aria-hidden="true"></i><svg class="se7-technical-only se7-outline-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-class-chat"></use></svg><span>WhatsApp da turma</span>
             </button>
         </nav>
+        <dialog id="se7-pu-registration-dialog" aria-labelledby="se7-pu-registration-title">
+            <header class="se7-pu-registration-head">
+                <h2 id="se7-pu-registration-title">Meus dados</h2>
+                <form method="dialog">
+                    <button type="submit" autofocus>Fechar</button>
+                </form>
+            </header>
+            <div id="se7-pu-registration-content"></div>
+        </dialog>
     </div>
 
     <!-- Script de Lógica Otimizado com Consultas Pontuais (.get) -->
@@ -3348,6 +3362,33 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
             }
         }
 
+        const janelaDadosProvaUnica = document.getElementById('se7-pu-registration-dialog');
+        const botaoDadosProvaUnica = document.getElementById('se7-pu-registration-open');
+        const conteudoDadosProvaUnica = document.getElementById('se7-pu-registration-content');
+
+        botaoDadosProvaUnica.addEventListener('click', () => {
+            if (!document.body.classList.contains('se7-single-exam-portal') || janelaDadosProvaUnica.open) return;
+            janelaDadosProvaUnica.showModal();
+            conteudoDadosProvaUnica.scrollTop = 0;
+        });
+        function tocouForaDosDadosProvaUnica(event) {
+            if (event.target !== janelaDadosProvaUnica) return false;
+            const {left, right, top, bottom} = janelaDadosProvaUnica.getBoundingClientRect();
+            return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom;
+        }
+        let iniciouForaDosDados = false;
+        janelaDadosProvaUnica.addEventListener('pointerdown', event => {
+            iniciouForaDosDados = tocouForaDosDadosProvaUnica(event);
+        });
+        janelaDadosProvaUnica.addEventListener('click', event => {
+            if (iniciouForaDosDados && tocouForaDosDadosProvaUnica(event)) janelaDadosProvaUnica.close();
+            iniciouForaDosDados = false;
+        });
+        janelaDadosProvaUnica.addEventListener('close', () => {
+            iniciouForaDosDados = false;
+            if (alunoLogado && document.body.classList.contains('se7-single-exam-portal')) botaoDadosProvaUnica.focus({preventScroll:true});
+        });
+
         let camposCadastro;
         let modoCadastro = 'original';
         function organizarDadosCadastrais(modo) {
@@ -3355,10 +3396,13 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
             const original = document.getElementById('se7-registration-original');
             camposCadastro ??= Array.from(original.children).slice(1);
 
-            const grupos = document.querySelectorAll('#se7-student-registration .se7-registration-group');
+            const gruposCadastro = document.getElementById('se7-registration-groups');
             const provaUnica = modo === 'prova-unica';
             if (provaUnica || modoCadastro === 'prova-unica') {
-                for (const grupo of grupos) {
+                if (janelaDadosProvaUnica.open) janelaDadosProvaUnica.close();
+                const destino = provaUnica ? conteudoDadosProvaUnica : document.getElementById('se7-student-registration');
+                destino.append(gruposCadastro);
+                for (const grupo of gruposCadastro.children) {
                     if (provaUnica) grupo.removeAttribute('name');
                     else grupo.setAttribute('name', 'se7-technical-registration');
                     grupo.open = provaUnica;
