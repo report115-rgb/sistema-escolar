@@ -347,7 +347,7 @@ html:not(.se7-natal) .se7-natal-brand{display:contents}
 <script defer src="/assets/se7-brand.js"></script>
 <link rel="stylesheet" href="/assets/se7-mobile-access.css">
 <link rel="stylesheet" href="/assets/se7-welcome.css">
-<link rel="stylesheet" href="assets/se7-eja.css?v=pagamento-matricula-2"><script defer src="assets/se7-eja-student.js?v=visual-prova-unica-1"></script><link rel="stylesheet" href="/assets/se7-single-exam-home.css?v=2"><link rel="stylesheet" href="/assets/se7-ambient.css?v=rolagem-mobile">
+<link rel="stylesheet" href="assets/se7-eja.css?v=pagamento-matricula-2"><script defer src="assets/se7-eja-student.js?v=visual-prova-unica-2"></script><link rel="stylesheet" href="/assets/se7-single-exam-home.css?v=3"><link rel="stylesheet" href="/assets/se7-ambient.css?v=rolagem-mobile">
 <script src="/assets/se7-subject-kind.js?v=1"></script>
 <script src="/assets/se7-lesson-realization.js?v=1"></script>
 <script type="module" src="/assets/se7-attendance-rules.js?v=nota-pendencia-faltas"></script>
@@ -2863,7 +2863,9 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                         const curso = courseDoc.data();window.se7CalendarCourse=curso;
                         se7CursoIndicador={id:alunoLogado.courseId,data:curso};
                         adaptarPainelPorModalidadeCurso(curso);
-                        configurarInicioTecnico(!technicalNotes.hidden && !legadoAtivo(), curso);
+                        const inicioTecnico = !technicalNotes.hidden && !legadoAtivo();
+                        configurarInicioTecnico(inicioTecnico, curso);
+                        organizarDadosCadastrais(inicioTecnico ? 'tecnico' : curso.ejaMode === 'prova-unica' ? 'prova-unica' : 'original');
                         document.getElementById('main-app').style.visibility='visible';
                         window.SE7TechnicalRelease?.offer();
                         renderizarDocumentosObrigatorios();
@@ -3347,11 +3349,24 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
         }
 
         let camposCadastro;
-        function organizarDadosTecnico(ativo) {
-            const cadastroOriginal = document.getElementById('se7-registration-original');
-            camposCadastro ??= Array.from(cadastroOriginal.children).slice(1);
-            if (!ativo) {
-                cadastroOriginal.append(...camposCadastro);
+        let modoCadastro = 'original';
+        function organizarDadosCadastrais(modo) {
+            if (modoCadastro === modo) return;
+            const original = document.getElementById('se7-registration-original');
+            camposCadastro ??= Array.from(original.children).slice(1);
+
+            const grupos = document.querySelectorAll('#se7-student-registration .se7-registration-group');
+            const provaUnica = modo === 'prova-unica';
+            if (provaUnica || modoCadastro === 'prova-unica') {
+                for (const grupo of grupos) {
+                    if (provaUnica) grupo.removeAttribute('name');
+                    else grupo.setAttribute('name', 'se7-technical-registration');
+                    grupo.open = provaUnica;
+                }
+            }
+            modoCadastro = modo;
+            if (modo === 'original') {
+                original.append(...camposCadastro);
                 return;
             }
 
@@ -3369,7 +3384,6 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
             const card = document.getElementById('container-btn-carteirinha');
             if (mudou) {
                 document.getElementById('se7-student-registration').open = !ativo && !document.body.classList.contains('se7-single-exam-portal');
-                organizarDadosTecnico(ativo);
                 fecharPerfilTecnico();
                 if (ativo) {
                     document.getElementById('se7-technical-shortcuts').append(card);
@@ -3523,10 +3537,10 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                                 <i class="fa-solid fa-folder-open text-base mb-0.5"></i><svg class="se7-pu-only se7-outline-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><path d="M3 5.5h7l2 2H21a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1Z"/></svg>
                                 <span id="badge-alerta-docs" class="absolute -top-1 -right-2 w-4 h-4 bg-red-500 text-white rounded-full text-[9px] font-black flex items-center justify-center animacao-piscar-alerta shadow-md" style="display: none;">!</span>
                             </div>
-                            Docs
+                            ${provaUnica ? 'Documentos' : 'Docs'}
                         </button>
                         <button onclick="mudarAba('diploma-eja')" id="nav-diploma-eja" class="flex flex-col items-center text-slate-400 dark:text-slate-500 text-[10px] font-bold transition">
-                            <i class="fa-solid fa-graduation-cap text-base mb-0.5"></i><svg class="se7-pu-only se7-outline-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><path d="m2 10 10-5 10 5-10 5-10-5Zm5 3v4c3 2.5 7 2.5 10 0v-4m5-3v7"/></svg> Meu Diploma
+                            <i class="fa-solid fa-graduation-cap text-base mb-0.5"></i><svg class="se7-pu-only se7-outline-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><path d="m2 10 10-5 10 5-10 5-10-5Zm5 3v4c3 2.5 7 2.5 10 0v-4m5-3v7"/></svg> ${provaUnica ? 'Diploma' : 'Meu Diploma'}
                         </button>
                     `;
                 }
