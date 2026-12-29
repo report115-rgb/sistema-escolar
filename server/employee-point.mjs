@@ -239,7 +239,7 @@ export async function employeePunch(db, body, user) {
      locationStatus(area.data(), body.location, now.getTime(), true) === 'inside';
    }
    if (location !== 'inside' && !gpsException) fail(403, pointLocationErrors[location]);
-   const mark = {kind, at:now.toISOString(), date, poloId:current.poloId, poloName:current.poloName, location,
+   const mark = {kind, at:now.toISOString(), date, employeeName:current.name, poloId:current.poloId, poloName:current.poloName, location,
     ...(gpsException ? {gpsException:'repeat-imprecise-reading'} : {})};
    if (gpsException) tx.delete(checkRef);
    tx.create(ref, mark);

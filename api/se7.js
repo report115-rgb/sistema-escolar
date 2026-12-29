@@ -3,7 +3,7 @@ import {employeePoint,employeePunch} from '../server/employee-point.mjs';
 import {assertTrialStudentAccess} from '../server/eja-partner-plan-values.mjs';
 import {partnerSandboxConfig} from '../server/partner-sandbox.mjs';
 import {partnerStudentCharge,partnerStudentInvoices,partnerEnrollmentOffer,preparePartnerEnrollment,reservePartnerCharges,partnerPaymentSchedule} from '../server/eja-partner-asaas.mjs';
-import {matrizPushAction,publishMatrizPush,publishMatrizPayment,publishConsultantEnrollment,publishConsultantPayout} from '../server/matriz-push.mjs';
+import {matrizPushAction,publishMatrizPush,publishMatrizPayment,publishConsultantEnrollment,publishConsultantPayout,publishEmployeePunch} from '../server/matriz-push.mjs';
 import {academicRegister} from '../server/academic-registers.mjs';
 import {consultantArtworkAction} from '../server/eja-consultant-artwork.mjs';
 import {needsEnrollmentPolo,enrollmentPoloIds,publicEnrollmentPolo} from '../server/public-enrollment-polo.mjs';
@@ -273,7 +273,11 @@ async function dispatchOperation({auth,db},req,b,delegated=null){
  if(['employee-point-list','employee-point-save','employee-point-special-save','employee-point-location-get','employee-point-location-save'].includes(action))return employeePoint(db,b,u);
  if(['employee-point-mine','employee-point-location-check','employee-point-punch','employee-point-history','employee-point-preview'].includes(action)){
   if(delegated)fail(403,'Disponível somente no acesso original.');
-  return employeePunch(db,b,u);
+  const result=await employeePunch(db,b,u);
+  if(action==='employee-point-punch'){
+   await publishEmployeePunch(db,auth,u.profile?.teacherId,b.requestId,result.mark);
+  }
+  return result;
  }
  if(action==='collaborator-save')return saveCollaborator(db,b,u,{auth});
  if(action.startsWith('renegotiation-')){await limits(db,req,'asaas-bulk:renegotiation:'+u.uid);return renegotiations(db,b,u);}

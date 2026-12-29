@@ -7,8 +7,11 @@ const events = 'se7MatrizPushEvents';
 const payoutRequests = 'se7EjaCommissionRequests';
 const payoutCategory = 'consultant-payout';
 const payoutMessage = 'Novo repasse Pix solicitado';
+const pointCategory = 'employee-point';
+const pointMessage = 'Ponto registrado';
 const categories = {
  [payoutCategory]: [payoutMessage, true],
+ [pointCategory]: [pointMessage, true],
  course: ['Novo curso cadastrado', true],
  'exam-ready': ['Uma avaliação está pronta no Matriz.', true],
  consultant: ['Nova solicitação de Consultor EJA', true],
@@ -145,10 +148,11 @@ export async function publishMatrizPush(db, auth, category, sourceId, title, rec
  try {
   // Preserve delivery and feed deduplication across retries of the originating event.
   const ref = db.collection(feed ? events : 'se7MatrizPushReceipts').doc(id);
-  const detail = ['payment','exam-ready',payoutCategory].includes(category) && typeof title === 'string'
+  const detail = ['payment','exam-ready',payoutCategory,pointCategory].includes(category) && typeof title === 'string'
    ? title.replace(/\s+/g,' ').trim().slice(0,360) : '';
   try {
-   await ref.create({category,feed,title:feed ? title || message : message,at:new Date().toISOString()});
+   const feedTitle = category === pointCategory && detail ? message+' · '+detail : title || message;
+   await ref.create({category,feed,title:feed ? feedTitle : message,at:new Date().toISOString()});
   } catch (error) {
    if (error.code === 6) return;
    throw error;
@@ -180,6 +184,22 @@ export async function publishMatrizPush(db, auth, category, sourceId, title, rec
   // A falha de uma notificação não deve reverter a operação acadêmica.
   console.warn('SE7 Matriz Web Push: aviso indisponível.',error.code || 'internal');
  }
+}
+
+const pointKinds = {
+ entrada:'Entrada',saida_intervalo:'Saída para intervalo',retorno:'Retorno do intervalo',saida:'Saída'
+};
+const pointClock = new Intl.DateTimeFormat('pt-BR',{
+ timeZone:'America/Belem',hour:'2-digit',minute:'2-digit',hour12:false
+});
+
+export async function publishEmployeePunch(db,auth,employeeId,requestId,mark){
+ if(!employeeId||!requestId||!mark?.employeeName||!Object.hasOwn(pointKinds,mark.kind))return;
+ const at = new Date(mark.at);
+ if(!Number.isFinite(at.getTime()))return;
+ const detail = [mark.employeeName,pointKinds[mark.kind]+' às '+pointClock.format(at),mark.poloName]
+  .filter(Boolean).join(' · ');
+ await publishMatrizPush(db,auth,pointCategory,employeeId+':'+requestId,detail);
 }
 
 export async function publishMatrizPayment(db, auth, sourceId, invoice) {

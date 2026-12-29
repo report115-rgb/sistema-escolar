@@ -2626,6 +2626,7 @@ atualizarSituacaoDiplomaEJA();
   missing:{tab:'tab-gestion-students'},document:entries[0],justification:entries[1],
   payment:{tab:'tab-student-finance'},
   eja:{tab:'tab-gestao-eja'},
+  'employee-point':{tab:'tab-employee-point'},
   'consultant-payout':{tab:'tab-gestao-eja'}
  };
  function openPush(category){
@@ -2650,8 +2651,8 @@ atualizarSituacaoDiplomaEJA();
   document.body.classList.toggle('se7-has-pending-payouts',accessible()&&pending);
  }
  window.addEventListener('se7:payout-pending',event=>showPayoutPending(event.detail.pending));
- function refreshPushFeed(){
-  if(!uid||pushFeedBusy||Date.now()-pushFeedChecked<60000)return;
+ function refreshPushFeed(force=false){
+  if(!uid||pushFeedBusy||(!force&&Date.now()-pushFeedChecked<60000))return;
   const owner=uid;pushFeedBusy=true;pushFeedChecked=Date.now();
   SE7.api('matriz-push-feed').then(({rows,hasPendingPayouts})=>{
    if(uid!==owner)return;
@@ -2659,6 +2660,9 @@ atualizarSituacaoDiplomaEJA();
    pushRows=rows;update();
   }).catch(()=>{}).finally(()=>{pushFeedBusy=false;});
  }
+ navigator.serviceWorker?.addEventListener('message',event=>{
+  if(event.data?.type==='se7-employee-point-push'&&accessible()&&!document.hidden)refreshPushFeed(true);
+ });
  function update(){
   watchClearState();
   const allowed=accessible();root.hidden=!allowed;

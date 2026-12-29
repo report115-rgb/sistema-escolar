@@ -14,13 +14,21 @@ self.addEventListener('push', event => {
  const detail = path !== '/app-consultor.html' && typeof data.detail === 'string' ? data.detail : '';
  const payment = data.category === 'payment';
  const exam = data.category === 'exam-ready';
- const title = payment ? app+' · Pagamento confirmado' : exam ? app+' · Avaliação pronta' : app;
- event.waitUntil(self.registration.showNotification(title, {
+ const point = data.category === 'employee-point';
+ const title = payment ? app+' · Pagamento confirmado' : exam ? app+' · Avaliação pronta'
+  : point ? app+' · Ponto registrado' : app;
+ const shown=self.registration.showNotification(title, {
   body:detail || data.message,
   icon:'/assets/se7-pwa-192.png',
   tag:'se7-matriz-'+data.id,
   data:{url:path+'#aviso='+encodeURIComponent(data.category)}
- }));
+ });
+ const refreshBell=point ? self.clients.matchAll({type:'window'}).then(windows=>{
+  for(const client of windows){
+   if(client.visibilityState==='visible')client.postMessage({type:'se7-employee-point-push'});
+  }
+ }) : null;
+ event.waitUntil(Promise.all([shown,refreshBell]));
 });
 
 self.addEventListener('notificationclick', event => {

@@ -3,7 +3,8 @@ import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import webPush from 'web-push';
-import {matrizPushAction,publishMatrizPush,publishMatrizPayment,publishConsultantEnrollment,publishConsultantPayout} from '../server/matriz-push.mjs';
+import {employeePunch} from '../server/employee-point.mjs';
+import {matrizPushAction,publishMatrizPush,publishMatrizPayment,publishConsultantEnrollment,publishConsultantPayout,publishEmployeePunch} from '../server/matriz-push.mjs';
 
 function fixture() {
  const rows = new Map();
@@ -16,7 +17,7 @@ function fixture() {
    return {
     doc(id) {
      const key = name + '/' + id;
-     return {key,get:async()=>snapshot(key),set:async data=>rows.set(key,data),
+     return {key,get:async()=>snapshot(key),set:async data=>rows.set(key,data),collection:child=>db.collection(key+'/'+child),
       create:async data=>{
        if (rows.has(key)) throw Object.assign(new Error('duplicate'),{code:6});
        rows.set(key,data);
@@ -24,7 +25,7 @@ function fixture() {
     },
     where(field,operator,value){
      queries.push({name,field,operator,value});
-     return {get:async()=>({empty:true}),limit:()=>({
+     return {get:async()=>({empty:!docs().some(doc=>doc.data()[field]===value),docs:docs().filter(doc=>doc.data()[field]===value)}),limit:()=>({
       get:async()=>({docs:docs().filter(doc=>doc.data()[field]===value)})
      })};
     },
@@ -225,4 +226,59 @@ test('permissão bloqueada orienta o Chrome e a retomada inscreve e testa após 
  await controls.test.listeners.click();
  assert.deepEqual(calls,['matriz-push-key','matriz-push-subscribe','matriz-push-test']);
  assert.match(controls['se7-matriz-push-status'].textContent,/Teste enviado/);
+});
+
+test('ponto confirmado produz um aviso no sino e um push por marcação, inclusive em caso de reenvio',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-29T11:02:00Z')});
+ const {db,rows}=fixture(),uid=process.env.SE7_MASTER_UID||'qa-master';
+ rows.set('se7Staff/'+uid,{perfil:'master',masterAccess:true,teacherId:'gestor'});
+ rows.set('teachers/gestor',{active:true});
+ rows.set('teachers/staff',{
+  fullname:'Maria de Teste',poloId:'colares',
+  weeklySchedule:[{day:2,periods:[{start:'08:00',end:'12:00'},{start:'13:00',end:'17:00'}]}]
+ });
+ rows.set('se7EmployeePoint/staff',{poloId:'colares',effectiveFrom:'2026-12-01'});
+ rows.set('polos/colares',{name:'SE7 Colares',active:true});
+ rows.set('se7PointLocations/colares',{latitude:-1,longitude:-48,radius:100});
+ rows.set('se7MatrizPushSubscriptions/device',{
+  uid,path:'/matriz-se7-index.html',endpoint:'https://fcm.googleapis.com/fcm/send/teste',keys:{}
+ });
+ const delivered=[];
+ t.mock.method(webPush,'sendNotification',async (_subscription,payload)=>delivered.push(JSON.parse(payload)));
+ const auth={getUser:async()=>({disabled:false})};
+ const user={role:'secretaria',profile:{teacherId:'staff'}};
+ const input={action:'employee-point-punch',kind:'entrada',requestId:'00000000-0000-4000-8000-000000000001',
+  location:{latitude:-1,longitude:-48,accuracy:10,capturedAt:Date.now()}};
+ const safePunch=async body=>{
+  const {mark}=await employeePunch(db,body,user);
+  await publishEmployeePunch(db,auth,'staff',body.requestId,mark);
+ };
+ await assert.rejects(safePunch({...input,location:{...input.location,latitude:-2}}),{status:403});
+ assert.equal(delivered.length,0);
+ await safePunch(input);
+ await safePunch(input);
+ t.mock.timers.tick(1000*60*239);
+ await safePunch({...input,kind:'saida_intervalo',requestId:'00000000-0000-4000-8000-000000000002',
+  location:{...input.location,capturedAt:Date.now()}});
+ assert.deepEqual(delivered.map(payload=>payload.detail),[
+  'Maria de Teste · Entrada às 08:02 · SE7 Colares',
+  'Maria de Teste · Saída para intervalo às 12:01 · SE7 Colares'
+ ]);
+ assert.ok(delivered.every(payload=>!JSON.stringify(payload).includes('latitude')));
+ const feed=await matrizPushAction(db,{action:'matriz-push-feed'},{role:'master',uid});
+ assert.equal(feed.rows.length,2);
+ assert.ok(feed.rows.every(row=>row.category==='employee-point'&&row.title.startsWith('Ponto registrado · Maria de Teste')));
+
+ const handlers={},shown=[],messages=[];
+ const self={
+  registration:{scope:'https://matriz.example/matriz-se7-index.html',showNotification(title,opts){shown.push([title,opts.data.url]);}},
+  clients:{matchAll:async()=>[{visibilityState:'visible',postMessage:message=>messages.push(message.type)}]},
+  addEventListener(type,callback){handlers[type]=callback;}
+ };
+ runInNewContext(readFileSync('matriz-sw.js','utf8'),{self,URL,encodeURIComponent});
+ let pending;
+ handlers.push({data:{json:()=>delivered[0]},waitUntil:promise=>{pending=promise;}});
+ await pending;
+ assert.deepEqual(shown,[['SE7 Matriz · Ponto registrado','/matriz-se7-index.html#aviso=employee-point']]);
+ assert.deepEqual(messages,['se7-employee-point-push']);
 });
