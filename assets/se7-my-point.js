@@ -16,6 +16,8 @@
  let requestId, nextKind, historyVersion = 0, viewVersion = 0, previewUid;
 
  const scheduleLabels = {regular:'Horário oficial', special:'Horário especial', recess:'Recesso'};
+ const justificationLabels = {pending:'Aguardando análise',approved:'Justificativa aceita',rejected:'Justificativa recusada'};
+ const justificationAction = (operation,payload) => SE7.api('employee-point-justification-'+operation,payload);
  const monthLabel = new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'});
  const scheduleLabel = marks => [...new Set(marks.map(mark=>scheduleLabels[mark.scheduleKind]||'Não identificado'))].join(' / ');
 
@@ -148,7 +150,36 @@
   writer.line('Base legal: CF, art. 7º, XIII e XV; EC 141/2026, arts. 6º e 7º; Decreto 13.173/2026, art. 5º; CLT, arts. 64, 462 e 473; Lei 605/1949, art. 6º; Portaria MTE 2.041/2026, art. 12.',{size:7.5});
  }
 
- async function downloadHistory(data,name,isCurrent) {
+ function writeReview(writer,data,days,share) {
+  const pending = new Map();
+  const datesWithMarks = new Set(days.map(({day})=>day));
+  for(const day of data.workload?.scheduledDays || []){
+   if(!datesWithMarks.has(day))pending.set(day,'Dia previsto sem marcações');
+  }
+  for(const {day,marks,minutes} of days){
+   if(minutes!==null || day>=data.date)continue;
+   const last=marks.at(-1)?.kind;
+   const label=last==='saida_intervalo' ? 'Retorno do intervalo sem marcação' :
+    ['entrada','retorno'].includes(last) ? 'Saída sem marcação' : 'Sequência de marcações a conferir';
+   pending.set(day,label);
+  }
+  for(const {date,reason,state} of data.justifications || []){
+   const status=justificationLabels[state];
+   if(state==='approved')pending.delete(date);
+   const details=[pending.get(date),status,share ? '' : reason].filter(Boolean);
+   pending.set(date,details.join(' · '));
+  }
+  writer.need(85);
+  writer.heading('Pendências e justificativas');
+  if(!pending.size){
+   writer.line('Nenhuma pendência de conferência.');
+   return;
+  }
+  const rows=[...pending].sort(([a],[b])=>a.localeCompare(b)).map(([date,issue])=>[displayDay(date,true),issue]);
+  writer.table(['Data','Conferência'],rows,[95,428]);
+ }
+
+ async function downloadHistory(data,name,isCurrent,share=false) {
   const {createWriter}=await import('/assets/se7-document-design.js');
   const cached=globalInstitutionData;
   const institution=cached.name&&cached.cnpj
@@ -167,16 +198,18 @@
   },{completeInstitutionHeader:true,label:'REGISTRO DE PONTO'});
   const competence=monthLabel.format(new Date(data.month+'-01T12:00:00Z'));
   writer.heading('Histórico mensal de ponto');
-  writer.line('Competência: '+competence,{strong:true});
+  const partial=data.date?.startsWith(data.month);
+  writer.line('Competência: '+competence+(partial ? ' · Parcial até '+displayDate(data.date) : ''),{strong:true});
   const collaborator=data.collaborator;
-  writePointPanel(writer,'Dados pessoais',personalFields(data,name));
+  if(share)writer.line('Colaborador: '+(data.name||name),{strong:true});
+  else writePointPanel(writer,'Dados pessoais',personalFields(data,name));
   const employment=[
    ['Polo do vínculo',data.poloName],
    ['Cargo',collaborator?.role],
    ['Admissão',collaborator?.admissionDate?displayDate(collaborator.admissionDate):''],
    ['Início do vínculo no ponto',data.effectiveFrom?displayDate(data.effectiveFrom):'']
   ];
-  writePointPanel(writer,'Dados do vínculo',employment.filter(([,value])=>value));
+  if(!share)writePointPanel(writer,'Dados do vínculo',employment.filter(([,value])=>value));
   writer.line('Marcações por dia',{size:10,strong:true,color:writer.blue});
   const kinds=Object.keys(labels);
   const headings=['Data','Entrada','Saída para intervalo','Retorno do intervalo','Saída','Carga horária','Jornada / Horário previsto'];
@@ -184,31 +217,40 @@
   const values=days.map(({day,marks,minutes})=>[displayDay(day,true),
    ...kinds.map(kind=>marks.filter(mark=>mark.kind===kind).map(mark=>clock.format(new Date(mark.at))).join(' / ')||'—'),formatWorkedTime(minutes),scheduleLabel(marks)+' · '+plannedTime(marks)
   ]);
-  writer.table(headings,values,[79,54,78,78,54,68,112]);
-  writer.line('— = sem marcação registrada.',{size:8});
+  if(values.length){
+   writer.table(headings,values,[79,54,78,78,54,68,112]);
+   writer.line('— = sem marcação registrada.',{size:8});
+  }else writer.line('Nenhuma marcação registrada nesta competência.');
   const total=days.reduce((sum,{minutes})=>sum+(minutes??0),0);
   const pending=days.filter(({minutes})=>minutes===null).length;
   const overview=[['Carga horária total trabalhada',formatWorkedTime(total)]];
   if(data.workload){
-   const difference=total-data.workload.monthlyMinutes;
+   const expected=partial ? data.workload.accruedMinutes : data.workload.monthlyMinutes;
+   const difference=total-expected;
    const sign=difference<0 ? '−' : difference>0 ? '+' : '';
    overview.push(
-    ['Horas previstas na competência',formatWorkedTime(data.workload.monthlyMinutes)],
-    [pending ? 'Diferença a conferir (parcial)' : 'Diferença a conferir',sign+formatWorkedTime(Math.abs(difference))],
+    [partial ? 'Horas previstas até '+displayDate(data.date) : 'Horas previstas na competência',formatWorkedTime(expected)],
+    [partial || pending ? 'Diferença a conferir (parcial)' : 'Diferença a conferir',sign+formatWorkedTime(Math.abs(difference))],
     ['Escala regular cadastrada',formatWorkedTime(data.workload.weeklyMinutes)+' por semana']
    );
+   if(partial)overview.push(['Previsão para o mês inteiro',formatWorkedTime(data.workload.monthlyMinutes)]);
   }
   overview.push(['Dias com marcações',String(days.length)]);
   writePointPanel(writer,'Resumo da competência',overview,(data.workload ? 29 : 0)+(pending ? 18 : 0));
   if(data.workload)writer.line('Previsão pela escala cadastrada, incluindo horários especiais e recessos. Confira a diferença, os feriados, os abonos e as compensações antes de fechar a folha.',{size:8});
   if(pending)writer.line(pending===1?'1 dia com marcações pendentes ficou fora do total.':pending+' dias com marcações pendentes ficaram fora do total.');
-  writeLaborNotes(writer);
+  writeReview(writer,data,days,share);
+  if(!share)writeLaborNotes(writer);
   const issuedAt=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'medium',timeZone:'America/Sao_Paulo'}).format(new Date());
   const file=await writer.finish('Emitido em '+issuedAt+' (horário de Brasília)');
   if (!isCurrent()) return;
+  saveFile(file,'historico-ponto-SE7-'+data.month+(share ? '-compartilhamento' : '')+'.pdf');
+ }
+
+ function saveFile(file,name) {
   const url=URL.createObjectURL(file);
   const link=document.createElement('a');
-  link.href=url;link.download='historico-ponto-SE7-'+data.month+'.pdf';link.click();
+  link.href=url;link.download=name;link.click();
   setTimeout(()=>URL.revokeObjectURL(url),30000);
  }
 
@@ -248,6 +290,7 @@
   const next = get('my-point-next');
   const polo = get('my-point-polo');
   get('my-point-preview').hidden = !targetUid;
+  get('my-point-justify').hidden = true;
   button.hidden = !!targetUid;
   mode.hidden = true;
   polo.textContent = '';
@@ -269,6 +312,9 @@
    nextKind = data.nextKind;
    next.textContent = data.ready ? labels[nextKind] || 'Jornada encerrada' : 'Indisponível';
    button.disabled = !data.ready || !nextKind || !!targetUid;
+   get('my-point-justify').hidden = !!targetUid;
+   get('my-point-justify-date').min = data.effectiveFrom;
+   get('my-point-justify-date').max = data.date;
    status.textContent = data.ready ? confirmation : 'O vínculo ainda não está pronto. Confira a data de início, o polo e a jornada.';
   } catch (error) { if (version === viewVersion) status.textContent = error.message; }
  }
@@ -367,6 +413,98 @@
   } catch (error) { confirmStatus.textContent = error.message; }
   finally { saving=false;gpsButton.disabled=false; }
  };
+ const justificationDialog = get('my-point-justify-dialog');
+ const absenceDate = get('my-point-justify-date');
+ const reasonField = get('my-point-justify-reason');
+ const fileField = get('my-point-justify-file');
+ const sendJustification = get('my-point-justify-send');
+ const justificationStatus = get('my-point-justify-status');
+ let justificationVersion = 0;
+ let justificationDraft;
+ let sendingJustification = false;
+
+ const readPdf = file => new Promise((resolve,reject)=>{
+  const reader = new FileReader();
+  reader.onload = () => resolve(String(reader.result).split(',')[1]);
+  reader.onerror = () => reject(Error('Não foi possível ler o PDF. Selecione o arquivo novamente.'));
+  reader.readAsDataURL(file);
+ });
+
+ function renderJustifications(list,items,actions) {
+  list.replaceChildren();
+  if(!items.length){
+   const empty = document.createElement('li');
+   empty.textContent = 'Nenhuma justificativa neste mês.';
+   list.append(empty);
+  }
+  for(const item of items){
+   const row = document.createElement('li');
+   row.className = 'se7-point-day';
+   const title = document.createElement('strong');
+   title.textContent = displayDay(item.date)+' · '+justificationLabels[item.state];
+   const reason = document.createElement('p');
+   reason.textContent = item.reason;
+   reason.className = 'break-words';
+   row.append(title,reason);
+   if(actions)row.append(actions(item));
+   list.append(row);
+  }
+ }
+
+ async function refreshOwnJustifications() {
+  const version = ++justificationVersion;
+  const list = get('my-point-justify-list');
+  list.replaceChildren();
+  if(!absenceDate.validity.valid)return;
+  try{
+   const {justifications} = await justificationAction('list',{month:absenceDate.value.slice(0,7)});
+   if(version===justificationVersion && justificationDialog.open)renderJustifications(list,justifications);
+  }catch(error){
+   if(version===justificationVersion && justificationDialog.open)justificationStatus.textContent = error.message;
+  }
+ }
+
+ get('my-point-justify').onclick = () => {
+  if(previewUid)return;
+  absenceDate.value = absenceDate.max;
+  reasonField.value = fileField.value = '';
+  justificationDraft = null;
+  justificationStatus.textContent = '';
+  justificationDialog.showModal();
+  void refreshOwnJustifications();
+ };
+ absenceDate.onchange = () => void refreshOwnJustifications();
+ justificationDialog.addEventListener('cancel',event=>{if(sendingJustification)event.preventDefault();});
+ get('my-point-justify-form').onsubmit = async event => {
+  event.preventDefault();
+  if(sendingJustification || previewUid || sendJustification.disabled)return;
+  const file = fileField.files[0];
+  const date = absenceDate.value;
+  const reason = reasonField.value.trim();
+  if(!reason || !file || file.size>2*1024*1024){
+   justificationStatus.textContent = 'Preencha o motivo e escolha um PDF de até 2 MB.';
+   return;
+  }
+  if(!justificationDraft || justificationDraft.file!==file || justificationDraft.date!==date || justificationDraft.reason!==reason)
+   justificationDraft = {file,date,reason,requestId:crypto.randomUUID()};
+  const fields = [absenceDate,reasonField,fileField,sendJustification,get('my-point-justify-close')];
+  sendingJustification = true;
+  fields.forEach(field=>{field.disabled=true;});
+  justificationStatus.textContent = 'Enviando justificativa…';
+  try{
+   await justificationAction('save',{date,reason,requestId:justificationDraft.requestId,file:{base64:await readPdf(file)}});
+   reasonField.value = fileField.value = '';
+   justificationDraft = null;
+   justificationStatus.textContent = 'Justificativa enviada para análise.';
+   await refreshOwnJustifications();
+  }catch(error){
+   justificationStatus.textContent = error.message;
+  }finally{
+   sendingJustification = false;
+   fields.forEach(field=>{field.disabled=false;});
+  }
+ };
+
  const manager = get('employee-point-history-dialog');
  const historyMonth = get('employee-point-history-month');
  get('employee-point-history-close').onclick = () => manager.close();
@@ -385,9 +523,12 @@
   const status = get('employee-point-history-status');
   const list = get('employee-point-history-list');
   const pdf = get('employee-point-history-pdf');
+  const share = get('employee-point-history-share');
+  const justificationSection = get('employee-point-justifications');
   const isCurrent = () => version === historyVersion && manager.open;
-  pdf.disabled = true;
-  pdf.onclick = null;
+  pdf.disabled = share.disabled = true;
+  pdf.onclick = share.onclick = null;
+  justificationSection.hidden = true;
   historyMonth.disabled = false;
   list.replaceChildren();
   if (!historyMonth.checkValidity()) {
@@ -399,20 +540,64 @@
    const data = await SE7.api('employee-point-history',{employeeId,month});
    if (!isCurrent()) return;
    if (data.marks.length) render(list,data.marks,true);
-   status.textContent = data.marks.length ? '' : 'Nenhuma marcação registrada nesta competência.';
-   pdf.disabled = !data.marks.length;
-   pdf.onclick = async () => {
-    pdf.disabled = historyMonth.disabled = true;
+   const normalStatus = data.marks.length ? '' : 'Nenhuma marcação registrada nesta competência.';
+   status.textContent = normalStatus;
+   pdf.disabled = share.disabled = false;
+   const download = async forSharing => {
+    pdf.disabled = share.disabled = historyMonth.disabled = true;
     status.textContent = 'Gerando PDF…';
     try {
-     await downloadHistory(data,name,isCurrent);
-     if (isCurrent()) status.textContent = '';
+     await downloadHistory(data,name,isCurrent,forSharing);
+     if (isCurrent()) status.textContent = normalStatus;
     } catch (error) {
      if (isCurrent()) status.textContent = error.message;
     } finally {
-     if (isCurrent()) pdf.disabled = historyMonth.disabled = false;
+     if (isCurrent()) pdf.disabled = share.disabled = historyMonth.disabled = false;
     }
    };
+   pdf.onclick = () => void download(false);
+   share.onclick = () => void download(true);
+   justificationSection.hidden = false;
+   renderJustifications(get('employee-point-justification-list'),data.justifications||[],item=>{
+    const group = document.createElement('div');
+    group.className = 'flex flex-wrap gap-2';
+    const addAction = (label,onClick) => {
+     const control = document.createElement('button');
+     control.type = 'button';
+     control.className = 'se7-polo-button';
+     control.textContent = label;
+     control.onclick = async () => {
+      if(!isCurrent())return;
+      for(const action of group.children)action.disabled = true;
+      try{await onClick();}
+      catch(error){if(isCurrent())status.textContent = error.message;}
+      finally{for(const action of group.children)action.disabled = false;}
+     };
+     group.append(control);
+    };
+    const payload = {employeeId,date:item.date,requestId:item.requestId};
+    addAction('Baixar comprovante',async()=>{
+     const {base64} = await justificationAction('file',payload);
+     if(isCurrent()){
+      const bytes = Uint8Array.from(atob(base64),character=>character.charCodeAt(0));
+      saveFile(new Blob([bytes],{type:'application/pdf'}),'comprovante-ponto-'+item.date+'.pdf');
+     }
+    });
+    if(item.state==='pending'){
+     const decide = async decision => {
+      pdf.disabled = share.disabled = true;
+      try{
+       await justificationAction('decide',{...payload,decision});
+       if(isCurrent())await loadHistory(employeeId,name);
+      }finally{
+       if(isCurrent())pdf.disabled = share.disabled = false;
+      }
+     };
+     addAction('Aceitar',()=>decide('approved'));
+     addAction('Recusar',()=>decide('rejected'));
+    }
+    return group;
+   });
   } catch (error) {
    if (isCurrent()) status.textContent = error.message;
   }

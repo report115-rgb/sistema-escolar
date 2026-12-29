@@ -1375,12 +1375,29 @@ atualizarSituacaoDiplomaEJA();
         </div>
         <p id="my-point-preview" class="se7-my-point-preview" hidden><i class="fa-solid fa-eye" aria-hidden="true"></i> Prévia do Master · somente consulta</p>
         <button type="button" id="my-point-open" class="se7-primary-button" disabled><i class="fa-solid fa-clock" aria-hidden="true"></i> Registrar ponto</button>
+        <button type="button" id="my-point-justify" class="se7-polo-button" hidden>Justificar falta</button>
         <p id="my-point-status" role="status"></p>
     </div>
     <div class="se7-point-card se7-my-point-card">
         <h4>Minhas marcações</h4>
         <ul id="my-point-history" class="se7-point-times se7-point-marks"></ul>
     </div>
+    <dialog id="my-point-justify-dialog" class="se7-exam-dialog se7-collaborator-dialog space-y-4" aria-labelledby="my-point-justify-title">
+        <div class="se7-point-toolbar">
+            <h3 id="my-point-justify-title">Justificar falta</h3>
+            <form method="dialog"><button type="submit" id="my-point-justify-close">Fechar</button></form>
+        </div>
+        <form id="my-point-justify-form" class="space-y-3">
+            <label class="block">Data da ausência<input type="date" class="se7-polo-select" id="my-point-justify-date" required></label>
+            <label class="block">Motivo da ausência<textarea id="my-point-justify-reason" class="se7-polo-select" maxlength="300" rows="3" placeholder="Exemplo: atendimento de saúde ou comparecimento a juízo" required></textarea></label>
+            <label class="block">Comprovante em PDF<input type="file" class="se7-polo-select" id="my-point-justify-file" accept=".pdf,application/pdf" aria-describedby="my-point-justify-help" required></label>
+            <p id="my-point-justify-help" class="text-sm">PDF de até 2 MB. Em caso de saúde, descreva o motivo sem informar diagnóstico ou CID.</p>
+            <button type="submit" class="se7-primary-button" id="my-point-justify-send">Enviar para análise</button>
+        </form>
+        <p id="my-point-justify-status" role="status"></p>
+        <h4 class="font-semibold">Justificativas do mês selecionado</h4>
+        <ul id="my-point-justify-list" class="se7-point-times se7-point-marks"></ul>
+    </dialog>
     <dialog id="my-point-dialog" class="se7-exam-dialog se7-collaborator-dialog" aria-labelledby="my-point-confirm-title">
         <form id="my-point-form" class="space-y-3">
             <h3 id="my-point-confirm-title" class="font-bold">Registrar ponto</h3>
@@ -1477,13 +1494,17 @@ atualizarSituacaoDiplomaEJA();
         </form>
     </dialog>
     <dialog id="employee-point-history-dialog" class="se7-exam-dialog se7-collaborator-dialog" aria-labelledby="employee-point-history-title">
-        <div class="se7-point-toolbar"><h3 id="employee-point-history-title">Marcações</h3><div class="flex flex-wrap gap-2"><button type="button" id="employee-point-history-pdf" class="se7-primary-button" disabled>Baixar PDF</button><button type="button" id="employee-point-history-close">Fechar</button></div></div>
+        <div class="se7-point-toolbar"><h3 id="employee-point-history-title">Marcações</h3><div class="flex flex-wrap gap-2"><button type="button" id="employee-point-history-pdf" class="se7-primary-button" disabled>PDF completo</button><button type="button" id="employee-point-history-share" class="se7-polo-button" disabled>PDF para compartilhar</button><button type="button" id="employee-point-history-close">Fechar</button></div></div>
         <label class="flex flex-wrap items-center gap-2 my-3 text-sm font-semibold">
             Competência
             <input type="month" id="employee-point-history-month" class="rounded-lg border border-slate-400/40 px-3 py-2 bg-transparent" required>
         </label>
         <p id="employee-point-history-status" role="status"></p>
         <ul id="employee-point-history-list" class="se7-point-times se7-point-marks"></ul>
+        <section id="employee-point-justifications" class="space-y-2 mt-4" hidden>
+            <h4 class="font-semibold">Justificativas do mês</h4>
+            <ul id="employee-point-justification-list" class="se7-point-times se7-point-marks"></ul>
+        </section>
     </dialog>
 </section>
 
@@ -7409,7 +7430,7 @@ function escutarRegistrosPontoManual() {
 <script src="/assets/se7-account-menu.js?v=cadastro-compacto-1"></script>
 <script src="/assets/se7-ambient.js?v=rolagem-mobile"></script>
 <script src="/assets/se7-payroll-receipt.js"></script>
-<link rel="stylesheet" href="/assets/se7-annual-statements.css?v=matriz-finance-1"><script src="/assets/se7-annual-statements.js?v=matriz-finance-1"></script><link rel="stylesheet" href="/assets/se7-workforce-sheet.css?v=1"><script type="module" src="/assets/se7-workforce.js?v=linked-teacher-1"></script><link rel="stylesheet" href="/assets/leaflet/leaflet.css"><script defer src="/assets/leaflet/leaflet.js"></script><script defer src="/assets/se7-employee-point.js?v=meu-ponto-visual"></script><script defer src="/assets/se7-my-point.js?v=detalhes-ponto-pdf"></script>
+<link rel="stylesheet" href="/assets/se7-annual-statements.css?v=matriz-finance-1"><script src="/assets/se7-annual-statements.js?v=matriz-finance-1"></script><link rel="stylesheet" href="/assets/se7-workforce-sheet.css?v=1"><script type="module" src="/assets/se7-workforce.js?v=linked-teacher-1"></script><link rel="stylesheet" href="/assets/leaflet/leaflet.css"><script defer src="/assets/leaflet/leaflet.js"></script><script defer src="/assets/se7-employee-point.js?v=meu-ponto-visual"></script><script defer src="/assets/se7-my-point.js?v=justificativas-e-conferencia"></script>
 <link rel="stylesheet" href="/assets/se7-internships.css?v=institucional-20261019"><script src="/assets/se7-internship-pdf.js?v=inscricoes-organizadas-20261022"></script><script src="/assets/se7-preceptor-contract-pdf.js?v=institucional-20261019"></script><script src="/assets/se7-internships.js?v=estagio-1"></script>
 <script src="/assets/se7-eja-modular-editor.js?v=gabarito-2"></script>
 <script src="/assets/se7-eja-modular-materials.js?v=1"></script>

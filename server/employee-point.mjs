@@ -1,5 +1,6 @@
 import {createHash, randomUUID} from 'node:crypto';
 import {normalizeWeeklySchedule} from '../assets/se7-work-schedule-policy.js';
+import {isPointJustification,listPointJustifications,pointJustification} from './employee-point-justification.mjs';
 
 const fail = (status, message) => { throw Object.assign(new Error(message), {status}); };
 const validId = id => typeof id === 'string' && /^[\w-]{1,128}$/.test(id);
@@ -58,19 +59,24 @@ function collaboratorDetails(row) {
  };
 }
 
-function scheduledWorkload(month, schedule, exceptions, effectiveFrom) {
+function scheduledWorkload(month, schedule, exceptions, effectiveFrom, today) {
  if (!schedule?.length) return null;
  const minutesAt = time => Number(time.slice(0,2))*60 + Number(time.slice(3));
  const duration = periods => periods.reduce((sum,{start,end})=>sum + minutesAt(end) - minutesAt(start),0);
  const weeklyMinutes = schedule.reduce((sum,{periods})=>sum + duration(periods),0);
  let monthlyMinutes = 0;
+ let accruedMinutes = 0;
+ const scheduledDays = [];
  for (const day=new Date(month+'-01T12:00:00Z'); day.toISOString().startsWith(month); day.setUTCDate(day.getUTCDate()+1)) {
   const date = day.toISOString().slice(0,10);
   if (date < effectiveFrom) continue;
   const {periods} = scheduleForDay(schedule,exceptions,date);
-  monthlyMinutes += duration(periods);
+  const minutes = duration(periods);
+  monthlyMinutes += minutes;
+  if (date <= today) accruedMinutes += minutes;
+  if (date < today && minutes) scheduledDays.push(date);
  }
- return {weeklyMinutes,monthlyMinutes};
+ return {weeklyMinutes,monthlyMinutes,accruedMinutes,scheduledDays};
 }
 
 async function saveSpecialSchedule(db, links, body, user) {
@@ -185,7 +191,9 @@ const staffRoles = ['secretaria', 'financeiro', 'professor'];
 export async function employeePunch(db, body, user) {
  const preview = body.action === 'employee-point-preview';
  const monthlyHistory = body.action === 'employee-point-history';
- const managing = preview || monthlyHistory;
+ const justification = isPointJustification(body.action);
+ const managing = preview || monthlyHistory || (justification && (body.action.endsWith('-decide') ||
+  (body.action.endsWith('-file') && user.role === 'master')));
  if (managing && user.role !== 'master') fail(403, 'Consulta gerencial exclusiva do Master.');
  if (!managing && !staffRoles.includes(user.role)) fail(403, 'Registro pessoal exclusivo do perfil de funcionário.');
  let id = managing ? body.employeeId : user.profile?.teacherId;
@@ -205,7 +213,8 @@ export async function employeePunch(db, body, user) {
  const now = new Date();
  const date = localDate(now);
  const month = monthlyHistory ? body.month ?? date.slice(0,7) : null;
- if (monthlyHistory && (typeof month !== 'string' || !/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month) || month > date.slice(0,7)))
+ const validMonth = month => typeof month === 'string' && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month) && month <= date.slice(0,7);
+ if (monthlyHistory && !validMonth(month))
   fail(400, 'Selecione uma competência válida.');
 
  async function context(read, includeExceptions = false) {
@@ -224,6 +233,7 @@ export async function employeePunch(db, body, user) {
    periods:daySchedule.periods || []};
  }
 
+ if (justification) return pointJustification(db,punches,body,user,{context,today:date,validDate,validMonth,validRequestId});
  const checkRef = punches.collection('gpsChecks').doc('latest');
  if (body.action === 'employee-point-location-check') {
   if (!validRequestId(body.requestId)) fail(400, 'Reabra a janela de registro de ponto.');
@@ -291,12 +301,12 @@ export async function employeePunch(db, body, user) {
  const query = monthlyHistory
   ? entries.where('date','>=',month+'-01').where('date','<=',month+'-31').orderBy('date','desc')
   : entries.orderBy('at','desc').limit(80);
- const [{exceptions,schedule,...current}, history] = await Promise.all([
-  context(ref => ref.get(),monthlyHistory), query.get()
+ const [{exceptions,schedule,...current}, history, justifications] = await Promise.all([
+  context(ref => ref.get(),monthlyHistory), query.get(), monthlyHistory ? listPointJustifications(punches,month) : null
  ]);
  const marks=history.docs.map(doc=>doc.data());
  if (monthlyHistory) {
-  return {...current,month,workload:scheduledWorkload(month,schedule,exceptions,current.effectiveFrom),marks:marks.map(mark=>{
+  return {...current,month,justifications,workload:scheduledWorkload(month,schedule,exceptions,current.effectiveFrom,date),marks:marks.map(mark=>{
    const planned = scheduleForDay(schedule,exceptions,mark.date);
    const scheduleKind = mark.scheduleKind || planned.kind;
    return {...mark,scheduleKind,scheduledPeriods:mark.scheduledPeriods ?? (scheduleKind===planned.kind ? planned.periods : null)};
