@@ -4,23 +4,36 @@
     const dialog = document.getElementById('se7-technical-release');
     const app = document.getElementById('main-app');
     const welcome = document.getElementById('se7-welcome');
-    const release = dialog.dataset.release;
+    const title = document.getElementById('se7-technical-release-title');
+    const technicalList = document.getElementById('se7-technical-release-list');
+    const singleExamList = document.getElementById('se7-single-exam-release-list');
+    const technical = {
+        release: dialog.dataset.release,
+        readField: 'portalTechnicalReleaseRead',
+        title: title.textContent
+    };
+    const singleExam = {
+        release: dialog.dataset.singleExamRelease,
+        readField: 'portalSingleExamReleaseRead',
+        title: 'Novidades na EJA Prova Única'
+    };
     const dismissed = new Set();
     const inProgress = new Set();
     const checked = new Map();
-    let shownFor = '';
+    let shown = null;
 
-    const storageKey = id => 'se7-technical-release:' + release + ':' + id;
-    const student = () => {
-        if (!document.body.classList.contains('se7-technical-home') ||
-            window.SE7Preview?.active || window.SE7AdminPortal?.active ||
-            !alunoLogado?.id || alunoLogado.partnerId || alunoLogado.portalMustChangePassword) return null;
-        return alunoLogado;
-    };
+    function session() {
+        if (window.SE7Preview?.active || window.SE7AdminPortal?.active ||
+            !alunoLogado?.id || alunoLogado.portalMustChangePassword) return null;
+        const config = document.body.classList.contains('se7-single-exam-portal') ? singleExam :
+            document.body.classList.contains('se7-technical-home') && !alunoLogado.partnerId ? technical : null;
+        if (!config) return null;
+        return {config, key: 'se7-technical-release:' + config.release + ':' + alunoLogado.id};
+    }
 
-    function hasDismissed(id) {
-        if (dismissed.has(id)) return true;
-        try { return localStorage.getItem(storageKey(id)) === '1'; }
+    function hasDismissed(key) {
+        if (dismissed.has(key)) return true;
+        try { return localStorage.getItem(key) === '1'; }
         catch { return false; }
     }
 
@@ -29,53 +42,57 @@
             app.style.visibility !== 'hidden' && (!welcome || welcome.hidden);
     }
 
-    async function remember(id) {
-        if (inProgress.has(id) || student()?.id !== id) return;
-        inProgress.add(id);
+    async function remember({config, key}) {
+        if (inProgress.has(key) || session()?.key !== key) return;
+        inProgress.add(key);
         try {
-            const result = await SE7.api('student-technical-release', {release, operation: 'dismiss'});
-            if (result.dismissed && student()?.id === id) alunoLogado.portalTechnicalReleaseRead = release;
+            const result = await SE7.api('student-technical-release', {release: config.release, operation: 'dismiss'});
+            if (result.dismissed && session()?.key === key) alunoLogado[config.readField] = config.release;
         } catch (error) {
             console.warn('Não foi possível sincronizar a nota de atualização.', error.message);
         } finally {
-            inProgress.delete(id);
+            inProgress.delete(key);
         }
     }
 
     async function offer() {
-        const profile = student();
-        if (!profile || !portalReady() || dialog.open || profile.portalTechnicalReleaseRead === release) return;
-        const {id} = profile;
-        if (hasDismissed(id)) {
-            await remember(id);
+        const current = session();
+        if (!current || !portalReady() || dialog.open) return;
+        const {config, key} = current;
+        if (alunoLogado[config.readField] === config.release) return;
+        if (hasDismissed(key)) {
+            await remember(current);
             return;
         }
-        if (!checked.has(id)) {
-            if (inProgress.has(id)) return;
-            inProgress.add(id);
+        if (!checked.has(key)) {
+            if (inProgress.has(key)) return;
+            inProgress.add(key);
             try {
-                const result = await SE7.api('student-technical-release', {release, operation: 'status'});
-                checked.set(id, result.show === true);
-                if (result.dismissed && student()?.id === id) alunoLogado.portalTechnicalReleaseRead = release;
+                const result = await SE7.api('student-technical-release', {release: config.release, operation: 'status'});
+                checked.set(key, result.show === true);
+                if (result.dismissed && session()?.key === key) alunoLogado[config.readField] = config.release;
             } catch {
                 return;
             } finally {
-                inProgress.delete(id);
+                inProgress.delete(key);
             }
         }
-        if (!checked.get(id) || student()?.id !== id || !portalReady() || hasDismissed(id) ||
+        if (!checked.get(key) || session()?.key !== key || !portalReady() || hasDismissed(key) ||
             document.querySelector('dialog[open]') || document.getElementById('modal-carteirinha').style.display === 'flex') return;
-        shownFor = id;
+        title.textContent = config.title;
+        technicalList.hidden = config !== technical;
+        singleExamList.hidden = config !== singleExam;
+        shown = current;
         dialog.showModal();
     }
 
     function dismiss() {
-        const id = shownFor;
-        if (!dialog.open || !id) return;
-        dismissed.add(id);
-        try { localStorage.setItem(storageKey(id), '1'); } catch {}
+        if (!dialog.open || !shown) return;
+        const current = shown;
+        dismissed.add(current.key);
+        try { localStorage.setItem(current.key, '1'); } catch {}
         dialog.close();
-        void remember(id);
+        void remember(current);
     }
 
     function outside(event) {
@@ -97,7 +114,7 @@
     });
     document.getElementById('se7-technical-release-close').addEventListener('click', dismiss);
     dialog.addEventListener('close', () => {
-        shownFor = '';
+        shown = null;
         pressedOutside = false;
         document.dispatchEvent(new Event('se7:portal-ready'));
     });
