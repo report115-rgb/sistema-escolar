@@ -2355,13 +2355,22 @@ atualizarSituacaoDiplomaEJA();
         </form>
     </dialog>
 
+    <dialog id="student-save-error" class="se7-polo-dialog" aria-labelledby="student-save-error-title" aria-describedby="student-save-error-message">
+        <h2 id="student-save-error-title"></h2>
+        <p id="student-save-error-message" role="status"></p>
+        <form method="dialog" class="flex flex-wrap justify-end gap-2">
+            <button type="submit" class="se7-polo-button" value="back" autofocus>Voltar à edição</button>
+            <button type="submit" id="student-save-error-review" class="se7-polo-button" value="review" hidden>Abrir revisão financeira</button>
+        </form>
+    </dialog>
+
     <!-- MODAL DE NOVA MATRÍCULA / EDIÇÃO DE ALUNO -->
     <dialog id="new-student-modal" class="fixed inset-0 items-center justify-center p-4" aria-labelledby="modal-student-title">
         <div class="se7-modal-panel bg-white dark:bg-slate-800 rounded-2xl max-w-2xl w-full p-6 max-h-[90vh] overflow-y-auto border border-gray-200 dark:border-slate-700 relative shadow-2xl">
             <button type="button" class="absolute top-4 right-4 text-gray-400 hover:text-red-500 text-xl font-bold" onclick="closeNewStudentModal()">&times;</button>
             <h2 id="modal-student-title" class="text-xl font-bold text-gray-900 dark:text-white mb-4">Nova Matrícula</h2>
             <input type="hidden" id="edit-student-id" value="">
-            <div id="se7-eja-review-edit-entry" hidden class="mb-3 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-slate-800 p-3"><div class="text-sm font-semibold mb-2">Revisão financeira EJA</div><button type="button" onclick="se7AbrirRevisaoFinanceiraEja(document.getElementById('edit-student-id').value)" class="px-3 py-2 rounded-lg bg-amber-600 text-white text-sm font-semibold">Abrir revisão de cobranças</button><p class="text-xs mt-2 text-gray-600 dark:text-slate-300">Apenas consulta e registro de observações. Não gera nem cancela cobranças.</p></div>
+            <div id="se7-eja-review-edit-entry" hidden class="mb-3 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-slate-800 p-3"><div class="text-sm font-semibold mb-2">Revisão financeira EJA</div><button type="button" onclick="se7AbrirRevisaoFinanceiraEja(document.getElementById('edit-student-id').value)" class="px-3 py-2 rounded-lg bg-amber-600 text-white text-sm font-semibold">Abrir revisão de cobranças</button><p class="text-xs mt-2 text-gray-600 dark:text-slate-300">Confira o histórico, registre observações e conclua a revisão da mudança de modalidade.</p></div>
             
             <form id="formFichaMatricula" class="space-y-4">
                 <h4 class="font-bold text-xs text-blue-600 dark:text-blue-400 uppercase">1. Dados Cadastrais</h4>
@@ -5527,13 +5536,31 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
         await salvarCadastroAluno();
     } catch (erro) {
         console.error('Erro ao salvar aluno:', erro);
-        alert('Não foi possível salvar os dados do aluno: ' + erro.message);
+        mostrarErroAoSalvarAluno(erro);
     } finally {
         salvandoCadastroAluno = false;
         clearInterval(animacaoSalvar);
         if(botaoSalvar){botaoSalvar.disabled=false;botaoSalvar.removeAttribute('aria-busy');botaoSalvar.textContent=textoSalvar;}
     }
 }
+
+        function mostrarErroAoSalvarAluno(error) {
+            const dialog=document.getElementById('student-save-error');
+            const studentId=document.getElementById('edit-student-id').value;
+            const pending=error.code==='EJA_REVIEW_PENDING' ||
+                error.message==='Já existe revisão financeira pendente para este aluno.';
+            document.getElementById('student-save-error-title').textContent=pending
+                ? 'Revisão financeira pendente' : 'Cadastro ainda não concluído';
+            document.getElementById('student-save-error-message').textContent=pending
+                ? 'Conclua a revisão da troca anterior antes de mudar a modalidade novamente.'
+                : error.message;
+            document.getElementById('student-save-error-review').hidden=!pending||!studentId;
+            dialog.returnValue='';
+            dialog.addEventListener('close',()=>{
+                if(dialog.returnValue==='review'&&studentId)void se7AbrirRevisaoFinanceiraEja(studentId);
+            },{once:true});
+            dialog.showModal();
+        }
 
         async function gravarVinculoTurma(ref,data,editing){
             await db.runTransaction(async tx=>{
@@ -5636,7 +5663,7 @@ function carregarDatasCalendarioParaFrequencia(){const classId=document.getEleme
         const recalculateEntry=!studentData.legacyStudent&&!!enrollmentDate&&(dateChanged||beforeEnrollment.data().classId!==classId||previousCourseId!==courseId);
         if(recalculateEntry){const entry=await SE7.api('academic-entry-plan',{studentId:editId,...(dateChanged?{enrollmentDate}:{})});Object.assign(studentData,{enrollmentDate,academicEntry:entry});}
         if(!changeFinancialMode&&!studentData.legacyStudent&&!hadClass && studentData.classId){void SE7EnrollmentAuto.start(editId);}
-        const cadastroAindaEmPreparo=!beforeEnrollment.data()?.enrollmentRegisteredAt&&!beforeEnrollment.data()?.se7AuthUid;const escolhaRetomada=cadastroAindaEmPreparo?await window.SE7EjaAdmin?.newEnrollmentChoice(cursoObj):null;await SE7.api('prepare-student',{id:editId,...(cadastroAindaEmPreparo?{newEnrollment:true,...(escolhaRetomada?{ejaChoice:escolhaRetomada}:{}),...window.SE7Consultants.enrollmentPayload()}:{})});
+        const cadastroAindaEmPreparo=!changeFinancialMode&&!beforeEnrollment.data()?.enrollmentRegisteredAt&&!beforeEnrollment.data()?.se7AuthUid;const escolhaRetomada=cadastroAindaEmPreparo?await window.SE7EjaAdmin?.newEnrollmentChoice(cursoObj):null;await SE7.api('prepare-student',{id:editId,...(cadastroAindaEmPreparo?{newEnrollment:true,...(escolhaRetomada?{ejaChoice:escolhaRetomada}:{}),...window.SE7Consultants.enrollmentPayload()}:{})});
         if(!studentData.legacyStudent&&(cadastroAindaEmPreparo||!hadClass&&studentData.classId))await SE7Email.notify('email-enrollment',{studentId:editId});if(!changeFinancialMode&&!studentData.legacyStudent&&cadastroAindaEmPreparo){if(escolhaRetomada)void SE7EjaAdmin.process(editId,1).catch(()=>{});else void SE7EnrollmentAuto.start(editId);}
         await SE7.api('whatsapp-consent',{id:editId,optIn:document.getElementById('whatsapp-opt-in-aluno').checked});
         const alunoLocal = students.find(a => a.id === editId);
@@ -7481,14 +7508,133 @@ function escutarRegistrosPontoManual() {
 <script src="/assets/se7-eja-modular-editor.js?v=gabarito-2"></script>
 <script src="/assets/se7-eja-modular-materials.js?v=1"></script>
 <script src="/assets/se7-eja-modular-management.js?v=1"></script>
-<dialog id="se7-eja-finance-review-modal" class="fixed inset-0 items-center justify-center p-4" aria-labelledby="se7-eja-finance-review-title"><div class="w-full max-w-xl max-h-[82dvh] flex flex-col overflow-hidden rounded-2xl bg-white dark:bg-slate-800 text-gray-800 dark:text-gray-100 shadow-2xl border border-gray-200 dark:border-slate-700"><header class="flex justify-between items-center p-5 border-b border-gray-200 dark:border-slate-700"><div><h2 id="se7-eja-finance-review-title" class="font-bold text-lg">Revisão financeira — mudança EJA</h2><p class="text-xs text-gray-500 dark:text-slate-400">Conferência administrativa antes de autorizar novas cobranças</p></div><button type="button" onclick="se7FecharRevisaoFinanceiraEja()" aria-label="Fechar" class="px-3 py-2 rounded-lg bg-gray-100 dark:bg-slate-700">✕</button></header><div class="p-4 space-y-3 overflow-y-auto min-h-0"><div id="se7-eja-finance-review-summary" class="text-sm rounded-lg p-3 bg-blue-50 dark:bg-slate-900">Carregando…</div><div class="rounded-lg border border-amber-300 dark:border-amber-700 p-3 text-sm">Atenção: esta janela não cancela cobranças no Asaas e não autoriza novos pagamentos. Confira também o painel do Asaas antes de qualquer decisão.</div><div><h3 class="font-bold text-sm mb-2">Cobranças localizadas no sistema</h3><div id="se7-eja-finance-review-invoices" class="space-y-2 text-sm"></div></div><label class="block text-sm font-semibold">Observações da análise<textarea id="se7-eja-finance-review-note" maxlength="2000" rows="3" class="mt-2 w-full rounded-lg border border-gray-300 dark:border-slate-600 p-3 dark:bg-slate-900" placeholder="Registre o que deverá ser conferido, mantido ou cancelado após validação no Asaas."></textarea></label><div class="sticky bottom-0 bg-white dark:bg-slate-800 pt-3 flex justify-end gap-2"><button type="button" onclick="se7FecharRevisaoFinanceiraEja()" class="px-4 py-2 rounded-lg border border-gray-300 dark:border-slate-600">Fechar</button><button type="button" onclick="se7SalvarNotaRevisaoFinanceiraEja()" class="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold">Salvar observações</button></div></div></div></dialog>
+<dialog id="se7-eja-finance-review-modal" class="fixed inset-0 items-center justify-center p-4" aria-labelledby="se7-eja-finance-review-title">
+    <div class="w-full max-w-xl max-h-[88dvh] flex flex-col overflow-hidden rounded-2xl bg-white dark:bg-slate-800 text-gray-800 dark:text-gray-100 shadow-2xl border border-gray-200 dark:border-slate-700">
+        <header class="flex justify-between items-center gap-3 p-4 border-b border-gray-200 dark:border-slate-700">
+            <h2 id="se7-eja-finance-review-title" class="font-bold text-lg">Revisão financeira da EJA</h2>
+            <form method="dialog"><button type="submit" class="se7-polo-button">Fechar</button></form>
+        </header>
+        <div class="p-4 space-y-4 overflow-y-auto min-h-0">
+            <div id="se7-eja-finance-review-summary" class="text-sm rounded-lg p-3 bg-blue-50 dark:bg-slate-900"></div>
+            <section aria-labelledby="se7-eja-review-invoices-title">
+                <h3 id="se7-eja-review-invoices-title" class="font-bold text-sm mb-2">Cobranças e pagamentos registrados</h3>
+                <div id="se7-eja-finance-review-invoices" class="space-y-2 text-sm"></div>
+            </section>
+            <label class="block text-sm font-semibold">Observações da revisão
+                <textarea id="se7-eja-finance-review-note" maxlength="2000" rows="3" class="mt-2 w-full rounded-lg border border-gray-300 dark:border-slate-600 p-3 dark:bg-slate-900" placeholder="Ex.: Pagamento manual já registrado. Preservar o histórico."></textarea>
+            </label>
+            <div id="se7-eja-finance-review-actions" class="rounded-lg border border-gray-300 dark:border-slate-600 p-3 space-y-2" hidden>
+                <h3 class="font-bold text-sm">Preservar pagamentos registrados</h3>
+                <p class="text-sm">Ao concluir, o histórico financeiro será preservado e a emissão de novos boletos ficará bloqueada.</p>
+                <div class="grid gap-2 sm:grid-cols-2">
+                    <button type="button" id="se7-eja-review-note-button" class="se7-polo-button min-h-[44px]">Salvar observações</button>
+                    <button type="button" id="se7-eja-review-finish-button" class="se7-polo-button min-h-[44px] font-bold">Concluir sem novos boletos</button>
+                </div>
+            </div>
+            <p id="se7-eja-finance-review-status" class="text-sm" role="status"></p>
+        </div>
+    </div>
+</dialog>
 <script>
-let se7RevisaoFinanceiraAlunoId='';
-async function se7AtualizarEntradaRevisaoFinanceiraEja(studentId){const el=document.getElementById('se7-eja-review-edit-entry');el.hidden=true;try{const r=await SE7.api('eja-financial-transition-review',{studentId});if(document.getElementById('edit-student-id').value===studentId&&r.transition?.status==='awaiting_review')el.hidden=false;}catch(e){if(e?.status!==404)console.warn('Revisão EJA indisponível',e?.message||e);}}
+const se7EjaReview = (() => {
+    const node=id=>document.getElementById('se7-eja-finance-review-'+id);
+    const modal=node('modal'),summary=node('summary'),items=node('invoices'),note=node('note'),status=node('status'),actions=node('actions');
+    const noteButton=document.getElementById('se7-eja-review-note-button');
+    const finishButton=document.getElementById('se7-eja-review-finish-button');
+    const closeButton=modal.querySelector('button[type=submit]');
+    const money=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
+    let version=0, current=null, busy=false;
 
-function se7FecharRevisaoFinanceiraEja(){document.getElementById('se7-eja-finance-review-modal').close();}
-async function se7AbrirRevisaoFinanceiraEja(studentId){se7RevisaoFinanceiraAlunoId=studentId;const m=document.getElementById('se7-eja-finance-review-modal');if(!m.open)m.showModal();const summary=document.getElementById('se7-eja-finance-review-summary'),items=document.getElementById('se7-eja-finance-review-invoices');summary.textContent='Consultando dados financeiros…';items.replaceChildren();try{const result=await SE7.api('eja-financial-transition-review',{studentId});const t=result.transition;const courseName=id=>{const c=(typeof courses==='undefined'?[]:courses).find(x=>String(x.id)===String(id));return c?se7EjaCourseLabel(c):'Curso não localizado no cadastro';};summary.replaceChildren();const name=document.createElement('p');name.className='font-bold mb-3';name.textContent='Aluno: '+(result.student?.fullname||'Não identificado');summary.append(name);const grid=document.createElement('div');grid.className='grid grid-cols-1 sm:grid-cols-2 gap-2';for(const [title,id] of [['Curso anterior',t.fromCourseId],['Novo curso',t.toCourseId]]){const card=document.createElement('div');card.className='p-3 rounded-lg border border-blue-200 dark:border-slate-700';const label=document.createElement('p');label.className='text-xs opacity-70';label.textContent=title;const value=document.createElement('p');value.className='font-semibold break-words';value.textContent=courseName(id);card.append(label,value);grid.append(card);}summary.append(grid);const status=document.createElement('p');status.className='mt-3 text-xs font-semibold';status.textContent='Situação: aguardando revisão financeira';summary.append(status);document.getElementById('se7-eja-finance-review-note').value=t.reviewNote||'';if(!result.invoices.length){items.textContent='Nenhuma cobrança localizada neste registro. Verifique diretamente no Asaas: esta consulta não comprova ausência de cobranças.';}else for(const inv of result.invoices){const el=document.createElement('div');el.className='p-3 rounded-lg border border-gray-200 dark:border-slate-700';el.textContent=[inv.description||'Cobrança',inv.status,inv.dueDate,inv.amount!=null?'R$ '+Number(inv.amount).toLocaleString('pt-BR',{minimumFractionDigits:2}):'',inv.asaasId?'Asaas: '+inv.asaasId:''].filter(Boolean).join(' | ');items.append(el);}}catch(e){summary.textContent='Não foi possível carregar a revisão: '+e.message;}}
-async function se7SalvarNotaRevisaoFinanceiraEja(){try{await SE7.api('eja-financial-transition-note',{studentId:se7RevisaoFinanceiraAlunoId,note:document.getElementById('se7-eja-finance-review-note').value});alert('Observações salvas. Cobranças continuam bloqueadas até regularização.');}catch(e){alert(e.message);}}
+    const line=(text,className='')=>{
+        const el=document.createElement('p');el.textContent=text;el.className=className;return el;
+    };
+
+    function render(result) {
+        const {transition,student,invoices,partial}=result;
+        const label=id=>{
+            const course=courses.find(item=>item.id===id);
+            return course?se7EjaCourseLabel(course):'Curso indisponível no cadastro';
+        };
+        const pending=transition.status==='awaiting_review';
+        summary.replaceChildren(
+            line(student.fullname||'Aluno','font-bold'),
+            line('De '+label(transition.fromCourseId),'mt-2'),
+            line('Para '+label(transition.toCourseId)),
+            line(pending?'Revisão pendente':transition.resolution==='preserve_payments'
+                ?'Revisão concluída sem novos boletos':'Revisão concluída','mt-2 font-semibold')
+        );
+        note.value=transition.reviewNote||'';
+        note.readOnly=!pending;
+        actions.hidden=!pending;
+        items.replaceChildren();
+        if(!invoices.length)items.append(line('Nenhum lançamento localizado no Matriz para esta matrícula.'));
+        for(const invoice of invoices){
+            const row=document.createElement('div');row.className='p-3 rounded-lg border border-gray-200 dark:border-slate-700';
+            row.append(
+                line(invoice.description||'Lançamento financeiro','font-semibold'),
+                line([invoice.status,invoice.amount!==null?money.format(invoice.amount):'',invoice.source].filter(Boolean).join(' · '))
+            );
+            const dates=[
+                invoice.dueDate?'Vencimento '+SE7Finance.dateBR(invoice.dueDate):'',
+                invoice.paymentDate?'Pagamento '+SE7Finance.dateBR(invoice.paymentDate):'',
+                invoice.paymentMethod
+            ].filter(Boolean);
+            if(dates.length)row.append(line(dates.join(' · ')));
+            items.append(row);
+        }
+        if(partial)items.append(line('Limite de lançamentos atingido nesta consulta.'));
+    }
+
+    async function open(studentId){
+        const request=++version;
+        current=null; actions.hidden=true;note.value='';note.readOnly=true;items.replaceChildren();
+        summary.textContent='Consultando dados financeiros…';status.textContent='';
+        if(!modal.open)modal.showModal();
+        try{
+            const result=await SE7.api('eja-financial-transition-review',{studentId});
+            if(request!==version||!modal.open)return;
+            current={studentId,result};
+            render(result);
+        }catch(error){
+            if(request===version&&modal.open)summary.textContent='Não foi possível carregar a revisão. '+error.message;
+        }
+    }
+
+    async function save(decide){
+        if(busy||current?.result.transition.status!=='awaiting_review')return;
+        const review=current;
+        busy=true;noteButton.disabled=finishButton.disabled=closeButton.disabled=true;
+        status.textContent=decide?'Concluindo a revisão…':'Salvando observações…';
+        try{
+            const response=await SE7.api(decide?'eja-financial-transition-decide':'eja-financial-transition-note',{
+                studentId:review.studentId,expectedCreatedAt:review.result.transition.createdAt,
+                note:note.value,...(decide?{decision:'preserve_payments'}:{})
+            });
+            if(current!==review||!modal.open)return;
+            review.result.transition=response.transition;
+            render(review.result);
+            status.textContent=decide?'Revisão concluída. Histórico preservado e emissão bloqueada.':'Observações salvas.';
+        }catch(error){
+            if(current===review)status.textContent=error.message;
+        }finally{
+            busy=false;noteButton.disabled=finishButton.disabled=closeButton.disabled=false;
+        }
+    }
+
+    modal.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
+    noteButton.onclick=()=>save(false);
+    finishButton.onclick=()=>save(true);
+    return {open};
+})();
+function se7AbrirRevisaoFinanceiraEja(studentId){return se7EjaReview.open(studentId);}
+async function se7AtualizarEntradaRevisaoFinanceiraEja(studentId){
+    const entry=document.getElementById('se7-eja-review-edit-entry');
+    entry.hidden=true;
+    try{
+        const result=await SE7.api('eja-financial-transition-review',{studentId,summaryOnly:true});
+        if(document.getElementById('edit-student-id').value===studentId&&result.transition)entry.hidden=false;
+    }catch(error){if(error.httpStatus!==404)console.warn('Revisão EJA indisponível',error.message);}
+}
 </script>
 </body>
 </html>

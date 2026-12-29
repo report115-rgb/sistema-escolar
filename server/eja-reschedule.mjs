@@ -1,3 +1,4 @@
+import {assertTransitionBilling} from './eja-financial-transition.mjs';
 import {reservePartnerReschedule} from './eja-partner-asaas.mjs';
 import {readInbox,writeInbox} from './eja-inbox.mjs';
 import {addDays,localDate,windowFor} from './eja-policy.mjs';
@@ -33,7 +34,7 @@ export async function schedulingAction(db,b,u,sid,student){const cr=db.collectio
   result={scheduled:true,waived:true,date:b.date,previousArchived:a.exists};return;
  }
  if(b.action==='eja-reschedule-request'){
- if(u.role!=='aluno'||b.acceptFee!==true)fail(403,'O aluno deve confirmar a taxa de R$ 30,00.');if(!v.missed)fail(409,'A taxa só é necessária após perder a data sem iniciar a prova.');if(v.fee){result={term:v.fee.term};return;}if(s.partnerId&&process.env.SE7_PARTNER_BILLING_ENABLED!=='true')fail(503,'Emissão individual aguardando homologação.');const cycle=Math.max(0,...Object.keys(m.fees||{}).map(t=>Number(t.slice(1))||0))+1;if(cycle>9999)fail(409,'Solicite revisão do cadastro.');const term='r'+cycle,due=addDays(localDate(now),2),fee={amountCents:3000,dueDate:due,examKey:v.exam.date,state:'pending',requestedAt:now.toISOString(),...(s.partnerId?{partnerId:s.partnerId}:{})};tx.set(mr,{fees:{[term]:fee}},{merge:true});if(s.partnerId){
+ if(u.role!=='aluno'||b.acceptFee!==true)fail(403,'O aluno deve confirmar a taxa de R$ 30,00.');if(!v.missed)fail(409,'A taxa só é necessária após perder a data sem iniciar a prova.');if(v.fee){result={term:v.fee.term};return;}if(!s.partnerId)await assertTransitionBilling(db,sid,ref=>tx.get(ref));if(s.partnerId&&process.env.SE7_PARTNER_BILLING_ENABLED!=='true')fail(503,'Emissão individual aguardando homologação.');const cycle=Math.max(0,...Object.keys(m.fees||{}).map(t=>Number(t.slice(1))||0))+1;if(cycle>9999)fail(409,'Solicite revisão do cadastro.');const term='r'+cycle,due=addDays(localDate(now),2),fee={amountCents:3000,dueDate:due,examKey:v.exam.date,state:'pending',requestedAt:now.toISOString(),...(s.partnerId?{partnerId:s.partnerId}:{})};tx.set(mr,{fees:{[term]:fee}},{merge:true});if(s.partnerId){
   reservePartnerReschedule(tx,db,s.partnerId,sid,term,fee);
   result={term};return;
  }

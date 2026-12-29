@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {saveEjaEnrollment,reconcileSingleExamClass} from '../server/eja-enrollment.mjs';
+import {assertTransitionBilling,reviewEjaTransition} from '../server/eja-financial-transition.mjs';
 
 function database(seed) {
     const rows = new Map(Object.entries(seed));
@@ -8,7 +9,8 @@ function database(seed) {
     let queue = Promise.resolve();
     const snapshot = (path) => ({id:path.split('/').at(-1),exists:rows.has(path),data:()=>rows.get(path)});
     const query = (name, filters = []) => ({
-        doc: (id = 'new-' + ++sequence) => ({path:name+'/'+id,id}),
+        get: async () => query(name,filters).read(),
+        doc: (id = 'new-' + ++sequence) => ({path:name+'/'+id,id,get:async()=>snapshot(name+'/'+id)}),
         where: (key, _operator, value) => query(name, [...filters, [key,value]]),
         limit: () => query(name, filters),
         read() {
@@ -131,4 +133,40 @@ test('edição pessoal Master da Prova Única preserva polo histórico sem exigi
  const student=db.rows.get('students/aluno');
  assert.equal(student.poloId,'historico');assert.equal(student.poloName,'Polo anterior');assert.equal(student.classId,'online');
  assert.deepEqual(student.grades,{a:{final:10}});assert.equal(student.paymentState,'paid');
+});
+
+
+test('revisão mostra pagamento manual, preserva lançamentos e libera outra troca sem liberar emissão',async()=>{
+    const original={amount:'1.400,00',status:'PAGO',alunoId:'aluno',dataPagamento:'05/12/2026',formaPagamento:'Manual'};
+    const pending={studentId:'aluno',fromCourseId:'unica',toCourseId:'presencial',status:'awaiting_review',
+        billingAuthorized:false,createdAt:'2026-12-29T11:00:00.000Z',reviewNote:'Pagamento conferido'};
+    const db=database({...seed,
+        'classes/online':{courseId:'unica',code:'EJA-PU-001'},
+        'students/aluno':{courseId:'presencial',classId:'turma',fullname:'Estudante de teste',grades:{a:10}},
+        'financeLogs/manual':original,'financeLogs/alheia':{studentId:'outro',status:'PAGO'},
+        'se7EjaFinancialTransitions/aluno':pending
+    });
+    const review={action:'eja-financial-transition-review',studentId:'aluno'};
+    const decision={action:'eja-financial-transition-decide',studentId:'aluno',decision:'preserve_payments',expectedCreatedAt:pending.createdAt};
+    const payload={...newStudent('52998224725'),studentId:'aluno',previousCourseId:'presencial',transfer:true};
+    Object.assign(payload.student,{courseId:'unica',poloId:''});
+
+    await assert.rejects(saveEjaEnrollment(db,payload,master),{status:409,safeCode:'EJA_REVIEW_PENDING'});
+    const data=await reviewEjaTransition(db,review,master);
+    assert.deepEqual(data.invoices.map(({id,amount,status,source})=>({id,amount,status,source})),
+        [{id:'manual',amount:1400,status:'PAGO',source:'Matriz'}]);
+    await assert.rejects(reviewEjaTransition(db,decision,{role:'financeiro'}),{status:403});
+    await assert.rejects(reviewEjaTransition(db,{...decision,expectedCreatedAt:'2026-01-01'},master),{status:409});
+    const closed=await reviewEjaTransition(db,decision,master);
+    assert.equal(closed.transition.status,'reviewed');
+    assert.equal(closed.transition.reviewNote,pending.reviewNote);
+    assert.equal(closed.transition.billingAuthorized,false);
+    assert.deepEqual(await reviewEjaTransition(db,decision,master),closed);
+    await assert.rejects(assertTransitionBilling(db,'aluno'),{status:409});
+    assert.deepEqual(db.rows.get('financeLogs/manual'),original);
+    assert.deepEqual(db.rows.get('students/aluno').grades,{a:10});
+    assert.equal([...db.rows.keys()].filter(key=>key.startsWith('financeLogs/')).length,2);
+    await saveEjaEnrollment(db,payload,master);
+    assert.equal(db.rows.get('students/aluno').courseId,'unica');
+    await assert.rejects(assertTransitionBilling(db,'aluno'),{status:409});
 });

@@ -83,7 +83,7 @@ export async function saveEjaEnrollment(db, body, user) {
         const priorTransition = transfer ? (await tx.get(transitionRef)).data() : null;
         if (priorTransition?.status === 'awaiting_review' &&
             (priorTransition.fromCourseId !== old.courseId || priorTransition.toCourseId !== courseId)) {
-            fail(409, 'Já existe revisão financeira pendente para este aluno.');
+            throw Object.assign(new Error('Já existe revisão financeira pendente para este aluno.'), {status:409,safeCode:'EJA_REVIEW_PENDING'});
         }
 
         if (!editing) {

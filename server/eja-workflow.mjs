@@ -1,3 +1,4 @@
+import {transitionBillingMessage,transitionRef} from './eja-financial-transition.mjs';
 import {partnerStudentCharge,partnerReschedulePaymentUrl} from './eja-partner-asaas.mjs';
 import {scheduleView,schedulingAction} from './eja-reschedule.mjs';
 import {readInbox,writeInbox} from './eja-inbox.mjs';
@@ -20,10 +21,12 @@ export {initialize};
 export async function finishAttempt(db,sid,patch={},now=new Date(),force=false){
  const ar=db.collection('se7EjaAttempts').doc(sid),cr=db.collection('se7EjaContracts').doc(sid);let result;
  await db.runTransaction(async tx=>{const [a,c,s]=await Promise.all([tx.get(ar),tx.get(cr),tx.get(db.collection('students').doc(sid))]);if(!a.exists)fail(409,'A prova ainda não foi iniciada.');const inboxes=await readInbox(tx,db,s.data()?.poloId);const attempt=a.data();if(attempt.state==='finished'){result=publicAttempt(attempt);return;}if(now<new Date(attempt.startAt))fail(409,'A prova ainda não está disponível.');
+ const contract=c.data(),secondDue=contract?.secondCents&&!contract.secondTriggeredAt;
+ const billingBlocked=secondDue&&transitionBillingMessage((await tx.get(transitionRef(db,sid))).data());
  const expired=now>=new Date(attempt.deadlineAt),answers=expired?attempt.answers:{...attempt.answers,...validAnswers(patch,attempt.questions)};if(force&&!expired)fail(409,'O prazo ainda não terminou.');
  const finishedAt=expired?new Date(attempt.deadlineAt).toISOString():now.toISOString(),graded=score(attempt.questions,answers),final={...attempt,answers,state:'finished',finishedAt,finishReason:expired?'timeout':'submitted',...graded};result=publicAttempt(final);
  tx.set(ar,final);tx.delete(db.collection('se7EjaOpenAttempts').doc(sid));tx.set(db.collection('students').doc(sid),{ejaResult:{grade:graded.grade,approved:graded.approved,correct:graded.correct,total:graded.total,disciplinas:graded.disciplinas,zeradas:graded.zeradas,finishedAt},controleEJA:{provaAtiva:false}},{merge:true});
- if(c.exists)await queueSecond(tx,db,sid,c.data(),finishedAt);
+ if(secondDue&&!billingBlocked)await queueSecond(tx,db,sid,contract,finishedAt);
  const at=now.toISOString();writeInbox(tx,inboxes,{type:'exam_finished',studentId:sid,studentName:s.data()?.fullname||'',poloId:s.data()?.poloId||'',message:'Prova EJA concluída: '+(graded.approved?'aprovado':'reprovado')+' • nota '+graded.grade,at});tx.set(db.collection('se7EjaNotifications').doc('exam_finished_'+sid),{id:'exam_finished_'+sid,type:'exam_finished',studentId:sid,studentName:s.data()?.fullname||'',poloId:s.data()?.poloId||'',message:'Prova EJA concluída: '+(graded.approved?'aprovado':'reprovado')+' • nota '+graded.grade,at});
  });return result;
 }
