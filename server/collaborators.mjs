@@ -6,6 +6,13 @@ import {validId,validCPF} from './security.mjs';
 import {isProfessor,isSecretary,canonicalRole,networkRole,singlePoloRole,employeeRoles,accessRoles,canLinkTeachingProfile} from '../assets/se7-collaborator-policy.js';
 const fail=(s,m)=>{throw Object.assign(Error(m),{status:s});};
 const clean=(v,max,required=false)=>{if(typeof v!=='string'||v.trim().length>max||required&&!v.trim()||/[<>\x00-\x1f]/.test(v))fail(400,'Confira os dados do colaborador.');return v.trim();};
+function birthDate(value){
+ if(value==='')return '';
+ const day=typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(value+'T12:00:00Z') : null;
+ if(!day || !Number.isFinite(+day) || day.toISOString().slice(0,10)!==value || value>new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'}))
+  fail(400,'Confira a data de nascimento do colaborador.');
+ return value;
+}
 export async function saveCollaborator(db,b,u,{auth}={}){
  if(u.role!=='master')fail(403,'Cadastro de colaboradores exclusivo do Master.');const editing=!!b.id;if(!editing&&!/^[a-f0-9]{32}$/.test(b.requestId||''))fail(400,'Identificador de cadastro inválido.');const requestedLink=b.linkedCoordinatorId?validId(b.linkedCoordinatorId):'';
  if(editing&&requestedLink)fail(400,'O vínculo é definido ao criar o perfil docente.');
@@ -29,6 +36,10 @@ export async function saveCollaborator(db,b,u,{auth}={}){
  const matches=await db.collection('teachers').where('pin','==',pin).get();if(matches.docs.some(d=>d.id!==id))fail(409,'Esta matrícula de colaborador já está em uso. Feche e abra o cadastro para gerar outra.');
  let horarios=null;if(secretary){horarios=b.horarios;for(const k of ['entrada1','saida1','entrada2','saida2'])if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(horarios?.[k]||''))fail(400,'Informe os horários válidos da secretaria.');if(horarios.entrada1>=horarios.saida1||horarios.entrada2>=horarios.saida2||horarios.saida1>horarios.entrada2)fail(400,'Confira a ordem dos horários de entrada e saída.');horarios=Object.fromEntries(['entrada1','saida1','entrada2','saida2'].map(k=>[k,horarios[k]]));}
  const active=b.active!==false;const authChanges=[];let savedRecord;
+ if(!sourceRef){
+  if(Object.hasOwn(b,'birthDate'))personal.birthDate=birthDate(b.birthDate);
+  if(Object.hasOwn(b,'complement'))personal.complement=clean(b.complement,120);
+ }
  const employment={admissionDate:admissionDate(Object.hasOwn(b,'admissionDate')?b.admissionDate:old.data()?.admissionDate||''),...(Object.hasOwn(b,'weeklySchedule')?{weeklySchedule:normalizeWeeklySchedule(b.weeklySchedule)}:{})};
  const value={...personal,...employment,...(sourceRef?{linkedCoordinatorId:sourceId,linkRequestId:old.data()?.linkRequestId||b.requestId}:{}),active,...employmentPatch(old.data()||{},active),registrationIncomplete:false,fullname,cargo,roles,rolePolos,formation,council,courseId,pin,poloIds,poloId:poloIds[0]||'',scope:network?'network':'polos',horarios,updatedAt:new Date().toISOString(),updatedBy:u.uid};
  if(!sourceRef&&Object.hasOwn(b,'profilePhoto')){const p=b.profilePhoto;if(typeof p!=='string'||p.length>300000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p))fail(400,'Foto inválida.');const bytes=Buffer.from(p.split(',')[1],'base64');if(bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)fail(400,'Foto inválida.');value.profilePhoto=p;}

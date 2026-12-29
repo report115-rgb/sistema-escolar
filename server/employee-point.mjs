@@ -37,6 +37,27 @@ export function specialScheduleForDate(exceptions, date) {
  return (exceptions || []).find(period => period.from <= date && date <= period.to);
 }
 
+function scheduleForDay(schedule, exceptions, date) {
+ const exception = specialScheduleForDate(exceptions,date);
+ if (exception) return {kind:exception.kind,periods:exception.periods ?? []};
+ const weekday = new Date(date+'T12:00:00Z').getUTCDay();
+ return {kind:'regular',periods:schedule.length ? schedule.find(row=>row.day===weekday)?.periods || [] : null};
+}
+
+function collaboratorDetails(row) {
+ const field = key => typeof row[key] === 'string' ? row[key].trim() : '';
+ const birthDate = row.birthDate ?? row.dataNascimento ?? row.nascimento;
+ return {
+  role:field('cargo'),
+  cpf:field('cpf'),
+  rg:field('rg'),
+  birthDate:validDate(birthDate) ? birthDate : '',
+  street:field('street'),number:field('number'),complement:field('complement'),
+  neighborhood:field('neighborhood'),city:field('city'),state:field('state'),cep:field('cep'),
+  admissionDate:validDate(row.admissionDate) ? row.admissionDate : ''
+ };
+}
+
 function scheduledWorkload(month, schedule, exceptions, effectiveFrom) {
  if (!schedule?.length) return null;
  const minutesAt = time => Number(time.slice(0,2))*60 + Number(time.slice(3));
@@ -46,8 +67,7 @@ function scheduledWorkload(month, schedule, exceptions, effectiveFrom) {
  for (const day=new Date(month+'-01T12:00:00Z'); day.toISOString().startsWith(month); day.setUTCDate(day.getUTCDate()+1)) {
   const date = day.toISOString().slice(0,10);
   if (date < effectiveFrom) continue;
-  const exception = specialScheduleForDate(exceptions,date);
-  const periods = exception?.periods || schedule.find(row=>row.day===day.getUTCDay())?.periods || [];
+  const {periods} = scheduleForDay(schedule,exceptions,date);
   monthlyMinutes += duration(periods);
  }
  return {weeklyMinutes,monthlyMinutes};
@@ -196,19 +216,12 @@ export async function employeePunch(db, body, user) {
   const schedule = weeklySchedule(row);
   const ready = enrollment.effectiveFrom <= date && active(polo.data()) &&
    poloIds(row).includes(enrollment.poloId) && schedule.length > 0;
-  const weekday = new Date(date + 'T12:00:00Z').getUTCDay();
-  const exception=specialScheduleForDate(enrollment.exceptions,date);
-  const cpf = includeExceptions ? String(row.cpf || '').replace(/\D/g,'') : '';
-  const collaborator = includeExceptions ? {
-   role: typeof row.cargo === 'string' ? row.cargo : '',
-   maskedCpf: cpf.length === 11 ? '***.***.***-'+cpf.slice(-2) : '',
-   admissionDate: validDate(row.admissionDate) ? row.admissionDate : ''
-  } : null;
+  const daySchedule = scheduleForDay(schedule,enrollment.exceptions,date);
   return {ready, date, name:row.fullname || 'Colaborador', poloId:enrollment.poloId,
    poloName:polo.data()?.name || '', effectiveFrom:enrollment.effectiveFrom,
-   scheduleKind:exception?.kind || 'regular',
-   ...(includeExceptions ? {exceptions:enrollment.exceptions,schedule,collaborator} : {}),
-   periods:exception?.periods || schedule.find(day => day.day === weekday)?.periods || []};
+   scheduleKind:daySchedule.kind,
+   ...(includeExceptions ? {exceptions:enrollment.exceptions,schedule,collaborator:collaboratorDetails(row)} : {}),
+   periods:daySchedule.periods || []};
  }
 
  const checkRef = punches.collection('gpsChecks').doc('latest');
@@ -268,7 +281,7 @@ export async function employeePunch(db, body, user) {
    }
    if (location !== 'inside' && !gpsException) fail(403, pointLocationErrors[location]);
    const mark = {kind, at:now.toISOString(), date, employeeName:current.name, poloId:current.poloId, poloName:current.poloName, location, scheduleKind:current.scheduleKind,
-    ...(gpsException ? {gpsException:'repeat-imprecise-reading'} : {})};
+    scheduledPeriods:current.periods,...(gpsException ? {gpsException:'repeat-imprecise-reading'} : {})};
    if (gpsException) tx.delete(checkRef);
    tx.create(ref, mark);
    tx.set(punches, {last:mark});
@@ -283,10 +296,11 @@ export async function employeePunch(db, body, user) {
  ]);
  const marks=history.docs.map(doc=>doc.data());
  if (monthlyHistory) {
-  return {...current,month,workload:scheduledWorkload(month,schedule,exceptions,current.effectiveFrom),marks:marks.map(mark=>({
-   ...mark,
-   scheduleKind:mark.scheduleKind || specialScheduleForDate(exceptions,mark.date)?.kind || 'regular'
-  }))};
+  return {...current,month,workload:scheduledWorkload(month,schedule,exceptions,current.effectiveFrom),marks:marks.map(mark=>{
+   const planned = scheduleForDay(schedule,exceptions,mark.date);
+   const scheduleKind = mark.scheduleKind || planned.kind;
+   return {...mark,scheduleKind,scheduledPeriods:mark.scheduledPeriods ?? (scheduleKind===planned.kind ? planned.periods : null)};
+  })};
  }
  return {...current, marks, nextKind:nextPointKind(current.periods,marks.filter(mark=>mark.date===date))};
 }

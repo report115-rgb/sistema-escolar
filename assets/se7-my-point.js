@@ -91,20 +91,43 @@
 
  const workedTime = marks => formatWorkedTime(workedMinutes(marks));
 
- function writePointPanel(writer,title,fields) {
+ function plannedTime(marks) {
+  const schedules=new Set(marks.filter(mark=>Array.isArray(mark.scheduledPeriods)).map(({scheduledPeriods})=>
+   scheduledPeriods.map(({start,end})=>start+'–'+end).join(' / ') || 'Sem horário previsto'
+  ));
+  if(schedules.size>1)return 'Horário a conferir';
+  return schedules.values().next().value || 'Horário indisponível';
+ }
+
+ function personalFields(data,name) {
+  const {birthDate,cpf,rg,street,number,complement,neighborhood,city,state,cep}=data.collaborator||{};
+  const cpfDigits=String(cpf||'').replace(/\D/g,'');
+  const cepDigits=String(cep||'').replace(/\D/g,'');
+  const address=[street,number,complement,neighborhood,[city,state].filter(Boolean).join(' / ')].filter(Boolean).join(', ');
+  return [
+   ['Nome completo',data.name||name],
+   ['Data de nascimento',birthDate ? displayDate(birthDate) : 'Não informada'],
+   ['CPF',cpfDigits.length===11 ? cpfDigits.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/,'$1.$2.$3-$4') : 'Não informado'],
+   ['RG',rg],
+   ['Endereço',address],
+   ['CEP',cepDigits.length===8 ? cepDigits.replace(/^(\d{5})(\d{3})$/,'$1-$2') : cep]
+  ].filter(([,value])=>value);
+ }
+
+ function writePointPanel(writer,title,fields,followingSpace=0) {
   const {font,bold,blue,gray,ink,light}=writer;
   const columnWidth=523/2;
   const rows=[];
   for(let i=0;i<fields.length;i+=2){
    rows.push(fields.slice(i,i+2).map(([label,value])=>({label,lines:writer.wrap(value,bold,9.5,columnWidth-28)})));
   }
-  const rowHeight=row=>Math.max(...row.map(field=>field.lines.length))*12+16;
-  const height=32+rows.reduce((total,row)=>total+rowHeight(row),0);
-  writer.need(height+9);
+  const rowHeight=row=>Math.max(...row.map(field=>field.lines.length))*12+12;
+  const height=29+rows.reduce((total,row)=>total+rowHeight(row),0);
+  writer.need(height+9+followingSpace);
   const page=writer.page,top=writer.y;
   page.drawRectangle({x:36,y:top-height,width:523,height,color:light});
   page.drawText(title,{x:49,y:top-17,size:9,font:bold,color:blue});
-  let y=top-33;
+  let y=top-30;
   for(const row of rows){
    row.forEach(({label,lines},i)=>{
     const x=49+i*columnWidth;
@@ -113,7 +136,7 @@
    });
    y-=rowHeight(row);
   }
-  writer.y=top-height-12;
+  writer.y=top-height-9;
  }
 
  function writeLaborNotes(writer) {
@@ -146,38 +169,42 @@
   writer.heading('Histórico mensal de ponto');
   writer.line('Competência: '+competence,{strong:true});
   const collaborator=data.collaborator;
-  const identity=[
-   ['Nome completo',data.name||name],
+  writePointPanel(writer,'Dados pessoais',personalFields(data,name));
+  const employment=[
    ['Polo do vínculo',data.poloName],
    ['Cargo',collaborator?.role],
-   ['CPF',collaborator?.maskedCpf],
    ['Admissão',collaborator?.admissionDate?displayDate(collaborator.admissionDate):''],
    ['Início do vínculo no ponto',data.effectiveFrom?displayDate(data.effectiveFrom):'']
   ];
-  writePointPanel(writer,'Identificação do colaborador',identity.filter(([,value])=>value));
+  writePointPanel(writer,'Dados do vínculo',employment.filter(([,value])=>value));
   writer.line('Marcações por dia',{size:10,strong:true,color:writer.blue});
   const kinds=Object.keys(labels);
-  const headings=['Data','Entrada','Saída para intervalo','Retorno do intervalo','Saída','Carga horária','Jornada'];
+  const headings=['Data','Entrada','Saída para intervalo','Retorno do intervalo','Saída','Carga horária','Jornada / Horário previsto'];
   const days=groupMarks(data.marks).reverse().map(([day,marks])=>({day,marks,minutes:workedMinutes(marks)}));
   const values=days.map(({day,marks,minutes})=>[displayDay(day,true),
-   ...kinds.map(kind=>marks.filter(mark=>mark.kind===kind).map(mark=>clock.format(new Date(mark.at))).join(' / ')||'—'),formatWorkedTime(minutes),scheduleLabel(marks)
+   ...kinds.map(kind=>marks.filter(mark=>mark.kind===kind).map(mark=>clock.format(new Date(mark.at))).join(' / ')||'—'),formatWorkedTime(minutes),scheduleLabel(marks)+' · '+plannedTime(marks)
   ]);
-  writer.table(headings,values,[82,57,85,90,57,72,80]);
+  writer.table(headings,values,[79,54,78,78,54,68,112]);
+  writer.line('— = sem marcação registrada.',{size:8});
   const total=days.reduce((sum,{minutes})=>sum+(minutes??0),0);
   const pending=days.filter(({minutes})=>minutes===null).length;
-  const overview=[
-   ['Carga horária total trabalhada',formatWorkedTime(total)],
-   ['Dias com marcações',String(days.length)]
-  ];
-  if(data.workload)overview.push(
-   ['Escala regular cadastrada',formatWorkedTime(data.workload.weeklyMinutes)+' por semana'],
-   ['Horas previstas na competência',formatWorkedTime(data.workload.monthlyMinutes)]
-  );
-  writePointPanel(writer,'Resumo da competência',overview);
-  if(data.workload)writer.line('Previsão pela escala cadastrada, incluindo horários especiais e recessos. Feriados, abonos e compensações dependem de conferência.',{size:8});
+  const overview=[['Carga horária total trabalhada',formatWorkedTime(total)]];
+  if(data.workload){
+   const difference=total-data.workload.monthlyMinutes;
+   const sign=difference<0 ? '−' : difference>0 ? '+' : '';
+   overview.push(
+    ['Horas previstas na competência',formatWorkedTime(data.workload.monthlyMinutes)],
+    [pending ? 'Diferença a conferir (parcial)' : 'Diferença a conferir',sign+formatWorkedTime(Math.abs(difference))],
+    ['Escala regular cadastrada',formatWorkedTime(data.workload.weeklyMinutes)+' por semana']
+   );
+  }
+  overview.push(['Dias com marcações',String(days.length)]);
+  writePointPanel(writer,'Resumo da competência',overview,(data.workload ? 29 : 0)+(pending ? 18 : 0));
+  if(data.workload)writer.line('Previsão pela escala cadastrada, incluindo horários especiais e recessos. Confira a diferença, os feriados, os abonos e as compensações antes de fechar a folha.',{size:8});
   if(pending)writer.line(pending===1?'1 dia com marcações pendentes ficou fora do total.':pending+' dias com marcações pendentes ficaram fora do total.');
   writeLaborNotes(writer);
-  const file=await writer.finish();
+  const issuedAt=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'medium',timeZone:'America/Sao_Paulo'}).format(new Date());
+  const file=await writer.finish('Emitido em '+issuedAt+' (horário de Brasília)');
   if (!isCurrent()) return;
   const url=URL.createObjectURL(file);
   const link=document.createElement('a');
