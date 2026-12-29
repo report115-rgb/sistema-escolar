@@ -347,7 +347,7 @@ html:not(.se7-natal) .se7-natal-brand{display:contents}
 <script defer src="/assets/se7-brand.js"></script>
 <link rel="stylesheet" href="/assets/se7-mobile-access.css">
 <link rel="stylesheet" href="/assets/se7-welcome.css">
-<link rel="stylesheet" href="assets/se7-eja.css?v=pagamento-matricula-2"><script defer src="assets/se7-eja-student.js?v=isencao-reagendamento"></script><link rel="stylesheet" href="/assets/se7-ambient.css?v=rolagem-mobile">
+<link rel="stylesheet" href="assets/se7-eja.css?v=pagamento-matricula-2"><script defer src="assets/se7-eja-student.js?v=visual-prova-unica-1"></script><link rel="stylesheet" href="/assets/se7-single-exam-home.css?v=1"><link rel="stylesheet" href="/assets/se7-ambient.css?v=rolagem-mobile">
 <script src="/assets/se7-subject-kind.js?v=1"></script>
 <script src="/assets/se7-lesson-realization.js?v=1"></script>
 <script type="module" src="/assets/se7-attendance-rules.js?v=nota-pendencia-faltas"></script>
@@ -889,12 +889,17 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
     <div id="main-app" class="app-screen fixed inset-0 z-40 flex flex-col bg-slate-100 dark:bg-slate-950" style="display: none;">
         <header class="se7-technical-only se7-technical-header">
             <img class="se7-technical-brand" src="/assets/se7-brand-symbol.svg" width="64" height="38" alt="SE7 Gestão Acadêmica">
+            <div class="se7-pu-only se7-pu-brand-title"><strong>SE7 Gestão Acadêmica</strong><span>Portal do Aluno</span></div>
             <details id="se7-technical-profile">
                 <summary aria-label="Opções do perfil" id="se7-technical-avatar"></summary>
                 <div class="se7-technical-profile-menu">
                     <button type="button" id="se7-technical-photo-action" onclick="SE7StudentAvatar.open()" hidden>
                         <svg class="se7-outline-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-camera"></use></svg>
                         <span id="se7-technical-photo-label">Adicionar foto</span>
+                    </button>
+                    <button type="button" id="se7-pu-photo-action" class="se7-pu-only" onclick="SE7StudentAvatar.open()">
+                        <svg class="se7-outline-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#se7-outline-camera"></use></svg>
+                        <span>Editar foto do perfil</span>
                     </button>
                     <button type="button" onclick="atualizarTelaAluno()">
                         <svg class="se7-outline-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-refresh"></use></svg>
@@ -957,6 +962,10 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
             <div id="tab-ava" class="space-y-4 tab-pane" style="display:none"></div>
             <!-- ABA 1: INÍCIO -->
             <div id="tab-home" class="space-y-4 tab-pane se7-tab-ativa">
+                <div class="se7-pu-only se7-pu-greeting">
+                    <h1 id="se7-pu-student-name"></h1>
+                    <p>EJA Prova Única</p>
+                </div>
                 <div class="se7-technical-only se7-technical-greeting">
                     <h1 id="se7-technical-greeting"></h1>
                     <p id="se7-technical-course"></p>
@@ -3359,7 +3368,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
             document.body.classList.toggle('se7-technical-home', ativo);
             const card = document.getElementById('container-btn-carteirinha');
             if (mudou) {
-                document.getElementById('se7-student-registration').open = !ativo;
+                document.getElementById('se7-student-registration').open = !ativo && !document.body.classList.contains('se7-single-exam-portal');
                 organizarDadosTecnico(ativo);
                 fecharPerfilTecnico();
                 if (ativo) {
@@ -3398,7 +3407,17 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
             const navDiploma=document.getElementById('nav-diploma-eja');
             if(navDiploma)navDiploma.style.display=isAlunoEJA?'flex':'none';
             const provaUnica=cursoObj?.ejaMode==='prova-unica';
+            const mudouProvaUnica = document.body.classList.contains('se7-single-exam-portal') !== provaUnica;
             document.body.classList.toggle('se7-single-exam-portal',provaUnica);
+            if (provaUnica) {
+                const primeiroNome = (alunoLogado.fullname || '').trim().split(/\s+/)[0];
+                document.getElementById('se7-pu-student-name').textContent = primeiroNome ? 'Olá, ' + primeiroNome : 'Olá';
+                const foto = document.getElementById('se7-pu-photo-action');
+                foto.hidden = document.getElementById('header-avatar-box').parentElement.getAttribute('role') !== 'button';
+                if (mudouProvaUnica) document.getElementById('se7-student-registration').open = false;
+            } else if (mudouProvaUnica && !cursoTecnico) {
+                document.getElementById('se7-student-registration').open = true;
+            }
             document.getElementById('info-polo').textContent=provaUnica?'Online':alunoLogado.poloName||'Não informado';
             const modular=cursoObj?.ejaMode==='modular',modularOnline=modular&&cursoObj.modularDelivery!=='presencial';document.body.classList.toggle('se7-modular-portal',!!modular);document.body.classList.toggle('se7-modular-online-portal',!!modularOnline);for(const id of ['nav-frequencia','nav-calendario','nav-ava']){const item=document.getElementById(id);if(item)item.style.display=modular?(id==='nav-ava'?'flex':'none'):(id==='nav-ava'?'none':'flex');}
             if(modular){
@@ -3483,31 +3502,31 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                 if (navBar) {
                     navBar.innerHTML = `
                         <button onclick="mudarAba('home')" id="nav-home" aria-current="page" class="flex flex-col items-center text-blue-600 dark:text-blue-400 text-[10px] font-bold transition">
-                            <i class="fa-solid fa-id-card text-base mb-0.5"></i> Início
+                            <i class="fa-solid fa-id-card text-base mb-0.5"></i><svg class="se7-pu-only se7-outline-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#se7-outline-home"></use></svg> Início
                         </button>
                         <button onclick="mudarAba('financeiro')" id="nav-financeiro" class="flex flex-col items-center text-slate-400 dark:text-slate-500 text-[10px] font-bold transition relative">
                             <div class="relative">
-                                <i class="fa-solid fa-wallet text-base mb-0.5"></i>
+                                <i class="fa-solid fa-wallet text-base mb-0.5"></i><svg class="se7-pu-only se7-outline-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#se7-outline-wallet"></use></svg>
                                 <span id="badge-alerta-financeiro" class="absolute -top-1 -right-2 w-4 h-4 bg-red-500 text-white rounded-full text-[9px] font-black flex items-center justify-center animacao-piscar-alerta shadow-md" style="display: none;">!</span>
                             </div>
                             Financeiro
                         </button>
                         <button onclick="mudarAba('notas')" id="nav-notas" class="flex flex-col items-center text-slate-400 dark:text-slate-500 text-[10px] font-bold transition relative">
                             <div class="relative">
-                                <i class="fa-solid fa-star text-base mb-0.5"></i>
+                                <i class="fa-solid fa-star text-base mb-0.5"></i><svg class="se7-pu-only se7-outline-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#se7-outline-notes"></use></svg>
                                 <span id="badge-alerta-notas" class="absolute -top-1 -right-2 w-4 h-4 bg-red-500 text-white rounded-full text-[9px] font-black flex items-center justify-center animacao-piscar-alerta shadow-md" style="display: none;">!</span>
                             </div>
                             Notas
                         </button>
                         <button onclick="mudarAba('documentos')" id="nav-documentos" class="flex flex-col items-center text-slate-400 dark:text-slate-500 text-[10px] font-bold transition relative">
                             <div class="relative">
-                                <i class="fa-solid fa-folder-open text-base mb-0.5"></i>
+                                <i class="fa-solid fa-folder-open text-base mb-0.5"></i><svg class="se7-pu-only se7-outline-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#se7-outline-folder"></use></svg>
                                 <span id="badge-alerta-docs" class="absolute -top-1 -right-2 w-4 h-4 bg-red-500 text-white rounded-full text-[9px] font-black flex items-center justify-center animacao-piscar-alerta shadow-md" style="display: none;">!</span>
                             </div>
                             Docs
                         </button>
                         <button onclick="mudarAba('diploma-eja')" id="nav-diploma-eja" class="flex flex-col items-center text-slate-400 dark:text-slate-500 text-[10px] font-bold transition">
-                            <i class="fa-solid fa-graduation-cap text-base mb-0.5"></i> Meu Diploma
+                            <i class="fa-solid fa-graduation-cap text-base mb-0.5"></i><svg class="se7-pu-only se7-outline-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m2 10 10-5 10 5-10 5-10-5Zm5 3v4c3 2.5 7 2.5 10 0v-4m5-3v7"/></svg> Meu Diploma
                         </button>
                     `;
                 }

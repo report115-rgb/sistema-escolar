@@ -141,7 +141,177 @@ function showError(message){const box=document.getElementById('bloco-acoes-eja')
 function preview(){return window.SE7Preview?.active===true;}
 function billing(term){if(billingFlights.has(term))return billingFlights.get(term);const work=(async()=>{for(let i=0;i<3;i++){const r=await api('eja-billing-process',{term});if(r.state!=='pending')break;}})().finally(()=>billingFlights.delete(term));billingFlights.set(term,work);return work;}
 async function load(){const box=document.getElementById('bloco-acoes-eja');if(!box)return;if(box.dataset.se7Managed==='loading'){box.replaceChildren(E('p','Consultando sua situação EJA…'));}if(!window.SE7AdminPortal?.active&&!firebase.auth().currentUser){box.hidden=false;box.dataset.se7Managed='loading';return;}try{current=await api('eja-status',preview()?{studentId:typeof alunoLogado!=='undefined'?alunoLogado?.id:''}:{});render(box);if(!preview()&&!resumed&&current.jobs?.first?.state==='pending'){resumed=true;void billing(1).then(load).catch(()=>load());}if(!preview()&&current.attempt?.state==='finished'&&current.jobs?.second?.state==='pending')void billing(2).then(load).catch(()=>{});}catch(e){box.hidden=false;box.className='se7-eja-study-card bg-gradient-to-br from-emerald-600 to-teal-700 text-white p-4 rounded-2xl shadow-lg space-y-3';box.replaceChildren(E('h4','Ambiente de Estudo e Avaliação — EJA'),E('p','Não foi possível consultar a apostila e a prova agora. Seus dados permanecem preservados.'),buttons('Tentar novamente',load));box.dataset.se7Managed='true';}}
-function render(box){box.dataset.se7Managed='true';box.className='se7-eja-study-card bg-gradient-to-br from-emerald-600 to-teal-700 text-white p-4 rounded-2xl shadow-lg space-y-3';const header=E('div'),heading=E('div'),badge=E('span','Modalidade EJA • Supletivo'),title=E('h4','Ambiente de Estudo e Avaliação'),iconBox=E('div'),icon=E('i');header.className='flex items-center justify-between';heading.className='space-y-0.5';badge.className='text-[9px] uppercase tracking-wider bg-white/20 px-2 py-0.5 rounded-full font-bold';title.className='font-bold text-sm';iconBox.className='w-10 h-10 bg-white/10 rounded-xl flex items-center justify-center text-xl text-emerald-200 shrink-0';icon.className='fa-solid fa-book-open';icon.setAttribute('aria-hidden','true');iconBox.append(icon);heading.append(badge,title);header.append(heading,iconBox);box.replaceChildren(header);const details=E('div');details.className='se7-eja-study-details bg-white/10 backdrop-blur-sm p-3 rounded-xl border border-white/20 text-xs space-y-1';const caption=E('p','Agendamento da Prova Online');caption.className='font-bold text-emerald-200';details.append(caption);box.append(details);if(!current.isEja){box.hidden=false;details.append(E('p','Não foi possível reconhecer sua modalidade EJA nesta consulta. Atualize os dados ou procure a secretaria.'));box.append(buttons('Verificar acesso à apostila e à prova',load));return;}box.hidden=false;const state=current.contract,paid=current.materialAllowed;if(state){details.append(E('p','Pagamento: '+(state.paymentState==='confirmed'?'primeiro pagamento confirmado':'aguardando confirmação do primeiro pagamento')),E('p','Total contratado: '+money(state.totalCents)+' • '+({cash:'à vista',boleto:'duas parcelas no boleto',card:'cartão em '+state.cardInstallments+' vez(es)'})[state.paymentMode]));if(state.secondCents)details.append(E('p',state.secondDueDate?'Segunda parcela: '+money(state.secondCents)+' • vencimento '+br(state.secondDueDate):'Segunda parcela: '+money(state.secondCents)+' • aguardando conclusão da prova, sem vencimento definido.'));if(current.jobs?.first?.state==='pending')details.append(E('p','Sua cobrança está sendo preparada.'));if(current.jobs?.first?.state==='review')details.append(E('p','A emissão está aguardando conferência da instituição. Sua matrícula permanece registrada.'));}
+const singleExamZone = 'America/Sao_Paulo';
+const singleExamTime = new Intl.DateTimeFormat('pt-BR', {
+ timeZone:singleExamZone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+});
+function singleExamTimestamp(value) {
+ return Date.parse(/^\d{4}-\d{2}-\d{2}T\d\d:\d\d(?::\d\d)?$/.test(value||'') ? value+'-03:00' : value);
+}
+function singleExamIcon(name) {
+ const icon=E('i');
+ icon.className='fa-solid fa-'+name;
+ icon.setAttribute('aria-hidden','true');
+ return icon;
+}
+function singleExamLink(label,url) {
+ const link=E('a',label);
+ link.className='se7-pu-action';
+ link.href=url;
+ link.target='_blank';
+ link.rel='noopener noreferrer';
+ return link;
+}
+function appendSingleExamFinance(box,status) {
+ const contract=status.contract;
+ if(!contract&&!status.reschedulePaymentUrl)return;
+ const info=E('details');
+ info.className='se7-pu-finance';
+ info.append(E('summary','Detalhes do pagamento'));
+ if(contract){
+  const mode={cash:'à vista',boleto:'duas parcelas no boleto',card:'cartão em '+contract.cardInstallments+' vez(es)'}[contract.paymentMode];
+  info.append(E('p','Total contratado: '+money(contract.totalCents)+(mode?' • '+mode:'')));
+  if(contract.secondCents){
+   info.append(E('p',contract.secondDueDate?'Segunda parcela: '+money(contract.secondCents)+' • vencimento '+br(contract.secondDueDate)
+    :'Segunda parcela: '+money(contract.secondCents)+' • aguardando conclusão da prova, sem vencimento definido.'));
+  }
+ }
+ if(!status.materialAllowed&&status.paymentUrl)info.append(singleExamLink(contract?.paymentMode==='card'?'Pagar com cartão no Asaas':'Abrir primeiro boleto / pagamento',status.paymentUrl));
+ if(status.secondPaymentUrl)info.append(singleExamLink('Abrir segundo boleto',status.secondPaymentUrl));
+ if(status.jobs?.first?.state==='pending')info.append(E('p','Sua cobrança está sendo preparada.'));
+ if(status.jobs?.first?.state==='review')info.append(E('p','A emissão está aguardando conferência da instituição. Sua matrícula permanece registrada.'));
+ if(contract?.paymentState!=='confirmed'&&contract)info.append(buttons('Verificar confirmação do pagamento',async()=>{await api('eja-payment-sync');await load();}));
+ box.append(info);
+}
+function renderSingleExam(box,status) {
+ box.dataset.se7Managed='true';
+ box.className='se7-pu-home';
+ box.hidden=false;
+ const card=E('section'),head=E('h2'),body=E('div'),actions=E('div');
+ card.className='se7-pu-exam';
+ head.className='se7-pu-exam-heading';
+ body.className='se7-pu-exam-body';
+ actions.className='se7-pu-actions';
+ const exam=status.scheduling?.exam||status.exam;
+ const date=exam?.date||exam?.dataInicio?.slice(0,10);
+ const start=singleExamTimestamp(exam?.startAt||exam?.dataInicio);
+ const cutoff=singleExamTimestamp(exam?.cutoffAt||exam?.dataFim);
+ const now=Date.parse(status.serverNow)||Date.now();
+ const paid=status.materialAllowed===true;
+ const pending=Boolean(status.contract&&status.contract.paymentState!=='confirmed');
+ const attempt=status.attempt;
+ const fee=status.scheduling?.fee;
+ const waiver=status.scheduling?.waiverPending===true;
+ let title='Agendamento disponível',tone='ready',symbol='calendar-days';
+ const addAction=(label,fn,disabled=false)=>{
+  const button=buttons(label,fn);
+  button.className='se7-pu-action';
+  button.disabled=disabled;
+  actions.append(button);
+ };
+ if(!status.isEja){
+  title='Situação indisponível';
+  tone='pending';
+  body.append(E('p','Atualize os dados para consultar a prova e a apostila.'));
+  addAction('Tentar novamente',load);
+ }else if(waiver){
+  title='Agendamento liberado';
+  body.append(E('h3','Nova prova sem taxa'),E('p','Escolha uma data para fazer a avaliação com isenção de R$ 30,00.'));
+  if(attempt?.state==='finished')body.append(E('p','Resultado anterior • nota '+attempt.grade.toFixed(1)+' • Reprovado(a)'));
+  addAction('Agendar nova prova',scheduleExam,preview()||(!status.legacy&&!status.schedulingAllowed));
+ }else if(attempt?.state==='finished'){
+  clearInterval(clock);
+  title='Prova concluída';
+  symbol='clipboard-check';
+  body.append(E('h3','Nota '+attempt.grade.toFixed(1)),E('p',attempt.approved?'Aprovado(a)':'Reprovado(a)'));
+ }else if(pending && !date && !attempt){
+  title='Aguardando pagamento';
+  tone='pending';
+  symbol='wallet';
+  body.append(E('h3','Matrícula registrada'),E('p','Após confirmar o pagamento, você poderá agendar a prova.'));
+  addAction('Ver financeiro',()=>mudarAba('financeiro'));
+ }else if(status.scheduling?.missed){
+  title='Reagendamento da prova';
+  tone='pending';
+  body.append(E('p','Você não iniciou a prova na data agendada.'));
+  if(date)body.append(E('p','Data anterior: '+br(date)+'.'));
+  if(fee?.state==='confirmed'){
+   body.append(E('p','Taxa confirmada. Escolha uma nova data a partir de '+br(status.scheduling.minDate)+'.'));
+   addAction('Reagendar prova',scheduleExam,preview()||!paid);
+  }else{
+   body.append(E('p','O reagendamento exige taxa de R$ 30,00.'));
+   if(status.reschedulePaymentUrl){
+    actions.append(singleExamLink('Pagar taxa de reagendamento no Asaas',status.reschedulePaymentUrl));
+    addAction('Consultar pagamento da taxa',async()=>{await api('eja-reschedule-sync');await load();});
+   }
+   addAction('Reagendar prova — pagar taxa',requestReschedule,preview()||!paid);
+  }
+ }else if(date||attempt){
+  title=attempt?'Prova em andamento':'Prova agendada';
+  if(date&&/^\d{4}-\d{2}-\d{2}$/.test(date)){
+   const day=new Date(date+'T12:00:00Z'),dateLabel=E('time'),month=E('span'),dayNumber=E('strong');
+   dateLabel.dateTime=date;
+   month.textContent=new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC',month:'short'}).format(day).replace('.','').toUpperCase()+' '+date.slice(0,4);
+   dayNumber.textContent=date.slice(-2);
+   dateLabel.append(month,dayNumber);
+   const dateRow=E('div'),hours=E('div');
+   dateRow.className='se7-pu-appointment';
+   const weekday=new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC',weekday:'long'}).format(day);
+   hours.append(E('h3',weekday.charAt(0).toUpperCase()+weekday.slice(1)));
+   if(Number.isFinite(start)&&Number.isFinite(cutoff)){
+    hours.append(E('strong',singleExamTime.format(start).replace(':00','h')+' às '+singleExamTime.format(cutoff).replace(':00','h')),E('p','Horário de Brasília'));
+   }
+   dateRow.append(dateLabel,hours);
+   body.append(dateRow);
+  }
+  const early=now<start,late=now>=cutoff;
+  if(!attempt&&early&&Number.isFinite(start)){
+   const hint=E('p','O acesso abre às '+singleExamTime.format(start)+' no dia da prova.');
+   hint.className='se7-pu-appointment-hint';
+   hint.prepend(singleExamIcon('clock'));
+   body.append(hint);
+  }else if(attempt||!late){
+   addAction(attempt?'Retomar prova':'Iniciar prova',iniciarEjaComOrientacoes,preview()||!paid||(!attempt&&(!Number.isFinite(start)||!Number.isFinite(cutoff))));
+  }
+  if(status.scheduling?.proposal&&!attempt){
+   body.append(E('p','Nova data sugerida pela secretaria: '+br(status.scheduling.proposal.date)+'.'));
+   addAction('Conferir nova data',scheduleExam,preview()||!paid);
+  }
+  if(pending)body.append(E('p','Aguarde a confirmação do pagamento para acessar a prova.'));
+ }else{
+  body.append(E('h3','Escolha a data da sua prova'),E('p','Agende pelo aplicativo para realizar a avaliação online.'));
+  addAction('Agendar prova',scheduleExam,!paid||preview());
+ }
+ head.append(E('span',title),singleExamIcon(symbol));
+ card.dataset.tone=tone;
+ card.append(head,body);
+ if(actions.childElementCount) card.append(actions);
+ box.replaceChildren(card);
+ if(!status.isEja)return;
+ appendSingleExamFinance(box,status);
+ const quick=E('section');
+ quick.className='se7-pu-quick';
+ quick.append(E('h2','Acesso rápido'));
+ const material=E(paid?'button':'div');
+ if(paid){
+  material.type='button';
+  material.onclick=async()=>{
+   if(material.disabled)return;
+   material.disabled=true;
+   try{await openMaterial();}catch(error){showError(error.message);}
+   finally{material.disabled=false;}
+  };
+ }
+ material.className='se7-pu-material';
+ material.replaceChildren();
+ const materialIcon=singleExamIcon('book-open'),copy=E('span');
+ copy.append(E('strong','Apostila'),E('small',paid?'Material de estudo':pending?'Libera após a confirmação do pagamento':'Apostila ainda não liberada'));
+ material.append(materialIcon,copy,singleExamIcon(paid?'chevron-right':'lock'));
+ quick.append(material);
+ box.append(quick);
+ if(preview()) body.append(E('p','Visualização administrativa. Pagamentos, agendamentos e envios estão desativados aqui.'));
+}
+function render(box){if(document.body.classList.contains('se7-single-exam-portal'))return renderSingleExam(box,current);box.dataset.se7Managed='true';box.className='se7-eja-study-card bg-gradient-to-br from-emerald-600 to-teal-700 text-white p-4 rounded-2xl shadow-lg space-y-3';const header=E('div'),heading=E('div'),badge=E('span','Modalidade EJA • Supletivo'),title=E('h4','Ambiente de Estudo e Avaliação'),iconBox=E('div'),icon=E('i');header.className='flex items-center justify-between';heading.className='space-y-0.5';badge.className='text-[9px] uppercase tracking-wider bg-white/20 px-2 py-0.5 rounded-full font-bold';title.className='font-bold text-sm';iconBox.className='w-10 h-10 bg-white/10 rounded-xl flex items-center justify-center text-xl text-emerald-200 shrink-0';icon.className='fa-solid fa-book-open';icon.setAttribute('aria-hidden','true');iconBox.append(icon);heading.append(badge,title);header.append(heading,iconBox);box.replaceChildren(header);const details=E('div');details.className='se7-eja-study-details bg-white/10 backdrop-blur-sm p-3 rounded-xl border border-white/20 text-xs space-y-1';const caption=E('p','Agendamento da Prova Online');caption.className='font-bold text-emerald-200';details.append(caption);box.append(details);if(!current.isEja){box.hidden=false;details.append(E('p','Não foi possível reconhecer sua modalidade EJA nesta consulta. Atualize os dados ou procure a secretaria.'));box.append(buttons('Verificar acesso à apostila e à prova',load));return;}box.hidden=false;const state=current.contract,paid=current.materialAllowed;if(state){details.append(E('p','Pagamento: '+(state.paymentState==='confirmed'?'primeiro pagamento confirmado':'aguardando confirmação do primeiro pagamento')),E('p','Total contratado: '+money(state.totalCents)+' • '+({cash:'à vista',boleto:'duas parcelas no boleto',card:'cartão em '+state.cardInstallments+' vez(es)'})[state.paymentMode]));if(state.secondCents)details.append(E('p',state.secondDueDate?'Segunda parcela: '+money(state.secondCents)+' • vencimento '+br(state.secondDueDate):'Segunda parcela: '+money(state.secondCents)+' • aguardando conclusão da prova, sem vencimento definido.'));if(current.jobs?.first?.state==='pending')details.append(E('p','Sua cobrança está sendo preparada.'));if(current.jobs?.first?.state==='review')details.append(E('p','A emissão está aguardando conferência da instituição. Sua matrícula permanece registrada.'));}
 const actions=E('div');actions.className='se7-eja-actions se7-eja-study-actions';for(const [url,label]of [[!paid?current.paymentUrl:'',state?.paymentMode==='card'?'Pagar com cartão no Asaas':'Abrir primeiro boleto / pagamento'],[current.secondPaymentUrl,'Abrir segundo boleto']])if(url){const link=E('a',label);link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.className='se7-eja-button';actions.append(link);}const material=buttons('Abrir apostila',openMaterial);material.disabled=!paid;material.classList.add('se7-eja-study-material');actions.append(material);if(!current.legacy&&!paid)actions.append(buttons('Verificar confirmação do pagamento',async()=>{await api('eja-payment-sync');await load();}));
 if(current.scheduling?.waiverPending){details.append(E('p','Nova prova liberada com isenção de R$ 30,00. Escolha a data pelo aplicativo.'));const schedule=buttons('Agendar nova prova',scheduleExam);schedule.disabled=preview()||(!current.legacy&&!current.schedulingAllowed);actions.append(schedule);if(current.attempt?.state==='finished')details.append(E('p','Resultado anterior • nota '+current.attempt.grade.toFixed(1)+' • REPROVADO(A)'));}else if(current.attempt?.state==='finished'){const r=current.attempt;clearInterval(clock);details.append(E('p','Prova concluída • nota '+r.grade.toFixed(1)+' • '+(r.approved?'APROVADO(A)':'REPROVADO(A)')));}else{const exam=current.exam,date=exam?.date||exam?.dataInicio?.slice(0,10);if(date)details.append(E('p','Prova agendada: '+br(date)+' • das 08h às 20h. Tolerância até 20h20 apenas para quem já iniciou.'));if(!current.legacy||current.scheduling){const missed=current.scheduling?.missed,fee=current.scheduling?.fee;if(missed){details.append(E('p','Você não iniciou a prova na data agendada. O reagendamento exige taxa de R$ 30,00.'));if(fee?.state==='confirmed')details.append(E('p','Taxa confirmada. Escolha uma nova data a partir de '+br(current.scheduling.minDate)+'.'));else if(current.reschedulePaymentUrl){const link=E('a','Pagar taxa de reagendamento no Asaas');link.href=current.reschedulePaymentUrl;link.target='_blank';link.rel='noopener noreferrer;';link.className='se7-eja-button';details.append(link,buttons('Consultar pagamento da taxa',async()=>{await api('eja-reschedule-sync');await load();}));}}if(current.scheduling?.proposal)details.append(E('p','Nova data sugerida pela secretaria: '+br(current.scheduling.proposal.date)+'. Confirme no agendamento para que ela seja efetivada.'));}const now=Date.parse(current.serverNow)||Date.now();let nextButton;
 if(current.scheduling?.missed){nextButton=buttons(current.scheduling?.fee?.state==='confirmed'?'Reagendar prova':'Reagendar prova — pagar taxa',current.scheduling?.fee?.state==='confirmed'?scheduleExam:requestReschedule);nextButton.disabled=preview()||!paid;}
