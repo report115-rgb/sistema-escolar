@@ -2,6 +2,36 @@
 function profile(){for(const key of ['usuario_logado','app_financeiro_user'])try{const v=JSON.parse(sessionStorage.getItem(key)||'null');if(v?.perfil)return v;}catch{}return null;}
 function button(label,fn){const b=E('button',label);b.type='button';b.className='se7-eja-button';b.onclick=async()=>{if(b.disabled)return;b.disabled=true;const text=b.textContent;b.textContent='Aguarde…';try{await fn();}catch(e){const p=E('p',e.message);p.setAttribute('role','status');b.parentElement?.append(p);}finally{b.disabled=false;b.textContent=text;}};return b;}
 function modal(title){const d=E('dialog');d.className='se7-eja-dialog';const h=E('header');h.append(E('h2',title),button('Fechar',async()=>d.close()));d.append(h);d.onclose=()=>d.remove();document.body.append(d);d.showModal();return d;}
+function showWaiverError(error){
+ const expired=error.httpStatus===401||error.message==='Entre novamente.';
+ const title=E('h2',expired?'Entre novamente no Matriz':'Não foi possível autorizar o reagendamento');
+ title.id='se7-eja-waiver-error-title';
+ const message=E('p',expired
+  ?'Entre novamente com seu acesso Master e volte à ficha do aluno para continuar.'
+  :error.httpStatus>=400&&error.httpStatus<500&&error.message
+   ?error.message
+   :'Atualize a ficha do aluno para conferir a situação do reagendamento antes de tentar novamente.');
+ message.id='se7-eja-waiver-error-message';
+ const icon=E('i');
+ icon.className='fa-solid fa-circle-exclamation';
+ icon.setAttribute('aria-hidden','true');
+ icon.style.cssText='display:grid;place-items:center;width:40px;height:40px;color:#b45309;background:#fef3c7;border-radius:12px;font-size:18px';
+ const dialog=E('dialog');
+ dialog.className='se7-eja-dialog';
+ dialog.style.cssText='width:min(420px,calc(100% - 28px));max-height:90dvh';
+ dialog.setAttribute('role','alertdialog');
+ dialog.setAttribute('aria-labelledby',title.id);
+ dialog.setAttribute('aria-describedby',message.id);
+ title.style.marginTop='12px';
+ message.style.marginTop='8px';
+ const close=button('Fechar',()=>dialog.close());
+ close.autofocus=true;
+ close.style.cssText='width:100%;margin-top:18px;min-height:44px';
+ dialog.append(icon,title,message,close);
+ dialog.onclose=()=>dialog.remove();
+ document.body.append(dialog);
+ dialog.showModal();
+}
 async function process(studentId,term){for(let n=0;n<3;n++){const r=await SE7.api('eja-billing-process',{studentId,term});if(r.state==='review')throw Error(r.message);if(r.state!=='pending')return;}return;}
 function renderWaiver(studentId,result,onSaved){
  const panel=E('section');
@@ -22,15 +52,11 @@ function renderWaiver(studentId,result,onSaved){
   const authorize=button('Autorizar reagendamento sem taxa',async()=>{
    const confirmation=modal('Autorizar reagendamento sem taxa');
    const prompt=E('p','Liberar uma nova oportunidade com a taxa de R$ 30,00 isenta? O aluno escolherá a data no aplicativo.');
-   const feedback=E('p');
-   feedback.setAttribute('role','status');
    const confirm=button('Confirmar liberação',async()=>{
     try{
      await SE7.api('eja-admin-rebook',{studentId});
     }catch(error){
-     feedback.textContent=error.httpStatus===401||error.message==='Entre novamente.'
-      ?'A sessão do Matriz precisa ser renovada. Entre novamente com seu acesso Master.'
-      :error.message;
+     showWaiverError(error);
      return;
     }
     confirmation.close();
@@ -38,7 +64,7 @@ function renderWaiver(studentId,result,onSaved){
     authorize.remove();
     await onSaved();
    });
-   confirmation.append(prompt,feedback,confirm);
+   confirmation.append(prompt,confirm);
   });
   panel.append(authorize);
  }
