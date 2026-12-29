@@ -16,6 +16,9 @@
     --student-accent: var(--pu-mint);
     --student-avatar: #192b38;
     background: var(--pu-background);
+    height: 100%;
+    height: 100dvh;
+    min-height: 0;
 }
 .se7-single-exam-portal #main-app > .se7-ambient-layer,
 .se7-single-exam-portal #se7-standard-header,
@@ -25,7 +28,7 @@
     display: flex !important;
     justify-content: flex-start;
     gap: .65rem;
-    padding: 1.1rem max(5vw, calc((100vw - var(--pu-content-width)) / 2));
+    padding: .8rem max(5vw, calc((100vw - var(--pu-content-width)) / 2));
     border-bottom: 1px solid var(--pu-border);
     color: var(--pu-text);
 }
@@ -41,7 +44,12 @@
 .se7-single-exam-portal #se7-pu-photo-action:not([hidden]) { display: flex !important; }
 
 .se7-single-exam-portal #se7-student-content {
-    padding: 1.9rem max(5vw, calc((100vw - var(--pu-content-width)) / 2)) 2rem;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y pinch-zoom;
+    padding: 1.45rem max(5vw, calc((100vw - var(--pu-content-width)) / 2)) 1.25rem;
 }
 .se7-single-exam-portal #tab-home { color: var(--pu-text); }
 .se7-single-exam-portal .se7-pu-greeting { display: block !important; margin-bottom: 1.55rem; }
@@ -208,13 +216,33 @@
 .se7-single-exam-portal #se7-registration-original p { border-color: var(--pu-border); }
 
 .se7-single-exam-portal #main-nav-bar {
+    position: static;
+    flex: 0 0 auto;
+    gap: .17rem;
     border-color: var(--pu-border);
     background: #101a23;
-    padding: .55rem max(3.5vw, calc((100vw - var(--pu-content-width)) / 2)) calc(.5rem + env(safe-area-inset-bottom, 0px));
+    padding: .45rem max(3.5vw, calc((100vw - var(--pu-content-width)) / 2)) calc(.42rem + env(safe-area-inset-bottom, 0px));
 }
-.se7-single-exam-portal #main-nav-bar > button { color: var(--pu-muted); min-height: 46px; padding: .3rem; border-radius: .65rem; }
+.se7-single-exam-portal #main-nav-bar > button { color: var(--pu-muted); flex: 1 1 0; min-width: 0; min-height: 46px; justify-content: center; padding: .24rem .08rem; text-align: center; line-height: 1.15; border-radius: .65rem; }
 .se7-single-exam-portal #main-nav-bar > button[aria-current="page"] { background: #192f2d; color: var(--pu-mint); }
-.se7-single-exam-portal #main-nav-bar .se7-pu-only { display: block !important; width: 1.18rem; height: 1.18rem; margin-bottom: .13rem; }
+.se7-single-exam-portal #main-nav-bar .se7-pu-only {
+    display: block !important;
+    width: 1.23rem;
+    height: 1.23rem;
+    margin: 0 auto .16rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.se7-single-exam-portal #main-nav-bar span[id^="badge-alerta"] {
+    top: -.22rem;
+    right: -.43rem;
+    width: .88rem;
+    height: .88rem;
+    font-size: .55rem;
+}
 .se7-single-exam-portal #main-nav-bar button:has(.se7-pu-only) i { display: none; }
 .se7-single-exam-portal #tab-home :is(button,a,summary):focus-visible,
 .se7-single-exam-portal #main-nav-bar button:focus-visible {
