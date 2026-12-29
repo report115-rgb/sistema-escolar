@@ -48,9 +48,10 @@
  }
  const weekday = new Intl.DateTimeFormat('pt-BR',{weekday:'long',timeZone:'UTC'});
  const shortWeekday = new Intl.DateTimeFormat('pt-BR',{weekday:'short',timeZone:'UTC'});
+ const displayDate = day => day.split('-').reverse().join('/');
  function displayDay(day, compact = false) {
   const date = new Date(day+'T12:00:00Z');
-  const numeric = day.split('-').reverse().join('/');
+  const numeric = displayDate(day);
   if (!Number.isFinite(date.getTime())) return numeric;
   const label = (compact ? shortWeekday : weekday).format(date);
   return label.charAt(0).toUpperCase() + label.slice(1) + ' · ' + numeric;
@@ -90,14 +91,34 @@
 
  const workedTime = marks => formatWorkedTime(workedMinutes(marks));
 
- function writeLaborNotes(writer, workload) {
-  writer.need(180);
-  writer.heading('Notas sobre jornada e faltas');
-  if (workload) {
-   writer.line('Escala regular cadastrada: '+formatWorkedTime(workload.weeklyMinutes)+' por semana.',{size:8.5,strong:true});
-   writer.line('Previsão da competência pela escala cadastrada: '+formatWorkedTime(workload.monthlyMinutes)+
-    '. Considera escalas especiais e recessos cadastrados. Feriados, abonos e compensações dependem de conferência.',{size:8.5});
+ function writePointPanel(writer,title,fields) {
+  const {font,bold,blue,gray,ink,light}=writer;
+  const columnWidth=523/2;
+  const rows=[];
+  for(let i=0;i<fields.length;i+=2){
+   rows.push(fields.slice(i,i+2).map(([label,value])=>({label,lines:writer.wrap(value,bold,9.5,columnWidth-28)})));
   }
+  const rowHeight=row=>Math.max(...row.map(field=>field.lines.length))*12+16;
+  const height=32+rows.reduce((total,row)=>total+rowHeight(row),0);
+  writer.need(height+9);
+  const page=writer.page,top=writer.y;
+  page.drawRectangle({x:36,y:top-height,width:523,height,color:light});
+  page.drawText(title,{x:49,y:top-17,size:9,font:bold,color:blue});
+  let y=top-33;
+  for(const row of rows){
+   row.forEach(({label,lines},i)=>{
+    const x=49+i*columnWidth;
+    page.drawText(label,{x,y,size:7.8,font,color:gray});
+    lines.forEach((line,j)=>page.drawText(line,{x,y:y-12-j*12,size:9.5,font:bold,color:ink}));
+   });
+   y-=rowHeight(row);
+  }
+  writer.y=top-height-12;
+ }
+
+ function writeLaborNotes(writer) {
+  writer.need(143);
+  writer.heading('Notas sobre jornada e faltas');
   writer.line('Jornada normal máxima geral: 44h semanais até 15/12/2026, 42h de 16/12/2026 a 15/12/2027 e 40h a partir de 16/12/2027. Limite diário geral de 8h, observadas as regras de compensação e a norma coletiva aplicável.',{size:8.5});
   writer.line('Divisores de referência para o salário-hora: 220 para 44h, 210 para 42h e 200 para 40h semanais. A previsão de horas no mês depende do calendário e da escala. Aplica-se o divisor mais favorável quando cabível.',{size:8.5});
   writer.line('Faltas injustificadas podem gerar desconto do tempo não trabalhado e, quando cabível, da remuneração do repouso semanal. Ausências legalmente abonadas preservam o salário. Confira as justificativas e as marcações incompletas antes do fechamento da folha.',{size:8.5});
@@ -121,8 +142,20 @@
    stateRegistration:institution.stateRegistration||institution.inscricaoEstadual,
    municipalRegistration:institution.municipalRegistration||institution.inscricaoMunicipal
   },{completeInstitutionHeader:true,label:'REGISTRO DE PONTO'});
-  writer.heading('Histórico de marcações');
-  writer.fields([['Competência',monthLabel.format(new Date(data.month+'-01T12:00:00Z'))],['Colaborador',name],['Polo do vínculo',data.poloName]]);
+  const competence=monthLabel.format(new Date(data.month+'-01T12:00:00Z'));
+  writer.heading('Histórico mensal de ponto');
+  writer.line('Competência: '+competence,{strong:true});
+  const collaborator=data.collaborator;
+  const identity=[
+   ['Nome completo',data.name||name],
+   ['Polo do vínculo',data.poloName],
+   ['Cargo',collaborator?.role],
+   ['CPF',collaborator?.maskedCpf],
+   ['Admissão',collaborator?.admissionDate?displayDate(collaborator.admissionDate):''],
+   ['Início do vínculo no ponto',data.effectiveFrom?displayDate(data.effectiveFrom):'']
+  ];
+  writePointPanel(writer,'Identificação do colaborador',identity.filter(([,value])=>value));
+  writer.line('Marcações por dia',{size:10,strong:true,color:writer.blue});
   const kinds=Object.keys(labels);
   const headings=['Data','Entrada','Saída para intervalo','Retorno do intervalo','Saída','Carga horária','Jornada'];
   const days=groupMarks(data.marks).reverse().map(([day,marks])=>({day,marks,minutes:workedMinutes(marks)}));
@@ -132,9 +165,18 @@
   writer.table(headings,values,[82,57,85,90,57,72,80]);
   const total=days.reduce((sum,{minutes})=>sum+(minutes??0),0);
   const pending=days.filter(({minutes})=>minutes===null).length;
-  writer.heading('Carga horária total da competência: '+formatWorkedTime(total));
+  const overview=[
+   ['Carga horária total trabalhada',formatWorkedTime(total)],
+   ['Dias com marcações',String(days.length)]
+  ];
+  if(data.workload)overview.push(
+   ['Escala regular cadastrada',formatWorkedTime(data.workload.weeklyMinutes)+' por semana'],
+   ['Horas previstas na competência',formatWorkedTime(data.workload.monthlyMinutes)]
+  );
+  writePointPanel(writer,'Resumo da competência',overview);
+  if(data.workload)writer.line('Previsão pela escala cadastrada, incluindo horários especiais e recessos. Feriados, abonos e compensações dependem de conferência.',{size:8});
   if(pending)writer.line(pending===1?'1 dia com marcações pendentes ficou fora do total.':pending+' dias com marcações pendentes ficaram fora do total.');
-  writeLaborNotes(writer,data.workload);
+  writeLaborNotes(writer);
   const file=await writer.finish();
   if (!isCurrent()) return;
   const url=URL.createObjectURL(file);

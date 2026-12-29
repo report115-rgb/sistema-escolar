@@ -198,10 +198,16 @@ export async function employeePunch(db, body, user) {
    poloIds(row).includes(enrollment.poloId) && schedule.length > 0;
   const weekday = new Date(date + 'T12:00:00Z').getUTCDay();
   const exception=specialScheduleForDate(enrollment.exceptions,date);
+  const cpf = includeExceptions ? String(row.cpf || '').replace(/\D/g,'') : '';
+  const collaborator = includeExceptions ? {
+   role: typeof row.cargo === 'string' ? row.cargo : '',
+   maskedCpf: cpf.length === 11 ? '***.***.***-'+cpf.slice(-2) : '',
+   admissionDate: validDate(row.admissionDate) ? row.admissionDate : ''
+  } : null;
   return {ready, date, name:row.fullname || 'Colaborador', poloId:enrollment.poloId,
    poloName:polo.data()?.name || '', effectiveFrom:enrollment.effectiveFrom,
    scheduleKind:exception?.kind || 'regular',
-   ...(includeExceptions ? {exceptions:enrollment.exceptions,schedule} : {}),
+   ...(includeExceptions ? {exceptions:enrollment.exceptions,schedule,collaborator} : {}),
    periods:exception?.periods || schedule.find(day => day.day === weekday)?.periods || []};
  }
 
