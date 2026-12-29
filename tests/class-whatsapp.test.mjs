@@ -68,6 +68,21 @@ test('o convite segue a turma atual no cadastro do aluno', async () => {
     await assert.rejects(readClassWhatsAppForMaster(db, aluno, 'b'), {status:403});
 });
 
+test('o convite não é oferecido na EJA, nem quando existe um link na turma', async () => {
+    const {db, rows} = fixture();
+    for (const course of [
+        {ejaMode:'prova-unica'},
+        {ejaMode:'modular', modularDelivery:'online'},
+        {name:'Supletivo', nivel:'EJA'}
+    ]) {
+        rows.set('courses/c', course);
+        assert.deepEqual(await readClassWhatsAppForStudent(db, aluno), {link:'', className:''});
+    }
+    rows.set('courses/c', {name:'Técnico em Enfermagem', sigla:'ENF'});
+    rows.get('classes/a').autoOnline = true;
+    assert.deepEqual(await readClassWhatsAppForStudent(db, aluno), {link:'', className:''});
+});
+
 test('salva na configuração privada, preserva nas demais edições e permite remover', async () => {
     const {db, rows} = fixture();
     const classData = {id:'a',courseId:'c',poloId:'p'};

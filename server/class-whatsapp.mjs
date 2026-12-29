@@ -1,4 +1,5 @@
 import {validId} from './security.mjs';
+import {isEja} from './eja-policy.mjs';
 
 export const classWhatsAppRef = (db, classId) => db.collection('se7ClassWhatsAppInvites').doc(classId);
 const fail = (status, message) => { throw Object.assign(new Error(message), {status}); };
@@ -37,6 +38,10 @@ export async function readClassWhatsAppForStudent(db, actor) {
         if (!group || group.courseId !== student.courseId
             || (student.poloId && group.poloId && student.poloId !== group.poloId)
             || (student.partnerId || '') !== (group.partnerId || '')) {
+            return {link: '', className: ''};
+        }
+        const course = (await tx.get(db.collection('courses').doc(validId(student.courseId)))).data();
+        if (!course || isEja(course) || ['prova-unica', 'modular'].includes(course.ejaMode) || group.autoOnline === true) {
             return {link: '', className: ''};
         }
         const invite = (await tx.get(classWhatsAppRef(db, id))).data();

@@ -1246,7 +1246,7 @@ body.se7-modular-online-portal #se7-student-materials{display:none!important}
                 <i class="fa-solid fa-calendar-days text-base mb-0.5"></i><svg class="se7-technical-only se7-outline-icon " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-calendar"></use></svg><span class="se7-technical-only">Calendário</span><span class="se7-calendar-legacy-label">Aulas</span>
             </button>
             <button onclick="mudarAba('ava')" id="nav-ava" style="display:none" class="flex flex-col items-center text-slate-400 dark:text-slate-500 text-[10px] font-bold transition"><i class="fa-solid fa-book-open text-base mb-0.5"></i> AVA</button>
-            <button type="button" id="nav-class-whatsapp" class="flex flex-col items-center text-slate-400 dark:text-slate-300 text-[10px] font-bold transition">
+            <button type="button" id="nav-class-whatsapp" style="display:none" class="flex flex-col items-center text-slate-400 dark:text-slate-300 text-[10px] font-bold transition">
                 <i class="fa-brands fa-whatsapp text-base mb-0.5" aria-hidden="true"></i><svg class="se7-technical-only se7-outline-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#se7-outline-class-chat"></use></svg><span>WhatsApp da turma</span>
             </button>
         </nav>
@@ -2659,7 +2659,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
         let classWhatsAppRequest = 0;
 
         classWhatsAppOption.addEventListener('click', async () => {
-            if (!alunoLogado || alunoLogado.portalMustChangePassword || classWhatsAppDialog.open) return;
+            if (classWhatsAppOption.style.display === 'none' || !alunoLogado || alunoLogado.portalMustChangePassword || classWhatsAppDialog.open) return;
             fecharNavegacaoTecnica();
             const request = ++classWhatsAppRequest;
             classWhatsAppLink.hidden = true;
@@ -3393,6 +3393,7 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
             window.SE7StudentAvatar?.configure(cursoObj, cursoTecnico);
             organizarNotasDoPortal(cursoTecnico);
             
+            classWhatsAppOption.style.display = cursoObj && !isAlunoEJA && alunoLogado?.classId ? '' : 'none';
             window.cursoAtualEJA = isAlunoEJA;
             const navDiploma=document.getElementById('nav-diploma-eja');
             if(navDiploma)navDiploma.style.display=isAlunoEJA?'flex':'none';
@@ -3509,7 +3510,6 @@ async function salvarNovaSenhaPortal(){if(window.SE7Preview?.active){alert('Modo
                             <i class="fa-solid fa-graduation-cap text-base mb-0.5"></i> Meu Diploma
                         </button>
                     `;
-                    navBar.append(classWhatsAppOption);
                 }
             }
         }
