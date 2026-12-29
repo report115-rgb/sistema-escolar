@@ -90,6 +90,20 @@
 
  const workedTime = marks => formatWorkedTime(workedMinutes(marks));
 
+ function writeLaborNotes(writer, workload) {
+  writer.need(180);
+  writer.heading('Notas sobre jornada e faltas');
+  if (workload) {
+   writer.line('Escala regular cadastrada: '+formatWorkedTime(workload.weeklyMinutes)+' por semana.',{size:8.5,strong:true});
+   writer.line('Previsão da competência pela escala cadastrada: '+formatWorkedTime(workload.monthlyMinutes)+
+    '. Considera escalas especiais e recessos cadastrados. Feriados, abonos e compensações dependem de conferência.',{size:8.5});
+  }
+  writer.line('Jornada normal máxima geral: 44h semanais até 15/12/2026, 42h de 16/12/2026 a 15/12/2027 e 40h a partir de 16/12/2027. Limite diário geral de 8h, observadas as regras de compensação e a norma coletiva aplicável.',{size:8.5});
+  writer.line('Divisores de referência para o salário-hora: 220 para 44h, 210 para 42h e 200 para 40h semanais. A previsão de horas no mês depende do calendário e da escala. Aplica-se o divisor mais favorável quando cabível.',{size:8.5});
+  writer.line('Faltas injustificadas podem gerar desconto do tempo não trabalhado e, quando cabível, da remuneração do repouso semanal. Ausências legalmente abonadas preservam o salário. Confira as justificativas e as marcações incompletas antes do fechamento da folha.',{size:8.5});
+  writer.line('Base legal: CF, art. 7º, XIII e XV; EC 141/2026, arts. 6º e 7º; Decreto 13.173/2026, art. 5º; CLT, arts. 64, 462 e 473; Lei 605/1949, art. 6º; Portaria MTE 2.041/2026, art. 12.',{size:7.5});
+ }
+
  async function downloadHistory(data,name,isCurrent) {
   const {createWriter}=await import('/assets/se7-document-design.js');
   const cached=globalInstitutionData;
@@ -120,6 +134,7 @@
   const pending=days.filter(({minutes})=>minutes===null).length;
   writer.heading('Carga horária total da competência: '+formatWorkedTime(total));
   if(pending)writer.line(pending===1?'1 dia com marcações pendentes ficou fora do total.':pending+' dias com marcações pendentes ficaram fora do total.');
+  writeLaborNotes(writer,data.workload);
   const file=await writer.finish();
   if (!isCurrent()) return;
   const url=URL.createObjectURL(file);

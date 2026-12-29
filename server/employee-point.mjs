@@ -37,6 +37,22 @@ export function specialScheduleForDate(exceptions, date) {
  return (exceptions || []).find(period => period.from <= date && date <= period.to);
 }
 
+function scheduledWorkload(month, schedule, exceptions, effectiveFrom) {
+ if (!schedule?.length) return null;
+ const minutesAt = time => Number(time.slice(0,2))*60 + Number(time.slice(3));
+ const duration = periods => periods.reduce((sum,{start,end})=>sum + minutesAt(end) - minutesAt(start),0);
+ const weeklyMinutes = schedule.reduce((sum,{periods})=>sum + duration(periods),0);
+ let monthlyMinutes = 0;
+ for (const day=new Date(month+'-01T12:00:00Z'); day.toISOString().startsWith(month); day.setUTCDate(day.getUTCDate()+1)) {
+  const date = day.toISOString().slice(0,10);
+  if (date < effectiveFrom) continue;
+  const exception = specialScheduleForDate(exceptions,date);
+  const periods = exception?.periods || schedule.find(row=>row.day===day.getUTCDay())?.periods || [];
+  monthlyMinutes += duration(periods);
+ }
+ return {weeklyMinutes,monthlyMinutes};
+}
+
 async function saveSpecialSchedule(db, links, body, user) {
  const {employeeId, revision, exception} = body;
  if (!validId(employeeId) || !Number.isInteger(revision) || !exception) fail(400, 'Confira o vínculo e o período.');
@@ -177,15 +193,16 @@ export async function employeePunch(db, body, user) {
   const row = employee.data(), enrollment = link.data();
   if (!active(row) || !enrollment) fail(403, 'Aguarde o Master vincular seu cadastro em Ponto do colaborador.');
   const polo = await read(db.collection('polos').doc(enrollment.poloId));
+  const schedule = weeklySchedule(row);
   const ready = enrollment.effectiveFrom <= date && active(polo.data()) &&
-   poloIds(row).includes(enrollment.poloId) && weeklySchedule(row).length > 0;
+   poloIds(row).includes(enrollment.poloId) && schedule.length > 0;
   const weekday = new Date(date + 'T12:00:00Z').getUTCDay();
   const exception=specialScheduleForDate(enrollment.exceptions,date);
   return {ready, date, name:row.fullname || 'Colaborador', poloId:enrollment.poloId,
    poloName:polo.data()?.name || '', effectiveFrom:enrollment.effectiveFrom,
    scheduleKind:exception?.kind || 'regular',
-   ...(includeExceptions ? {exceptions:enrollment.exceptions} : {}),
-   periods:exception?.periods || weeklySchedule(row).find(day => day.day === weekday)?.periods || []};
+   ...(includeExceptions ? {exceptions:enrollment.exceptions,schedule} : {}),
+   periods:exception?.periods || schedule.find(day => day.day === weekday)?.periods || []};
  }
 
  const checkRef = punches.collection('gpsChecks').doc('latest');
@@ -255,12 +272,12 @@ export async function employeePunch(db, body, user) {
  const query = monthlyHistory
   ? entries.where('date','>=',month+'-01').where('date','<=',month+'-31').orderBy('date','desc')
   : entries.orderBy('at','desc').limit(80);
- const [{exceptions,...current}, history] = await Promise.all([
+ const [{exceptions,schedule,...current}, history] = await Promise.all([
   context(ref => ref.get(),monthlyHistory), query.get()
  ]);
  const marks=history.docs.map(doc=>doc.data());
  if (monthlyHistory) {
-  return {...current,month,marks:marks.map(mark=>({
+  return {...current,month,workload:scheduledWorkload(month,schedule,exceptions,current.effectiveFrom),marks:marks.map(mark=>({
    ...mark,
    scheduleKind:mark.scheduleKind || specialScheduleForDate(exceptions,mark.date)?.kind || 'regular'
   }))};
